@@ -6,7 +6,7 @@ import { useAuth } from '../lib/auth';
 import { displayName, type PropertyRow } from '../lib/types';
 
 // Offer types drive which contact fields and deal details show. Lead source is a separate fact.
-const TYPES: Record<string, { label: string; db: string; prefix: string; lead: string; contactTitle: string; nameLabel: string; role: string; fields: [string, string, 't' | 's', string[]?][] }> = {
+export const TYPES: Record<string, { label: string; db: string; prefix: string; lead: string; contactTitle: string; nameLabel: string; role: string; fields: [string, string, 't' | 's', string[]?][] }> = {
   mls: { label: 'MLS Offer', db: 'mls_offer', prefix: 'MLS Offer', lead: 'MLS listing', contactTitle: 'Listing agent', nameLabel: 'Agent name', role: 'Listing agent',
     fields: [['mls_number', 'MLS #', 't'], ['listing_date', 'Listing date', 't']] },
   agent: { label: 'Agent Direct', db: 'agent_direct', prefix: 'Agent Direct', lead: 'Agent direct', contactTitle: 'Agent contact', nameLabel: 'Agent name', role: 'Agent',
@@ -18,7 +18,7 @@ const TYPES: Record<string, { label: string; db: string; prefix: string; lead: s
   direct: { label: 'Direct Offer', db: 'direct_offer', prefix: 'Direct Offer', lead: '', contactTitle: 'Owner contact', nameLabel: 'Owner of record', role: 'Owner of record',
     fields: [['how_contacted', 'How the owner was contacted', 't'], ['owner_representative', 'Owner representative (heir, POA, attorney)', 't']] }
 };
-const SITUATIONS = ['REO / bank-owned', 'Probate / estate', 'Short sale', 'Tenant occupied', 'Other'];
+export const SITUATIONS = ['REO / bank-owned', 'Probate / estate', 'Short sale', 'Tenant occupied', 'Other'];
 const ROLES = ['Listing agent', 'Agent', 'Brokerage / broker', 'Owner of record', 'Co-owner / spouse', 'Representative (POA / attorney)', 'Heir / executor', 'REO asset manager', 'Wholesaler', 'Referrer (fee payee)', 'Property manager', 'Tenant', 'Other'];
 interface Crm { id: string; name: string; email: string | null; phone: string | null; account_id: string | null }
 interface Acct { id: string; name: string }

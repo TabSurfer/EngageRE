@@ -9,6 +9,7 @@ import DealStages from './DealStages';
 import { fmtDate, isIso } from '../lib/dates';
 import DealTracker, { type Tracker } from './DealTracker';
 import Messages from '../components/Messages';
+import NewOppModal from '../components/NewOppModal';
 import QuickContact from '../components/QuickContact';
 import { QuickLinks, DriveLogPanel, when, type Note, type Drive, type Doc } from '../components/QuickLinks';
 import TitleData, { type DdInfo, type TitleInfo } from './TitleData';
@@ -55,6 +56,7 @@ export default function PropertyPage() {
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState<Record<string, string>>({});
   const [sel, setSel] = useState('');
+  const [newOpp, setNewOpp] = useState(false);
   const [pop, setPop] = useState(false);
   const [pf, setPf] = useState({ flag: 'none', note: '', ch2: '', status: 'open', price: '', date: '', by: '', reason: '' });
   const [pmsg, setPmsg] = useState('');
@@ -295,11 +297,12 @@ export default function PropertyPage() {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button className="bt" onClick={() => setValEdit(false)}>Cancel</button><button className="bt pri" onClick={() => void saveVal()}>Save</button></div>
         </div></div></div>}
 
+      {newOpp && <NewOppModal propertyId={p.id} county={null} onClose={() => setNewOpp(false)} onCreated={(id) => { setNewOpp(false); setSel(id); void load(); }} />}
       {/* OPPORTUNITIES: one container for the deal being worked, sections 3 to 7 */}
       <div className="sec" style={{ background: '#EEF2FA', borderColor: '#C9D5EE' }}>
         <div className="sech" style={{ background: '#E3EAF8' }}><b style={{ fontSize: 15 }}>Opportunities</b>
           <div className="row wrap" style={{ gap: 6 }}>{opps.map((o) => <button key={o.id} className={'ochip' + (cur?.id === o.id ? ' on' : '')} onClick={() => setSel(o.id)}><b>{shortLabel(o)}</b><span>{o.outcome === 'open' ? o.stage : STATUS_LABEL[o.outcome] ?? o.outcome}</span></button>)}</div>
-          <span style={{ flex: 1 }} /><Link className="bt pri" to={`/new-opportunity?property=${p.id}`} style={{ textDecoration: 'none' }}>+ Create Opportunity</Link></div>
+          <span style={{ flex: 1 }} /><button className="bt pri" onClick={() => setNewOpp(true)}>+ Create Opportunity</button></div>
         <div className="sbody" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {cur ? <>
           <StageBar stage={cur.stage} outcome={cur.outcome} onStage={(st) => op(() => supabase.from('opportunities').update({ stage: st, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))} />
