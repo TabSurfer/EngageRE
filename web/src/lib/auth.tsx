@@ -22,7 +22,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!session) return;
-    supabase.from('profiles').select('id,email,role,status,counties').eq('id', session.user.id).maybeSingle()
+    supabase.from('profiles').select('id,email,full_name,role,status,counties').eq('id', session.user.id).maybeSingle()
       .then(({ data, error }) => { setProfileError(error ? error.message : ''); setProfile((data as Profile | null) ?? null); setLoading(false); });
   }, [session, tick]);
 

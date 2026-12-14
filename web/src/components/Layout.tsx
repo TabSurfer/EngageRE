@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
+import { displayName } from '../lib/types';
 
 const ITEMS: [string, string][] = [
   ['/open-offers', 'Open Offers'], ['/properties', 'Properties'], ['/new-opportunity', 'New opportunity'], ['/listings', 'Listings'], ['/rehabs', 'Rehabs'],
@@ -14,7 +15,7 @@ export default function Layout() {
         <b className="logo">engage</b>
         <nav>{ITEMS.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'on' : '')}>{label}</NavLink>)}</nav>
         <span className="grow" />
-        <span className="who">{profile?.email} · {profile?.role.replace('_', ' ')}</span>
+        <span className="who">{displayName(profile)} · {profile?.role.replace('_', ' ')}</span>
         <button className="btn" onClick={signOut}>Sign out</button>
       </header>
       <main className="page"><Outlet /></main>

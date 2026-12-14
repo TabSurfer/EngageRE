@@ -17,3 +17,18 @@ begin
   select count(*) into n from opportunity_contacts where opportunity_id = oid; assert n = 0, 'contacts should go with the opportunity';
   raise notice 'opportunity flow ok';
 end $$;
+
+-- names: from the invite, else from sign-up; the role never comes from sign-up
+do $$
+declare u uuid := gen_random_uuid(); u2 uuid := gen_random_uuid();
+begin
+  if not exists (select 1 from profiles) then insert into auth.users (id, email) values (gen_random_uuid(), 'first@example.com'); end if;  -- the first login is always the manager
+  insert into invites (email, full_name, role) values ('named@example.com', 'Named Tester', 'rehab_manager');
+  insert into auth.users (id, email, raw_user_meta_data) values (u, 'named@example.com', '{"full_name":"Typed Name","role":"manager"}');
+  assert (select full_name from profiles where id = u) = 'Named Tester', 'invite name should win';
+  assert (select role from profiles where id = u) = 'rehab_manager', 'role must come from the invite';
+  insert into auth.users (id, email, raw_user_meta_data) values (u2, 'typed@example.com', '{"full_name":"Typed Name","role":"manager"}');
+  assert (select full_name from profiles where id = u2) = 'Typed Name';
+  assert (select role from profiles where id = u2) <> 'manager', 'sign-up must not choose the role';
+  raise notice 'names ok';
+end $$;

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
-import type { PropertyRow } from '../lib/types';
+import { displayName, type PropertyRow } from '../lib/types';
 
 // Offer types drive which contact fields and deal details show. Lead source is a separate fact.
 const TYPES: Record<string, { label: string; db: string; prefix: string; lead: string; contactTitle: string; nameLabel: string; role: string; fields: [string, string, 't' | 's', string[]?][] }> = {
@@ -167,7 +167,7 @@ export default function NewOpportunity() {
             <label>Lead source<select value={lead} onChange={(e) => setLead(e.target.value)}><option value="">Select a lead source</option>{leads.map((l) => <option key={l}>{l}</option>)}</select></label>
             <label>Source detail<input placeholder="Campaign, MLS #, who referred it" value={leadD} onChange={(e) => setLeadD(e.target.value)} /></label>
             <label>Property situation<select value={sit} onChange={(e) => setSit(e.target.value)}><option value="">Standard sale</option>{SITUATIONS.map((s) => <option key={s}>{s}</option>)}</select></label>
-            <label>Opportunity owner<input readOnly value={profile?.email ?? ''} /></label>
+            <label>Opportunity owner<input readOnly value={displayName(profile)} /></label>
             <label>Starting stage<input readOnly value="Comp-ARV" /></label>
           </div>
         </div>

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import { displayName } from '../lib/types';
 
 type Tab = 'team' | 'investors' | 'lists';
 interface Item { id: string; kind: string; value: string; sort: number; locked: boolean }
-interface Member { id: string; email: string | null; role: string; status: string; counties: string[] }
-interface Invite { email: string; role: string; counties: string[] }
+interface Member { id: string; email: string | null; full_name: string | null; role: string; status: string; counties: string[] }
+interface Invite { email: string; full_name: string | null; role: string; counties: string[] }
 interface Investor { id: string; name: string; kind: string }
 interface Link { investor_id: string; profile_id: string }
 
@@ -58,10 +59,10 @@ function Team() {
   const [members, setMembers] = useState<Member[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [err, setErr] = useState('');
-  const [f, setF] = useState({ email: '', role: 'listing_agent' });
+  const [f, setF] = useState({ email: '', name: '', role: 'listing_agent' });
   const counties = useCounties();
   const load = useCallback(async () => {
-    const [m, i] = await Promise.all([supabase.from('profiles').select('id,email,role,status,counties').order('created_at'), supabase.from('invites').select('email,role,counties').order('created_at')]);
+    const [m, i] = await Promise.all([supabase.from('profiles').select('id,email,full_name,role,status,counties').order('created_at'), supabase.from('invites').select('email,full_name,role,counties').order('created_at')]);
     if (m.error) setErr(m.error.message); else setMembers((m.data ?? []) as Member[]);
     if (i.error) setErr(i.error.message); else setInvites((i.data ?? []) as Invite[]);
   }, []);
@@ -71,16 +72,16 @@ function Team() {
   async function addInvite() {
     const email = f.email.trim().toLowerCase();
     if (!email.includes('@')) { setErr('Enter a valid email.'); return; }
-    const { error } = await supabase.from('invites').insert({ email, role: f.role, counties: [] });
-    setErr(error ? error.message : ''); if (!error) setF({ email: '', role: f.role }); void load();
+    const { error } = await supabase.from('invites').insert({ email, full_name: f.name.trim() || null, role: f.role, counties: [] });
+    setErr(error ? error.message : ''); if (!error) setF({ email: '', name: '', role: f.role }); void load();
   }
   return (
     <div className="stack">
       {err && <p className="err">{err}</p>}
       <table className="grid">
-        <thead><tr><th>Email</th><th>Access</th><th>Counties</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Access</th><th>Counties</th><th>Status</th><th></th></tr></thead>
         <tbody>{members.map((m) => (
-          <tr key={m.id}><td>{m.email}</td>
+          <tr key={m.id}><td><input defaultValue={m.full_name ?? ''} placeholder="Full name" onBlur={(e) => { if (e.target.value.trim() !== (m.full_name ?? '')) void upd(m.id, { full_name: e.target.value.trim() || null }); }} /></td><td>{m.email}</td>
             <td><select value={m.role} onChange={(e) => void upd(m.id, { role: e.target.value })}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></td>
             <td><CountyPick value={m.counties} counties={counties} onChange={(v) => void upd(m.id, { counties: v })} /></td>
             <td><span className={'tag' + (m.status === 'active' ? ' st-purchased' : '')}>{m.status}</span></td>
@@ -93,12 +94,13 @@ function Team() {
         <b>Invite a tester</b>
         <span className="hint">Add their email and access level here first. When they sign up with that email they are activated automatically with this access.</span>
         <div className="row wrap">
+          <input style={{ maxWidth: 220 }} placeholder="Full name" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
           <input style={{ maxWidth: 280 }} placeholder="name@example.com" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
           <select value={f.role} onChange={(e) => setF({ ...f, role: e.target.value })}>{ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
           <button className="btn pri" onClick={() => void addInvite()}>Add invite</button>
         </div>
-        {invites.length > 0 && <table className="grid"><thead><tr><th>Invited email</th><th>Access</th><th>Counties</th><th></th></tr></thead><tbody>{invites.map((i) => (
-          <tr key={i.email}><td>{i.email}</td><td>{ROLES.find((r) => r[0] === i.role)?.[1]}</td>
+        {invites.length > 0 && <table className="grid"><thead><tr><th>Name</th><th>Invited email</th><th>Access</th><th>Counties</th><th></th></tr></thead><tbody>{invites.map((i) => (
+          <tr key={i.email}><td>{i.full_name}</td><td>{i.email}</td><td>{ROLES.find((r) => r[0] === i.role)?.[1]}</td>
             <td><CountyPick value={i.counties} counties={counties} onChange={(v) => void updInv(i.email, { counties: v })} /></td>
             <td><button className="btn" onClick={async () => { await supabase.from('invites').delete().eq('email', i.email); void load(); }}>Remove</button></td></tr>
         ))}</tbody></table>}
@@ -126,7 +128,7 @@ function Investors() {
   }
   async function addMember(investor_id: string, profile_id: string) { if (!profile_id) return; const { error } = await supabase.from('investor_members').insert({ investor_id, profile_id }); setErr(error ? error.message : ''); void load(); }
   async function rmMember(investor_id: string, profile_id: string) { await supabase.from('investor_members').delete().eq('investor_id', investor_id).eq('profile_id', profile_id); void load(); }
-  const email = (id: string) => people.find((p) => p.id === id)?.email ?? id;
+  const email = (id: string) => { const p = people.find((x) => x.id === id); return p ? displayName(p) : id; };
   return (
     <div className="stack">
       {err && <p className="err">{err}</p>}
@@ -135,7 +137,7 @@ function Investors() {
         const mine = links.filter((l) => l.investor_id === i.id);
         return (<tr key={i.id}><td><b>{i.name}</b></td><td>{i.kind}</td>
           <td><div className="row wrap">{mine.map((l) => <span key={l.profile_id} className="tag">{email(l.profile_id)} <button className="link" onClick={() => void rmMember(i.id, l.profile_id)}>×</button></span>)}
-            <select value="" onChange={(e) => void addMember(i.id, e.target.value)}><option value="">+ Member</option>{people.filter((p) => !mine.some((l) => l.profile_id === p.id)).map((p) => <option key={p.id} value={p.id}>{p.email}</option>)}</select></div></td>
+            <select value="" onChange={(e) => void addMember(i.id, e.target.value)}><option value="">+ Member</option>{people.filter((p) => !mine.some((l) => l.profile_id === p.id)).map((p) => <option key={p.id} value={p.id}>{displayName(p)}</option>)}</select></div></td>
           <td><button className="btn" onClick={async () => { const { error } = await supabase.from('investors').delete().eq('id', i.id); setErr(error ? error.message : ''); void load(); }}>Remove</button></td></tr>);
       })}{!inv.length && <tr><td colSpan={4} className="hint">No investors yet.</td></tr>}</tbody></table>
       <div className="card pad row wrap">
