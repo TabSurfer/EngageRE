@@ -1,0 +1,75 @@
+import { useEffect, useMemo, useState } from 'react';
+import { DS_CHECKS, DS_STAGES, dsCalcs, dsEmpty, type DsData, type DsField } from '../lib/dealstages';
+import { UW_DEFAULT, money, num, type UwInputs } from '../lib/underwriting';
+
+const fd = (v: string | undefined) => (v ? `${v.slice(5, 7)}/${v.slice(8, 10)}/${v.slice(2, 4)}` : '—');
+const show = (f: DsField, v: string | undefined, calc: string) => f.t === 'calc' ? calc : !v ? '—' : f.t === 'money' ? '$' + v.replace(/^\$/, '') : f.t === 'pct' ? v + '%' : f.t === 'date' ? fd(v) : v;
+
+// Deal stage cards. Current stage opens by default; saved values go to opportunities.data.ds.
+export default function DealStages({ saved, uw, shared, cur, bought, vendors, investors, onSave, onUseBid }: {
+  saved: DsData | undefined; uw: Partial<UwInputs> | undefined; shared: { val: string; rehab: string }; cur: number;
+  bought: { price: number | null; date: string | null } | null; vendors: { name: string; types: string[] }[]; investors: string[]; people?: Record<string, string>;
+  onSave: (d: DsData) => void; onUseBid: (v: string) => void;
+}) {
+  const base = useMemo(() => ({ ...dsEmpty(), ...(saved ?? {}) }), [saved]);
+  const [d, setD] = useState<DsData>(base);
+  const [tog, setTog] = useState<Record<string, boolean>>({});
+  const [editing, setEditing] = useState<Record<string, boolean>>({});
+  useEffect(() => { setD(base); }, [base]);
+  const V = useMemo(() => bought ? { ...d.v, bPrice: d.v.bPrice || (bought.price ? String(bought.price) : ''), bDate: d.v.bDate || (bought.date ?? '') } : d.v, [d.v, bought]);
+  const { calcs, hints, invest } = dsCalcs(V, { ...UW_DEFAULT, ...(uw ?? {}) }, shared);
+  const dirty = JSON.stringify(d) !== JSON.stringify(base);
+  const setV = (k: string, val: string) => setD({ ...d, v: { ...d.v, [k]: val } });
+  const stamp = (keys: string[]) => {
+    const t = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const st = { ...d.stamps }; keys.forEach((k) => { if ((base.v[k] ?? '') !== (d.v[k] ?? '')) st[k] = t; });
+    return st;
+  };
+  const save = () => { onSave({ ...d, stamps: stamp(Object.keys(d.v)) }); };
+  const vendorOpts = (ct: string[]) => vendors.filter((x) => x.types.some((t) => ct.includes(t))).map((x) => x.name);
+
+  return (
+    <div className="stack">
+      <div className="row wrap"><b>Deal stages</b><span className="grow" /><button className="btn pri" disabled={!dirty} onClick={save}>Save stages</button>{dirty && <button className="btn" onClick={() => setD(base)}>Discard</button>}</div>
+      {DS_STAGES.map((st, i) => {
+        const idx = i + 1, isCur = idx === cur, past = idx < cur;
+        const isOpen = tog[st.id] !== undefined ? tog[st.id] : isCur;
+        const inp = st.fields.filter((f) => f.t !== 'calc');
+        const filled = inp.filter((f) => String(V[f.k] ?? '').trim() !== '').length + (st.checks ?? []).filter((k) => d.ck[k]).length;
+        const total = inp.length + (st.checks?.length ?? 0);
+        const sum = isOpen ? '' : st.sum.map((k) => { const f = st.fields.find((y) => y.k === k)!; return V[k] ? show(f, V[k], '') : ''; }).filter(Boolean).join(' · ') || (filled ? '' : 'Not started');
+        const edit = editing[st.id] ?? (st.id !== 'buy');
+        const invSum = d.inv.reduce((t, r) => t + num(r.p), 0);
+        return (
+          <div key={st.id} className="card pad stack" style={isCur ? { borderColor: '#1D4ED8' } : past ? undefined : { opacity: 0.92 }}>
+            <div className="row wrap" style={{ cursor: 'pointer' }} onClick={() => setTog({ ...tog, [st.id]: !isOpen })}>
+              <b>{isOpen ? '▾' : '▸'} {idx}. {st.title}</b>{isCur && <span className="tag">current</span>}{past && <span className="tag st-purchased">done</span>}
+              <span className="hint">{filled}/{total} filled</span><span className="grow" /><span className="hint">{sum}</span></div>
+            {isOpen && <>
+              {st.id === 'buy' && <div className="row"><button className="btn" onClick={() => setEditing({ ...editing, buy: !edit })}>{edit ? 'Done editing' : 'Edit purchase details'}</button></div>}
+              {edit ? <div className="form5" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>{st.fields.map((f) => (
+                <label key={f.k} style={f.span ? { gridColumn: 'span ' + f.span } : undefined}>{f.l}
+                  {f.t === 'calc' ? <div style={{ fontWeight: 700, color: '#4C1D95', padding: '7px 0' }}>{calcs[f.k] ?? '—'}</div>
+                    : f.t === 'sel' ? <select value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)}><option value="">—</option>{f.o!.map((o) => <option key={o}>{o}</option>)}</select>
+                    : f.t === 'date' ? <input type="date" value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} />
+                    : f.t === 'crm' ? <><input list={'dl-' + st.id + f.k} value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} placeholder="Pick from CRM or type" /><datalist id={'dl-' + st.id + f.k}>{vendorOpts(f.ct!).map((n) => <option key={n} value={n} />)}</datalist></>
+                    : <input value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} />}
+                  {f.hint && hints[f.hint] && <span className="hint">{hints[f.hint]}{f.k === 'rBid' && V.rBid && num(V.rBid) !== num(shared.rehab) && <> · <button className="link" onClick={(e) => { e.preventDefault(); onUseBid(V.rBid); }}>Use as est. rehab</button></>}</span>}
+                  {d.stamps[f.k] && <span className="hint">Last edited {d.stamps[f.k]}</span>}
+                </label>))}</div>
+                : <div className="form5" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>{st.fields.map((f) => <div key={f.k} style={f.span ? { gridColumn: 'span ' + f.span } : undefined} title={d.stamps[f.k] ? 'Last edited ' + d.stamps[f.k] : ''}>
+                  <span className="hint">{f.l}</span><div style={{ fontWeight: 600, color: f.t === 'calc' ? '#4C1D95' : undefined, overflowWrap: 'anywhere' }}>{show(f, V[f.k], calcs[f.k] ?? '—')}</div></div>)}</div>}
+              {st.checks && <div className="row wrap">{st.checks.map((k) => (
+                <button key={k} className="chip" style={d.ck[k] ? { background: '#E6F6EC', borderColor: '#AEDDC0', color: '#0B6B3A' } : undefined} onClick={() => setD({ ...d, ck: { ...d.ck, [k]: !d.ck[k] } })}>{d.ck[k] ? '✓' : '○'} {DS_CHECKS[k]}</button>))}</div>}
+              {st.inv && <div className="stack"><b>Investors</b>
+                {d.inv.length > 0 && <table className="grid"><thead><tr><th>Investor</th><th>Share (%)</th><th>Amount in</th><th /></tr></thead><tbody>{d.inv.map((r, ri) => (
+                  <tr key={ri}><td><select value={r.n} onChange={(e) => setD({ ...d, inv: d.inv.map((y, k) => k === ri ? { ...y, n: e.target.value } : y) })}><option value="">Choose</option>{investors.map((n) => <option key={n}>{n}</option>)}</select></td>
+                    <td><input style={{ maxWidth: 90 }} value={r.p} onChange={(e) => setD({ ...d, inv: d.inv.map((y, k) => k === ri ? { ...y, p: e.target.value } : y) })} /></td>
+                    <td>{num(V.bPrice) > 0 ? money(invest * num(r.p) / 100) : '—'}</td><td><button className="link" onClick={() => setD({ ...d, inv: d.inv.filter((_, k) => k !== ri) })}>Remove</button></td></tr>))}</tbody></table>}
+                <div className="row"><button className="btn" onClick={() => setD({ ...d, inv: [...d.inv, { n: '', p: '' }] })}>Add investor</button>
+                  {d.inv.length > 0 && <span className={invSum === 100 ? 'hint' : 'err'}>Shares total {invSum}%{invSum !== 100 ? ' (should be 100%)' : ''}</span>}</div></div>}
+            </>}
+          </div>);
+      })}
+    </div>);
+}
