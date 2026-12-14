@@ -9,6 +9,8 @@ import PropertyPage from './pages/PropertyPage';
 import Settings from './pages/Settings';
 import Placeholder from './pages/Placeholder';
 import OpenOffers from './pages/OpenOffers';
+import Rehabs from './pages/Rehabs';
+import RehabPage from './pages/RehabPage';
 
 export default function App() {
   const { session, profile, loading, profileError, refresh, signOut } = useAuth();
@@ -29,7 +31,9 @@ export default function App() {
         <Route path="/new-opportunity" element={<NewOpportunity />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/open-offers" element={<OpenOffers />} />
-        {['listings', 'rehabs', 'crm', 'admin'].map((p) => (
+        <Route path="/rehabs" element={<Rehabs />} />
+        <Route path="/rehabs/:id" element={<RehabPage />} />
+        {['listings', 'crm', 'admin'].map((p) => (
           <Route key={p} path={`/${p}`} element={<Placeholder name={p} />} />
         ))}
       </Route>
