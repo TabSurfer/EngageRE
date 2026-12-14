@@ -6,11 +6,13 @@ import { displayName } from '../lib/types';
 import Underwriting from './Underwriting';
 import { UW_DEFAULT, model, money as umoney, num, type UwInputs } from '../lib/underwriting';
 import DealStages from './DealStages';
+import DealTracker, { type Tracker } from './DealTracker';
+import TitleData, { type DdInfo, type TitleInfo } from './TitleData';
 import { stageIndex, type DsData } from '../lib/dealstages';
 import '../property.css';
 
 interface Prop { flag: 'none' | 'green' | 'yellow' | 'red'; id: string; street: string; unit: string | null; city: string; state: string; zip: string | null; apn: string | null; radar_id: string | null; county: string | null; owner_name: string | null; critical_note: string | null; access_notes: string | null; updated_at?: string; data: Record<string, string> }
-interface Opp { data: { uw?: Partial<UwInputs>; ds?: DsData } | null; id: string; label: string; type: string; outcome: string; stage: string; lost_reason: string | null; purchase_price: number | null; purchase_date: string | null; lead_source: string | null; source_detail: string | null; property_situation: string | null; deal_details: Record<string, string>; referrer_name: string | null; referral_fee: number | null; created_at: string }
+interface Opp { data: { uw?: Partial<UwInputs>; ds?: DsData; dd?: DdInfo; trk?: Partial<Tracker> } | null; id: string; label: string; type: string; outcome: string; stage: string; lost_reason: string | null; purchase_price: number | null; purchase_date: string | null; lead_source: string | null; source_detail: string | null; property_situation: string | null; deal_details: Record<string, string>; referrer_name: string | null; referral_fee: number | null; created_at: string }
 interface OC { id: string; opportunity_id: string; role: string; name: string; company: string | null; phone: string | null; email: string | null; is_primary: boolean }
 interface Note { id: string; body: string; note_type: string | null; created_at: string; author_id: string | null; pin: 'None' | 'Alert' | 'Critical'; notify_profile: string | null; opportunity_id: string | null }
 interface Drive { id: string; name: string; drive_date: string; driven_by: string | null; crew_on_site: boolean; time_driven: string; notes: string | null; photos_url: string | null; doc_url: string | null; opportunity_id: string | null }
@@ -251,6 +253,11 @@ export default function PropertyPage() {
           onBought={(price, date) => op(() => supabase.rpc('mark_purchased', { p_opportunity: cur.id, p_price: price, p_date: date }))} />
         : <div className="sec"><div className="sech"><span className="no">3</span><b>Opportunity &amp; contacts</b></div><div className="sbody"><span className="hint">No opportunities on this property yet. Use + New opportunity.</span></div></div>}
 
+      {/* SECTION 4: title data (property) and deeds, insurance, utilities, HOA (this opportunity) */}
+      <TitleData title={(p.data as unknown as { title?: TitleInfo }).title} dd={cur?.data?.dd} ddLabel={cur?.label ?? 'No opportunity'}
+        onSaveTitle={(t) => op(() => supabase.from('properties').update({ data: { ...p.data, title: t } }).eq('id', p.id))}
+        onSaveDd={(v) => cur ? op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), dd: v } }).eq('id', cur.id)) : undefined} />
+
       {/* SECTION 5: ARV and underwriting, then the deal stages */}
       {cur && cur.outcome !== 'lost' && <div className="sec" id="sec5">
         <div className="sech"><span className="no">5</span><b>ARV &amp; Underwriting</b><span className="tagx op">This opportunity</span><span className="tagx sh">{cur.label}</span></div>
@@ -263,6 +270,10 @@ export default function PropertyPage() {
             onSave={(v) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), ds: v } }).eq('id', cur.id))}
             onUseBid={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, rehab: v.replace(/[^0-9.,]/g, '') } }).eq('id', p.id))} />
         </div></div>}
+
+      {/* SECTION 7: deal tracker */}
+      {cur && cur.outcome !== 'lost' && <DealTracker label={cur.label} outcome={cur.outcome} price={cur.purchase_price} date={cur.purchase_date} ds={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} saved={cur.data?.trk}
+        onSave={(v) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), trk: v } }).eq('id', cur.id))} />}
 
       {/* SECTION 6: activity and records */}
       <div className="sec">
