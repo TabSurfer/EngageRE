@@ -7,7 +7,7 @@ import { displayName } from '../lib/types';
 interface Prop { id: string; street: string; unit: string | null; city: string; state: string; zip: string | null; apn: string | null; radar_id: string | null; county: string | null; owner_name: string | null; critical_note: string | null; data: Record<string, string> }
 interface Opp { id: string; label: string; type: string; outcome: string; stage: string; lost_reason: string | null; purchase_price: number | null; purchase_date: string | null; lead_source: string | null; source_detail: string | null; property_situation: string | null; deal_details: Record<string, string>; referrer_name: string | null; referral_fee: number | null; created_at: string }
 interface OC { id: string; opportunity_id: string; role: string; name: string; company: string | null; phone: string | null; email: string | null; is_primary: boolean }
-interface Note { id: string; body: string; note_type: string | null; created_at: string; author_id: string | null }
+interface Note { id: string; body: string; note_type: string | null; created_at: string; author_id: string | null; pin: 'None' | 'Alert' | 'Critical'; notify_profile: string | null; opportunity_id: string | null }
 interface Doc { id: string; name: string; url: string; doc_type: string | null; note: string | null; created_at: string }
 
 const STAGES = ['Comp-ARV', 'Verbal Negotiation', 'Inspection', 'Offer Submitted', 'Acquisition Escrow'];
@@ -74,7 +74,7 @@ export default function PropertyPage() {
         {!edit ? <button className="btn" onClick={startEdit}>Edit</button> : <><button className="btn pri" onClick={() => void save()}>Save</button><button className="btn" onClick={() => setEdit(false)}>Cancel</button></>}
         <Link className="btn pri" to="/new-opportunity">+ New opportunity</Link></div>
       {err && <p className="err">{err}</p>}
-      <CriticalNote p={p} onSave={(v) => op(() => supabase.from('properties').update({ critical_note: v || null, critical_note_by: profile?.id, critical_note_at: new Date().toISOString() }).eq('id', p.id))} />
+      <PinnedBars notes={notes} people={people} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} />
 
       <div className="card pad stack">
         <b>Property record</b>
@@ -102,19 +102,10 @@ export default function PropertyPage() {
           onBought={(price, date) => op(() => supabase.rpc('mark_purchased', { p_opportunity: o.id, p_price: price, p_date: date }))} />)}
       </div>
 
-      <Notes notes={notes} people={people} onAdd={(body, type) => op(() => supabase.from('notes').insert({ property_id: p.id, author_id: profile?.id, body, note_type: type || null }))} />
+      <Notes notes={notes} people={people} opps={opps} onAdd={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, author_id: profile?.id, ...n }))} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} />
       <Docs docs={docs} types={docTypes} onAdd={(d) => op(() => supabase.from('documents').insert({ property_id: p.id, ...d }))} onDel={(did) => op(() => supabase.from('documents').delete().eq('id', did))} />
     </div>
   );
-}
-
-function CriticalNote({ p, onSave }: { p: Prop; onSave: (v: string) => void }) {
-  const [v, setV] = useState(p.critical_note ?? '');
-  const [on, setOn] = useState(false);
-  return (<div className="warn">
-    {!on ? <div className="row wrap"><b>Critical note</b><span>{p.critical_note || 'None'}</span><span className="grow" /><button className="btn" onClick={() => setOn(true)}>Edit</button></div>
-      : <div className="row wrap"><input value={v} onChange={(e) => setV(e.target.value)} /><button className="btn pri" onClick={() => { onSave(v.trim()); setOn(false); }}>Save</button><button className="btn" onClick={() => setOn(false)}>Cancel</button></div>}
-  </div>);
 }
 
 function OppCard({ o, contacts, lost, owner, onStage, onLost, onBought }: { o: Opp; contacts: OC[]; lost: string[]; owner: string; onStage: (s: string) => void; onLost: (r: string) => void; onBought: (price: number, date: string) => void }) {
@@ -144,11 +135,33 @@ function OppCard({ o, contacts, lost, owner, onStage, onLost, onBought }: { o: O
     </div>);
 }
 
-function Notes({ notes, people, onAdd }: { notes: Note[]; people: Record<string, string>; onAdd: (b: string, t: string) => void }) {
-  const [b, setB] = useState('');
+
+function PinnedBars({ notes, people, onRemove }: { notes: Note[]; people: Record<string, string>; onRemove: (id: string) => void }) {
+  const pinned = notes.filter((n) => n.pin !== 'None').sort((a, b) => (a.pin === b.pin ? (a.created_at < b.created_at ? 1 : -1) : a.pin === 'Critical' ? -1 : 1));
+  if (!pinned.length) return null;
+  return (<div className="stack">{pinned.map((n) => (
+    <div key={n.id} className="row wrap" style={{ padding: '10px 14px', borderRadius: 10, ...(n.pin === 'Critical' ? { background: '#FEECEB', border: '1px solid #F1A9A3', color: '#7A1710' } : { background: '#FFF8E6', border: '1px solid #F4D58A', color: '#7A5200' }) }}>
+      <b>{n.pin}</b><span>{n.body}</span><span className="grow" /><span className="hint">{when(n.created_at)}{n.author_id && people[n.author_id] ? ' · ' + people[n.author_id] : ''}</span>
+      <button className="link" onClick={() => onRemove(n.id)}>Remove</button></div>))}</div>);
+}
+
+function Notes({ notes, people, opps, onAdd, onRemove }: { notes: Note[]; people: Record<string, string>; opps: Opp[]; onAdd: (n: { body: string; note_type: string; pin: string; notify_profile: string | null; opportunity_id: string | null }) => void; onRemove: (id: string) => void }) {
+  const [f, setF] = useState({ body: '', note_type: 'Other', pin: 'None', notify: '', opp: '' });
+  const send = () => { if (!f.body.trim()) return; onAdd({ body: f.body.trim(), note_type: f.note_type, pin: f.pin, notify_profile: f.pin === 'Alert' && f.notify ? f.notify : null, opportunity_id: f.opp || null }); setF({ ...f, body: '', pin: 'None', notify: '' }); };
   return (<div className="card pad stack"><b>Notes ({notes.length})</b>
-    <div className="row"><input placeholder="Add a note" value={b} onChange={(e) => setB(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && b.trim()) { onAdd(b.trim(), ''); setB(''); } }} /><button className="btn pri" disabled={!b.trim()} onClick={() => { onAdd(b.trim(), ''); setB(''); }}>Add</button></div>
-    {notes.map((n) => <div key={n.id}><span className="hint">{when(n.created_at)} · {n.author_id ? people[n.author_id] ?? '' : ''}</span><div>{n.body}</div></div>)}</div>);
+    <div className="row wrap">
+      <select value={f.note_type} onChange={(e) => setF({ ...f, note_type: e.target.value })}>{['Drive', 'Inspection', 'Walked', 'Other'].map((t) => <option key={t}>{t}</option>)}</select>
+      <select value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value })}><option value="None">No pin</option><option value="Alert">Alert</option><option value="Critical">Critical</option></select>
+      {f.pin === 'Alert' && <select value={f.notify} onChange={(e) => setF({ ...f, notify: e.target.value })}><option value="">Also alert (Manager is always included)</option>{Object.entries(people).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
+      {opps.length > 0 && <select value={f.opp} onChange={(e) => setF({ ...f, opp: e.target.value })}><option value="">Whole property</option>{opps.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>}
+    </div>
+    <div className="row"><input placeholder="Add a note" value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} /><button className="btn pri" disabled={!f.body.trim()} onClick={send}>Add</button></div>
+    <span className="hint">Critical shows in a red bar at the top of the record until someone removes it. Alert shows in an amber bar and records who should be told. Emailing alerts is not switched on yet.</span>
+    {notes.map((n) => <div key={n.id} className="row wrap" style={{ alignItems: 'flex-start' }}>
+      <span className="hint" style={{ minWidth: 150 }}>{when(n.created_at)} · {n.author_id ? people[n.author_id] ?? '' : ''}</span>
+      <span className="tag">{n.note_type ?? 'Other'}</span>{n.pin !== 'None' && <span className="tag" style={{ ...(n.pin === 'Critical' ? { background: '#FEECEB', color: '#7A1710' } : { background: '#FFF8E6', color: '#7A5200' }) }}>{n.pin}{n.pin === 'Alert' && n.notify_profile ? ' → ' + (people[n.notify_profile] ?? '') : ''}</span>}
+      {n.opportunity_id && <span className="hint">{opps.find((o) => o.id === n.opportunity_id)?.label}</span>}
+      <span style={{ flex: 1 }}>{n.body}</span><button className="link" onClick={() => onRemove(n.id)}>Remove</button></div>)}</div>);
 }
 
 function Docs({ docs, types, onAdd, onDel }: { docs: Doc[]; types: string[]; onAdd: (d: { name: string; url: string; doc_type: string | null }) => void; onDel: (id: string) => void }) {

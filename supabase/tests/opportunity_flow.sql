@@ -32,3 +32,16 @@ begin
   assert (select role from profiles where id = u2) <> 'manager', 'sign-up must not choose the role';
   raise notice 'names ok';
 end $$;
+
+do $$
+declare pid uuid; nid uuid;
+begin
+  select id into pid from properties limit 1;
+  insert into notes (property_id, note_type, body, pin) values (pid, 'Drive', 'Roof damage visible', 'Critical') returning id into nid;
+  assert (select pin from notes where id = nid) = 'Critical';
+  begin insert into notes (property_id, note_type, body, pin) values (pid, 'Drive', 'x', 'Urgent'); assert false, 'bad pin';
+  exception when check_violation then null; end;
+  begin insert into notes (property_id, note_type, body) values (pid, 'Gossip', 'x'); assert false, 'bad type';
+  exception when check_violation then null; end;
+  raise notice 'notes ok';
+end $$;
