@@ -42,10 +42,10 @@ export default function Properties() {
       </div>
       {error && <p className="err">{error}</p>}
       <table className="grid">
-        <thead><tr><th>Address</th><th>City</th><th>Area</th><th>APN</th><th>Owner</th><th>Opportunities</th><th>Status</th></tr></thead>
+        <thead><tr><th>Address</th><th>City</th><th>County</th><th>APN</th><th>Owner</th><th>Opportunities</th><th>Status</th></tr></thead>
         <tbody>
           {shown.map((r) => (
-            <tr key={r.id}><td><b>{r.street}{r.unit ? ` ${r.unit}` : ''}</b><div className="hint">{r.zip}</div></td><td>{r.city}</td><td>{r.area}</td><td>{r.apn}</td><td>{r.owner_name}</td>
+            <tr key={r.id}><td><b>{r.street}{r.unit ? ` ${r.unit}` : ''}</b><div className="hint">{r.zip}</div></td><td>{r.city}</td><td>{r.county}</td><td>{r.apn}</td><td>{r.owner_name}</td>
               <td>{r.opportunities.length ? r.opportunities.map((o, i) => <span key={i} className="tag">{o}</span>) : <span className="hint">None yet</span>}</td>
               <td><span className={'tag st-' + r.status}>{STATUS[r.status]}</span></td></tr>
           ))}
@@ -57,14 +57,16 @@ export default function Properties() {
 }
 
 function AddProperty({ onDone, onClose }: { onDone: () => void; onClose: () => void }) {
-  const [f, setF] = useState({ street: '', city: '', state: 'CA', zip: '', apn: '' });
+  const [f, setF] = useState({ street: '', city: '', state: 'CA', zip: '', apn: '', county: '' });
+  const [counties, setCounties] = useState<string[]>([]);
+  useEffect(() => { void supabase.from('list_items').select('value').eq('kind', 'county').order('sort').then(({ data }) => setCounties((data ?? []).map((x) => x.value as string))); }, []);
   const [res, setRes] = useState<AddPropertyResult | null>(null);
   const [err, setErr] = useState('');
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => { setF({ ...f, [k]: e.target.value }); setRes(null); setErr(''); };
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setF({ ...f, [k]: e.target.value }); setRes(null); setErr(''); };
 
   async function go() {
-    if (!f.street.trim() || !f.city.trim()) { setErr('Enter at least a street address and a city.'); return; }
-    const { data, error } = await supabase.rpc('add_property', { p_street: f.street.trim(), p_city: f.city.trim(), p_state: f.state, p_zip: f.zip || null, p_apn: f.apn || null });
+    if (!f.street.trim() || !f.city.trim() || !f.county) { setErr('Enter a street address, a city and a county.'); return; }
+    const { data, error } = await supabase.rpc('add_property', { p_street: f.street.trim(), p_city: f.city.trim(), p_state: f.state, p_zip: f.zip || null, p_apn: f.apn || null, p_county: f.county });
     if (error) { setErr(error.message); return; }
     setRes(data as AddPropertyResult);
     if ((data as AddPropertyResult).status === 'created') onDone();
@@ -77,6 +79,7 @@ function AddProperty({ onDone, onClose }: { onDone: () => void; onClose: () => v
         <label>Street address<input value={f.street} onChange={set('street')} /></label>
         <label>City<input value={f.city} onChange={set('city')} /></label>
         <label>State<input value={f.state} onChange={set('state')} /></label>
+        <label>County<select value={f.county} onChange={set('county')}><option value="">Select</option>{counties.map((c) => <option key={c} value={c}>{c}</option>)}</select></label>
         <label>ZIP<input value={f.zip} onChange={set('zip')} /></label>
         <label>APN<input value={f.apn} onChange={set('apn')} /></label>
       </div>

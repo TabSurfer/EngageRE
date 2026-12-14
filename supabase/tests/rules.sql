@@ -9,7 +9,7 @@ begin
   assert r->>'status' = 'exists' and r->>'matched_on' = 'apn', 'apn duplicate not caught';
   begin insert into properties (street, city) values ('2356 Crystal Pointe', 'Chino Hills'); assert false, 'unique address not enforced';
   exception when unique_violation then null; end;
-  r := add_property('9 New Way', 'Corona', 'CA', '92881', '999-1');
+  r := add_property('9 New Way', 'Corona', 'CA', '92881', '999-1', null, 'Riverside');
   assert r->>'status' = 'created';
 
   -- 2. several opportunities on one property, only one purchase
