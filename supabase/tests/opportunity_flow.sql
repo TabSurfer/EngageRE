@@ -60,3 +60,15 @@ begin
   update properties set flag = 'red' where id = pid;
   raise notice 'drive log ok';
 end $$;
+
+do $$
+declare pid uuid; oid uuid;
+begin
+  select id into pid from properties limit 1;
+  insert into opportunities (property_id, label, type) values (pid, 'Status test', 'mls_offer') returning id into oid;
+  update opportunities set outcome = 'third_party', outcome_date = current_date where id = oid;
+  assert (select outcome from opportunities where id = oid) = 'third_party';
+  update opportunities set outcome = 'reverted' where id = oid;
+  update opportunities set outcome = 'canceled' where id = oid;
+  raise notice 'closing statuses ok';
+end $$;

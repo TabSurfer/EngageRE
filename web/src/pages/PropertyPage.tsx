@@ -6,6 +6,7 @@ import { displayName } from '../lib/types';
 import Underwriting from './Underwriting';
 import { UW_DEFAULT, model, money as umoney, num, type UwInputs } from '../lib/underwriting';
 import DealStages from './DealStages';
+import { fmtDate, isIso } from '../lib/dates';
 import DealTracker, { type Tracker } from './DealTracker';
 import TitleData, { type DdInfo, type TitleInfo } from './TitleData';
 import { stageIndex, type DsData } from '../lib/dealstages';
@@ -24,6 +25,8 @@ const INFO: [string, string][] = [['beds', 'Beds'], ['baths', 'Baths'], ['sqft',
 const money = (n: number | null) => (n == null ? '—' : '$' + Math.round(n).toLocaleString('en-US'));
 const when = (s: string) => new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
+const STATUS_OPTS: [string, string][] = [['open', 'Active'], ['purchased', 'Purchased'], ['rental', 'Purchased · Rental'], ['lost', 'Lost'], ['third_party', '3rd Party'], ['reverted', 'Reverted'], ['canceled', 'Canceled']];
+const STATUS_LABEL: Record<string, string> = { purchased: 'Purchased', rental: 'Purchased · Rental', lost: 'Lost', third_party: '3rd Party', reverted: 'Reverted', canceled: 'Canceled' };
 const FLAGS: Record<string, [string, string, string]> = { none: ['None', '#EEF1F6', '#98A2B3'], green: ['Green', '#E6F6EC', '#12A150'], yellow: ['Yellow', '#FFF6DB', '#E5A800'], red: ['Red', '#FEECEB', '#D92D20'] };
 const mon = (v: string | undefined) => (num(v) > 0 ? umoney(num(v)) : '—');
 const dash = (v: string | undefined | null) => (v && String(v).trim() ? v : '—');
@@ -54,6 +57,8 @@ export default function PropertyPage() {
   const [f, setF] = useState<Record<string, string>>({});
   const [sel, setSel] = useState('');
   const [pop, setPop] = useState(false);
+  const [pf, setPf] = useState({ flag: 'none', note: '', ch2: '', status: 'open', price: '', date: '', by: '', reason: '' });
+  const [pmsg, setPmsg] = useState('');
   const [valEdit, setValEdit] = useState(false);
   const [vf, setVf] = useState<Record<string, string>>({});
   const [photoIx, setPhotoIx] = useState(0);
@@ -100,7 +105,7 @@ export default function PropertyPage() {
   const mainPhoto = photoLinks[Math.min(photoIx, Math.max(photoLinks.length - 1, 0))];
   const latestDrive = notes.find((n) => n.note_type === 'Drive');
   const flag = FLAGS[p.flag] ?? FLAGS.none;
-  const stageLabel = cur ? (cur.outcome === 'open' ? cur.stage : cur.outcome) : '—';
+  const stageLabel = cur ? (cur.outcome === 'open' ? cur.stage : STATUS_LABEL[cur.outcome] ?? cur.outcome) : '—';
   const shortLabel = (o: Opp) => o.label.length > 22 ? o.label.slice(0, 21) + '…' : o.label;
 
   const startEdit = () => { setF({ street: p.street, unit: p.unit ?? '', city: p.city, zip: p.zip ?? '', apn: p.apn ?? '', radar_id: p.radar_id ?? '', county: p.county ?? '', owner_name: p.owner_name ?? '', ...Object.fromEntries(INFO.map(([k]) => [k, d[k] ?? ''])) }); setEdit(true); };
@@ -114,11 +119,35 @@ export default function PropertyPage() {
   const op = async (fn: () => PromiseLike<{ error: { message: string } | null }>) => { const { error } = await fn(); setErr(error ? error.message : ''); void load(); };
   const openVal = () => { setVf({ compBy: d.compBy ?? '', compDate: d.compDate ?? '', rehab: d.rehab ?? '', val: d.val ?? '', occ: d.occ ?? '', zillow: d.zillow ?? '', pr: d.pr ?? '', crr: d.crr ?? '', listed: d.listed ?? 'No', listPrice: d.listPrice ?? '', dom: d.dom ?? '', access: p.access_notes ?? '', compNotes: d.compNotes ?? '' }); setValEdit(true); };
   const saveVal = async () => { const { access, ...rest } = vf; await op(() => supabase.from('properties').update({ access_notes: access || null, data: { ...p.data, ...rest } }).eq('id', p.id)); setValEdit(false); };
+  const openPop = () => { setPmsg(''); setPf({ flag: p.flag, note: d.s1note ?? '', ch2: d.ch2 ?? '', status: cur?.outcome ?? 'open', price: '', date: new Date().toISOString().slice(0, 10), by: '', reason: '' }); setPop(true); };
+  async function savePop() {
+    const patch = { flag: pf.flag, data: { ...p!.data, s1note: pf.note, ch2: pf.ch2 } };
+    const e1 = (await supabase.from('properties').update(patch).eq('id', p!.id)).error;
+    if (e1) { setPmsg(e1.message); return; }
+    if (cur && cur.outcome === 'open' && pf.status !== 'open') {
+      const price = Number(pf.price.replace(/[^0-9.]/g, ''));
+      const sold = { ...(cur.data ?? {}), sold: { price: pf.price, date: pf.date, by: pf.by } };
+      let error: { message: string } | null = null;
+      if (pf.status === 'purchased' || pf.status === 'rental') {
+        if (!price || !pf.date) { setPmsg('Enter the purchase price and date to mark this purchased.'); return; }
+        error = (await supabase.rpc('mark_purchased', { p_opportunity: cur.id, p_price: price, p_date: pf.date, p_rental: pf.status === 'rental' })).error;
+        if (!error) await supabase.from('opportunities').update({ data: sold }).eq('id', cur.id);
+      } else if (pf.status === 'lost') {
+        if (!pf.reason) { setPmsg('Choose a lost reason.'); return; }
+        error = (await supabase.rpc('mark_lost', { p_opportunity: cur.id, p_reason: pf.reason })).error;
+      } else {
+        if (pf.status === 'third_party' && !price) { setPmsg('Enter the sale price for a 3rd party sale.'); return; }
+        error = (await supabase.from('opportunities').update({ outcome: pf.status, outcome_date: pf.date || new Date().toISOString().slice(0, 10), data: sold }).eq('id', cur.id)).error;
+      }
+      if (error) { setPmsg(error.message); return; }
+    }
+    setPop(false); void load();
+  }
   const addr = `${p.street}${p.unit ? ' ' + p.unit : ''}, ${p.city}, ${p.state} ${p.zip ?? ''}`;
   const mapUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr);
   const vset = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setVf({ ...vf, [k]: e.target.value });
   const rowsL: [string, string | null | undefined][] = [['APN', p.apn], ['Radar ID', p.radar_id], ['County', p.county], ['Use', d.use], ['Stories', d.stories], ['Pool', d.pool]];
-  const rowsR: [string, string | null | undefined][] = [['Owner of record', p.owner_name], ['Owner type', d.ownerType], ['Tax value', d.taxVal], ['Tax year', d.taxYr], ['Last transfer', d.lastXfer], ['Transfer amount', d.xferAmt]];
+  const rowsR: [string, string | null | undefined][] = [['Owner of record', p.owner_name], ['Owner type', d.ownerType], ['Tax value', d.taxVal], ['Tax year', d.taxYr], ['Last transfer', isIso(d.lastXfer) ? fmtDate(d.lastXfer) : d.lastXfer], ['Transfer amount', d.xferAmt]];
 
   return (
     <div className="pp">
@@ -135,10 +164,11 @@ export default function PropertyPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="lbl">Status flag</span><span className="tagx" style={{ background: flag[1], color: '#0F172A', fontSize: 12, padding: '4px 11px' }}><span style={{ width: 8, height: 8, borderRadius: '50%', background: flag[2] }} />{flag[0]}</span></div>
           {p.updated_at && <div style={{ fontSize: 13, color: '#556070' }}>Last updated <b style={{ color: '#0F172A' }}>{when(p.updated_at)}</b></div>}
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, flex: '1 1 240px', minWidth: 0 }}><span className="lbl">Special notes</span>
+            {d.s1note && <span className="tagx" style={{ background: '#EEF1F6' }}>{d.s1note}</span>}
             {pins.map((n) => <span key={n.id} className="tagx" style={n.pin === 'Critical' ? { background: '#FEECEB', color: '#7A1710', border: '1px solid #F6B8B3' } : { background: '#FFF8E6', color: '#7A5200', border: '1px solid #F4D58A' }}>⚠ {n.body.length > 60 ? n.body.slice(0, 59) + '…' : n.body}</span>)}
-            {!pins.length && <span style={{ fontSize: 13, color: '#667085' }}>None pinned</span>}</div>
+            {!pins.length && !d.s1note && <span style={{ fontSize: 13, color: '#667085' }}>None pinned</span>}</div>
           {opps.length > 0 && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="lbl">Showing</span><div className="seg">{opps.map((o) => <button key={o.id} className={cur?.id === o.id ? 'on' : ''} onClick={() => setSel(o.id)}>{shortLabel(o)}</button>)}</div></div>}
-          <button className="bt" onClick={() => setPop(true)}>Edit</button>
+          <button className="bt" onClick={openPop}>Edit</button>
         </div>
         <div className="sumbar" role="group" aria-label="Property summary">
           <div className="sc" style={{ background: '#D5E1FA' }}><span>Max offer</span><span style={{ color: '#1E3A8A' }}>{maxOk ? umoney(M.max) : '—'}</span></div>
@@ -149,6 +179,7 @@ export default function PropertyPage() {
           <div className="sc"><span>Est. rehab</span><span>{mon(d.rehab)}</span></div>
           <div className="sc"><span>County</span><span>{dash(p.county)}</span></div>
           <div className="sc"><span>Lead source</span><span>{dash(cur?.lead_source)}</span></div>
+          <div className="sc"><span>CH2</span><span>{dash(d.ch2)}</span></div>
           <div className="sc"><span>Property status</span><span><b>{stageLabel}</b></span></div>
           <div className="sc"><span>Map</span><a href={mapUrl} target="_blank" rel="noreferrer" aria-label="Open in Google Maps" style={{ display: 'flex', height: 22, alignItems: 'center' }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E3A8A" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg></a></div>
@@ -156,14 +187,27 @@ export default function PropertyPage() {
         {pins.filter((n) => n.pin === 'Critical' || n.pin === 'Alert').length > 0 && <div style={{ padding: '10px 16px' }}><PinnedBars notes={notes} people={people} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} /></div>}
       </div>
 
-      {pop && <div className="modal" onClick={() => setPop(false)}><div style={{ width: 'min(560px, 100%)', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
-        <div className="mh"><b style={{ fontSize: 15 }}>{addr}</b><span style={{ fontSize: 12, opacity: 0.85 }}>Status</span><span style={{ flex: 1 }} /><button onClick={() => setPop(false)} aria-label="Close" style={{ border: 'none', background: 'none', color: '#fff', fontSize: 20, cursor: 'pointer' }}>×</button></div>
+      {pop && <div className="modal" onClick={() => setPop(false)}><div style={{ width: 'min(600px, 100%)', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
+        <div className="mh"><b style={{ fontSize: 15 }}>{addr}</b>{cur && <span className="tagx" style={{ background: '#E6ECFA', color: '#1D4ED8' }}>{cur.label}</span>}<span style={{ flex: 1 }} /><button onClick={() => setPop(false)} aria-label="Close" style={{ border: 'none', background: 'none', color: '#fff', fontSize: 20, cursor: 'pointer' }}>×</button></div>
         <div className="mb">
-          <div className="fld"><span className="lbl">Status flag</span><div className="seg" style={{ alignSelf: 'flex-start' }}>{(['none', 'green', 'yellow', 'red'] as const).map((c) => <button key={c} className={p.flag === c ? 'on' : ''} onClick={() => op(() => supabase.from('properties').update({ flag: c }).eq('id', p.id))}><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: FLAGS[c][2], marginRight: 6 }} />{FLAGS[c][0]}</button>)}</div></div>
-          {cur && cur.outcome === 'open' ? <div className="fld"><span className="lbl">Property status · {cur.label}</span><select className="in" value={cur.stage} onChange={(e) => op(() => supabase.from('opportunities').update({ stage: e.target.value }).eq('id', cur.id))}>{STAGES.map((s) => <option key={s}>{s}</option>)}</select>
-            <span className="hint">Changing the status moves this opportunity to that stage.</span></div> : <span className="hint">Pick an open opportunity in Showing to change its status.</span>}
-          <span className="hint">Critical and Alert notes are added in Section 6 · Notes. They show in the Special notes area and the bars under the summary.</span>
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="bt pri" onClick={() => setPop(false)}>Done</button></div>
+          <div className="fld"><span className="lbl">Status flag</span><div className="seg" style={{ alignSelf: 'flex-start' }}>{(['none', 'green', 'yellow', 'red'] as const).map((c) => <button key={c} className={pf.flag === c ? 'on' : ''} onClick={() => setPf({ ...pf, flag: c })}><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: FLAGS[c][2], marginRight: 6 }} />{FLAGS[c][0]}</button>)}</div></div>
+          <label>Special notes<input className="in" value={pf.note} onChange={(e) => setPf({ ...pf, note: e.target.value })} /><span className="hint" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>A note for this section only. It is separate from the notes in Section 6.</span></label>
+          <label style={{ maxWidth: 240 }}>CH2<input className="in" value={pf.ch2} onChange={(e) => setPf({ ...pf, ch2: e.target.value })} /></label>
+          {cur ? <>
+            <label>Property status · {cur.label}
+              {cur.outcome === 'open' || cur.outcome === pf.status ? null : null}
+              <select className="in" style={{ maxWidth: 260 }} value={pf.status} onChange={(e) => setPf({ ...pf, status: e.target.value })} disabled={cur.outcome !== 'open'}>
+                {cur.outcome !== 'open' && <option value={cur.outcome}>{STATUS_LABEL[cur.outcome] ?? cur.outcome}</option>}
+                {cur.outcome === 'open' && STATUS_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+            <span className="hint">{cur.outcome !== 'open' ? 'This opportunity is closed. Reopening it is not available here yet.' : 'Purchased is normally set once the offer reaches Acquisition Escrow. Lost, 3rd Party, Reverted and Canceled end this opportunity.'}</span>
+            {cur.outcome === 'open' && pf.status === 'lost' && <label>Lost reason<select className="in" style={{ maxWidth: 260 }} value={pf.reason} onChange={(e) => setPf({ ...pf, reason: e.target.value })}><option value="">Choose</option>{lost.map((r) => <option key={r}>{r}</option>)}</select></label>}
+            {cur.outcome === 'open' && ['purchased', 'rental', 'third_party'].includes(pf.status) && <div className="fgrid">
+              <label>{pf.status === 'third_party' ? 'Sale price' : 'Purchase price'}<input className="in" value={pf.price} onChange={(e) => setPf({ ...pf, price: e.target.value })} /></label>
+              <label>{pf.status === 'third_party' ? 'Sale date' : 'Purchase date'}<input className="in" type="date" value={pf.date} onChange={(e) => setPf({ ...pf, date: e.target.value })} /></label>
+              <label style={{ gridColumn: 'span 2' }}>{pf.status === 'third_party' ? '3rd party buyer' : 'Bought by'}<input className="in" value={pf.by} onChange={(e) => setPf({ ...pf, by: e.target.value })} /></label></div>}
+          </> : <span className="hint">Add an opportunity to set a property status.</span>}
+          {pmsg && <span className="err">{pmsg}</span>}
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button className="bt" onClick={() => setPop(false)}>Cancel</button><button className="bt pri" onClick={() => void savePop()}>Save</button></div>
         </div></div></div>}
 
       <QuickLinks notes={notes} docs={docs} drives={drives} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x }))} />
@@ -191,7 +235,7 @@ export default function PropertyPage() {
               <label>APN<input className="in" value={f.apn} onChange={(e) => setF({ ...f, apn: e.target.value })} /></label>
               <label>Radar ID<input className="in" value={f.radar_id} onChange={(e) => setF({ ...f, radar_id: e.target.value })} /></label>
               <label>Owner of record<input className="in" value={f.owner_name} onChange={(e) => setF({ ...f, owner_name: e.target.value })} /></label>
-              {INFO.filter(([k]) => k !== 'legal').map(([k, l]) => <label key={k}>{l}<input className="in" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}
+              {INFO.filter(([k]) => k !== 'legal').map(([k, l]) => <label key={k}>{l}<input className="in" type={k === 'lastXfer' ? 'date' : 'text'} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}
               <label style={{ gridColumn: 'span 2' }}>Legal description<textarea className="in" rows={2} value={f.legal} onChange={(e) => setF({ ...f, legal: e.target.value })} /></label>
             </div>}
           </div>
@@ -316,7 +360,7 @@ function OppSection({ o, contacts, lost, owner, onStage, onLost, onBought }: { o
           <div>{det.map(([k, v]) => <div key={k} className="pk"><span className="k">{k.replace(/_/g, ' ')}</span><span className="v">{v}</span></div>)}
             {!det.length && <div className="pk"><span className="k">Deal details</span><span className="v">—</span></div>}
             {o.outcome === 'lost' && <div className="pk"><span className="k">Lost reason</span><span className="v">{o.lost_reason}</span></div>}
-            {(o.outcome === 'purchased' || o.outcome === 'rental') && <div className="pk"><span className="k">Purchased</span><span className="v">{money(o.purchase_price)} on {o.purchase_date}</span></div>}</div></div>
+            {(o.outcome === 'purchased' || o.outcome === 'rental') && <div className="pk"><span className="k">Purchased</span><span className="v">{money(o.purchase_price)} on {fmtDate(o.purchase_date)}</span></div>}</div></div>
         {contacts.length > 0 ? <table className="grid"><thead><tr><th>Role</th><th>Name</th><th>Company</th><th>Phone</th><th>Email</th></tr></thead><tbody>{contacts.map((c) => (
           <tr key={c.id}><td>{c.role}{c.is_primary && <span className="tag"> primary</span>}</td><td>{c.name}</td><td>{c.company}</td><td>{c.phone}</td><td>{c.email}</td></tr>))}</tbody></table>
           : <span className="hint">No contacts on this opportunity.</span>}
@@ -413,7 +457,7 @@ function DriveLogPanel({ drives, people, profileId, opps, onAdd, onNew }: { driv
         <div className="row"><button className="btn pri" onClick={save}>Save</button><button className="btn" onClick={() => setForm(false)}>Cancel</button></div>
       </div>}
       <table className="grid"><thead><tr><th>Drive</th><th>Date</th><th>Driven by</th><th>Crew</th><th>Time</th><th>Links</th><th>Notes</th></tr></thead><tbody>{drives.map((x) => (
-        <tr key={x.id}><td>{x.name}</td><td>{x.drive_date}</td><td>{x.driven_by ? people[x.driven_by] ?? '' : ''}</td><td>{x.crew_on_site ? 'Yes' : 'No'}</td><td>{x.time_driven}</td>
+        <tr key={x.id}><td>{x.name}</td><td>{fmtDate(x.drive_date)}</td><td>{x.driven_by ? people[x.driven_by] ?? '' : ''}</td><td>{x.crew_on_site ? 'Yes' : 'No'}</td><td>{x.time_driven}</td>
           <td>{x.photos_url && <a href={x.photos_url} target="_blank" rel="noreferrer">Photos</a>} {x.doc_url && <a href={x.doc_url} target="_blank" rel="noreferrer">Document</a>}</td><td>{x.notes}</td></tr>))}
         {!drives.length && <tr><td colSpan={7} className="hint">No drive logs yet.</td></tr>}</tbody></table></div>
   );
