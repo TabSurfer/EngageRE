@@ -7,12 +7,14 @@ import Properties from './pages/Properties';
 import Placeholder from './pages/Placeholder';
 
 export default function App() {
-  const { session, profile, loading } = useAuth();
+  const { session, profile, loading, profileError, refresh, signOut } = useAuth();
   if (!configured) return <div className="center"><h1>engageRE</h1><p>Supabase is not configured. Copy <code>.env.example</code> to <code>.env.local</code> and add your project URL and anon key.</p></div>;
   if (loading) return <div className="center">Loading…</div>;
   if (!session) return <Login />;
   if (!profile || profile.status !== 'active') {
-    return <div className="center"><h1>Waiting for approval</h1><p>You are signed in as {session.user.email}. A manager needs to activate your login in Settings before you can see records.</p></div>;
+    return <div className="center"><h1>Waiting for approval</h1><p>You are signed in as {session.user.email}. A manager needs to activate your login in Settings before you can see records.</p>
+      <p className="hint">{profile ? `Your status is ${profile.status}.` : 'No profile was found for this login on this database.'}{profileError ? ` Error: ${profileError}.` : ''} Database: {(import.meta.env.VITE_SUPABASE_URL as string).replace('https://', '').split('.')[0]}</p>
+      <div className="row"><button className="btn pri" onClick={refresh}>Check again</button><button className="btn" onClick={() => { void signOut(); }}>Sign out</button></div></div>;
   }
   return (
     <Routes>
