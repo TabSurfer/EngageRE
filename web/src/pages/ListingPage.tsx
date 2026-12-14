@@ -1,119 +1,234 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
 import { LST } from './Listings';
 
-const OS = ['new', 'countered', 'accepted', 'rejected', 'expired', 'withdrawn'];
-const OSL: Record<string, string> = { new: 'New', countered: 'Countered', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', withdrawn: 'Withdrawn' };
-interface L { id: string; opportunity_id: string; property_id: string; status: string; agent_contact_id: string | null; mls_number: string | null; list_date: string | null; pending_date: string | null; est_coe: string | null; actual_coe: string | null; closed_price: number | null; lockbox_notes: string | null; listing_notes: string | null }
+const OSL: Record<string, string> = { new: 'New Offer', countered: 'Countered', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', withdrawn: 'Withdrawn' };
+const STAGES = ['coming_soon', 'active', 'pending', 'closed'] as const;
+const OFFS = ['Hold', 'Expired', 'Withdrawn', 'Sale Fail'];
+const YN = ['Yes', 'No']; const RATE = ['Excellent', 'Good', 'Fair', 'Poor'];
+interface L { id: string; opportunity_id: string; property_id: string; status: string; agent_contact_id: string | null; mls_number: string | null; list_date: string | null; pending_date: string | null; est_coe: string | null; actual_coe: string | null; closed_price: number | null; lockbox_notes: string | null; listing_notes: string | null; data: Record<string, string> }
 interface P { id: string; price: number; effective_date: string }
-interface O { id: string; buyer_name: string; buyer_agent_contact_id: string | null; offer_date: string; amount: number; seller_credit: number; emd: number; loan_type: string | null; escrow_days: number | null; status: string }
+interface O { id: string; buyer_name: string; buyer_agent_contact_id: string | null; offer_date: string; amount: number; seller_credit: number; emd: number; loan_type: string | null; escrow_days: number | null; status: string; data: Record<string, string> }
+interface Ct { id: string; name: string; email: string | null; phone: string | null; kinds: string[]; account_id: string | null }
+interface Ac { id: string; name: string; types: string[]; phone: string | null }
 const n = (v: unknown) => Number(String(v ?? '').replace(/[^0-9.-]/g, '')) || 0;
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const today = () => iso(new Date());
+const dd = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const addDays = (s: string, k: number) => iso(new Date(Date.parse(s) + k * 86400000));
+const rel = (s: string) => { const k = dd(today(), s); return k === 0 ? 'today' : k > 0 ? `in ${k} days` : `${-k} days ago`; };
+const pct = (x: number) => x.toFixed(1) + '%';
+
+type T = 'text' | 'date' | 'money' | 'num' | 'pct' | 'sel' | 'acct' | 'cont';
+type Fd = { k: string; l: string; t: T; o?: string[]; span?: number } | { head: string } | { calc: string; v: string };
 
 export default function ListingPage() {
-  const { id } = useParams();
+  const { id } = useParams(); const nav = useNavigate();
   const [l, setL] = useState<L | null>(null); const [prices, setPrices] = useState<P[]>([]); const [offers, setOffers] = useState<O[]>([]);
-  const [prop, setProp] = useState<{ id: string; street: string; city: string; state: string; zip: string; access_codes: string | null } | null>(null);
-  const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
-  const [crit, setCrit] = useState<string[]>([]); const [rehabNote, setRehabNote] = useState<{ id: string; t: string } | null>(null);
-  const [edit, setEdit] = useState(false); const [f, setF] = useState<Record<string, string>>({});
-  const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null);
-  const [openO, setOpenO] = useState<string | null>(null); const [err, setErr] = useState('');
+  const [prop, setProp] = useState<{ id: string; street: string; city: string; state: string; zip: string; county: string | null; apn: string | null; data: Record<string, string> | null; access_codes: string | null; access_notes: string | null } | null>(null);
+  const [opp, setOpp] = useState<{ purchase_price: number | null; purchase_date: string | null; label: string } | null>(null);
+  const [cts, setCts] = useState<Ct[]>([]); const [acs, setAcs] = useState<Ac[]>([]);
+  const [crit, setCrit] = useState<string[]>([]); const [rehab, setRehab] = useState<{ id: string; t: string; done: string | null } | null>(null);
+  const [open, setOpen] = useState<Record<string, boolean>>({}); const [edit, setEdit] = useState<string | null>(null); const [draft, setDraft] = useState<Record<string, string>>({});
+  const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null); const [added, setAdded] = useState<{ id: string; name: string } | null>(null);
+  const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
     const { data: r, error: e } = await supabase.from('listings').select('*').eq('id', id!).maybeSingle();
     if (e || !r) { setErr(e?.message ?? 'Listing not found'); return; }
     setL(r as L);
-    const [p, pr, of, c, nt, rh] = await Promise.all([
-      supabase.from('properties').select('id,street,city,state,zip,access_codes').eq('id', r.property_id).maybeSingle(),
+    const [p, pr, of, c, a, nt, rh, op] = await Promise.all([
+      supabase.from('properties').select('id,street,city,state,zip,county,apn,data,access_codes,access_notes').eq('id', r.property_id).maybeSingle(),
       supabase.from('listing_prices').select('*').eq('listing_id', r.id).order('effective_date').order('id'),
       supabase.from('listing_offers').select('*').eq('listing_id', r.id).order('offer_date', { ascending: false }),
-      supabase.from('contacts').select('id,name').order('name'),
+      supabase.from('contacts').select('id,name,email,phone,kinds,account_id').order('name'), supabase.from('accounts').select('id,name,types,phone').order('name'),
       supabase.from('notes').select('body').eq('property_id', r.property_id).eq('pin', 'Critical'),
-      supabase.from('rehabs').select('id,notes_for_listing_agent').eq('opportunity_id', r.opportunity_id).maybeSingle()]);
-    setProp(p.data as never); setPrices((pr.data ?? []) as P[]); setOffers((of.data ?? []) as O[]); setPeople((c.data ?? []) as never);
-    setCrit(((nt.data ?? []) as { body: string }[]).map((x) => x.body)); setRehabNote(rh.data ? { id: (rh.data as { id: string }).id, t: (rh.data as { notes_for_listing_agent: string | null }).notes_for_listing_agent ?? '' } : null);
+      supabase.from('rehabs').select('id,notes_for_listing_agent,actual_end_date').eq('opportunity_id', r.opportunity_id).maybeSingle(),
+      supabase.from('opportunities').select('purchase_price,purchase_date,label').eq('id', r.opportunity_id).maybeSingle()]);
+    setProp(p.data as never); setPrices((pr.data ?? []) as P[]); setOffers((of.data ?? []) as O[]); setCts((c.data ?? []) as Ct[]); setAcs((a.data ?? []) as Ac[]); setOpp(op.data as never);
+    setCrit(((nt.data ?? []) as { body: string }[]).map((x) => x.body));
+    const R = rh.data as { id: string; notes_for_listing_agent: string | null; actual_end_date: string | null } | null; setRehab(R ? { id: R.id, t: R.notes_for_listing_agent ?? '', done: R.actual_end_date } : null);
   }, [id]);
   useEffect(() => { void load(); }, [load]);
-  const run = async (p: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await p; setErr(error?.message ?? ''); await load(); };
   if (!l) return <div className="card pad">{err || 'Loading…'}</div>;
 
-  const nm = (cid: string | null) => people.find((p) => p.id === cid)?.name ?? '—';
-  const cur = prices[prices.length - 1], orig = prices[0];
-  const dom = l.list_date ? Math.round((Date.parse(l.pending_date ?? new Date().toISOString().slice(0, 10)) - Date.parse(l.list_date)) / 86400000) : null;
+  const run = async (p: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await p; setErr(error?.message ?? ''); await load(); };
+  const acc = offers.find((o) => o.status === 'accepted');
   const addr = prop ? `${prop.street}, ${prop.city}, ${prop.state} ${prop.zip}` : '';
-  const d = (v: string) => v || null;
-  const startEdit = () => { setF({ status: l.status, agent: l.agent_contact_id ?? '', mls: l.mls_number ?? '', list: l.list_date ?? '', pend: l.pending_date ?? '', coe: l.est_coe ?? '', acoe: l.actual_coe ?? '', closed: l.closed_price ? String(l.closed_price) : '', lock: l.lockbox_notes ?? '', notes: l.listing_notes ?? '' }); setEdit(true); };
-  const saveEdit = async () => { await run(supabase.from('listings').update({ status: f.status, agent_contact_id: d(f.agent), mls_number: d(f.mls), list_date: d(f.list), pending_date: d(f.pend), est_coe: d(f.coe), actual_coe: d(f.acoe), closed_price: f.closed ? n(f.closed) : null, lockbox_notes: d(f.lock), listing_notes: d(f.notes) }).eq('id', l.id)); setEdit(false); };
-  const fld = (k: string, label: string, type = 'text') => <label>{label}<input type={type} value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>;
-  const kv = (label: string, v: string, sub?: string) => <div><div className="hint">{label}</div><b>{v}</b>{sub && <div className="hint">{sub}</div>}</div>;
+  const orig = prices[0]?.price ?? 0, cur = prices[prices.length - 1]?.price ?? 0;
+  const high = Math.max(0, ...offers.map((o) => o.amount));
 
-  const savePrice = async () => { if (!np?.d || !n(np.p)) return; await run(supabase.from('listing_prices').insert({ listing_id: l.id, price: n(np.p), effective_date: np.d })); setNp(null); };
-  const saveOffer = async () => {
-    if (!no?.buyer.trim() || !n(no.amount)) { setErr('Enter a buyer and an amount.'); return; }
-    const row = { listing_id: l.id, buyer_name: no.buyer.trim(), buyer_agent_contact_id: d(no.agent), offer_date: no.date || new Date().toISOString().slice(0, 10), amount: n(no.amount), seller_credit: n(no.credit), emd: n(no.emd), loan_type: d(no.loan), escrow_days: no.days ? Math.round(n(no.days)) : null };
-    await run(no.id ? supabase.from('listing_offers').update(row).eq('id', no.id) : supabase.from('listing_offers').insert(row)); setNo(null);
+  // stored values: listing columns first, then the data blob, then defaults taken from the accepted offer
+  const col: Record<string, string> = { mls: l.mls_number ?? '', listdate: l.list_date ?? '', pending: l.pending_date ?? '', ec: l.est_coe ?? '', act: l.actual_coe ?? '', sold: l.closed_price ? String(l.closed_price) : '', lbnotes: l.lockbox_notes ?? '', agent: l.agent_contact_id ?? '' };
+  const def: Record<string, string> = acc ? { buyers: acc.data?.buyer || acc.buyer_name, offerdate: acc.offer_date, loan: acc.loan_type ?? '', deposit: String(acc.emd || ''), contract: String(acc.amount), credit: String(acc.seller_credit || ''), bagent: acc.buyer_agent_contact_id ?? '', lender: acc.data?.lender ?? '', lagent: acc.data?.lagent ?? '' } : {};
+  const V = (k: string) => (draft[k] !== undefined && edit ? draft[k] : (col[k] || l.data?.[k] || '')); // saved
+  const g = (k: string) => (edit && draft[k] !== undefined ? draft[k] : (col[k] || l.data?.[k] || def[k] || ''));
+  const fromOffer = (k: string) => !(col[k] || l.data?.[k]) && !!def[k];
+  void V;
+  const accDays = acc?.escrow_days ?? 30;
+  const cc = g('cc') || (g('pending') ? addDays(g('pending'), accDays) : '');
+  const coe = g('act') || g('ext') || cc || g('ec');
+  const sold = n(g('sold')), cn = n(g('contract')), cr = n(g('credit')), comm = cn * n(g('commpct')) / 100, hasC = cn > 0, hasS = sold > 0;
+  const dom = g('listdate') ? dd(g('listdate'), g('pending') || today()) : null;
+  const buyPrice = n(opp?.purchase_price), buyDate = opp?.purchase_date ?? '';
+  const finalClose = g('finalclose') || g('act');
+  const ct = (cid: string) => cts.find((c) => c.id === cid), ac = (aid: string) => acs.find((a) => a.id === aid);
+  const eo = ct(g('escofficer')), bag = ct(g('bagent'));
+  const lastChange = prices[prices.length - 1]?.effective_date ?? '';
+  const DASH = '—';
+
+  const cards: { id: string; title: string; sub: string; fields: Fd[] }[] = [
+    { id: 'ld', title: 'Listing details & price history', sub: `MLS# ${g('mls') || DASH} · listed ${g('listdate') ? fmtDate(g('listdate')) : DASH}`, fields: [
+      { k: 'mls', l: 'MLS number', t: 'text' }, { k: 'listdate', l: 'List date', t: 'date' }, { k: 'expdate', l: 'Expiration date', t: 'date' }, { k: 'prevl', l: 'Previously listed', t: 'sel', o: YN }, { k: 'tdr', l: 'TDR date', t: 'date' }, { k: 'supra', l: 'Supra serial', t: 'text' },
+      { head: 'Calculated' }, { calc: 'Original list price', v: orig ? money(orig) : DASH }, { calc: 'Current list price', v: cur ? money(cur) : DASH },
+      { calc: 'Total price reduction', v: orig ? (orig === cur ? 'None' : `${money(orig - cur)} (${pct((orig - cur) / orig * 100)})`) : DASH }, { calc: 'Days on market', v: dom === null ? DASH : dom + (g('pending') ? ' (to pending)' : '') },
+      { calc: 'Days to expiration', v: g('expdate') ? rel(g('expdate')) : DASH }, { calc: 'TDR + 90', v: g('tdr') ? fmtDate(addDays(g('tdr'), 90)) : DASH }, { calc: 'TDR + 90 status', v: g('tdr') ? rel(addDays(g('tdr'), 90)) : DASH }] },
+    { id: 'cp', title: 'Contract & proceeds', sub: hasC ? money(cn) + (g('buyers') ? ' · ' + g('buyers') : '') : 'No contract yet', fields: [
+      { k: 'buyers', l: 'Buyer(s)', t: 'text', span: 2 }, { k: 'offerdate', l: 'Offer date', t: 'date' }, { k: 'loan', l: 'Loan type', t: 'sel', o: ['Conventional', 'FHA', 'VA', 'Cash', 'Other'] }, { k: 'pending', l: 'Sale pending date', t: 'date' },
+      { k: 'cp', l: 'Contingency period (days)', t: 'num' }, { k: 'scp', l: 'Seller contingency period (days)', t: 'num' }, { k: 'deposit', l: 'Deposit / EMD', t: 'money' }, { k: 'contract', l: 'Contract price', t: 'money' }, { k: 'credit', l: 'Seller credit', t: 'money' }, { k: 'commpct', l: 'Sales commission', t: 'pct' },
+      { head: 'Calculated' }, { calc: 'Contract % of list', v: hasC && cur ? pct(cn / cur * 100) : DASH }, { calc: 'Net contract (price − credit)', v: hasC ? money(cn - cr) : DASH }, { calc: 'EMD % of contract', v: hasC ? pct(n(g('deposit')) / cn * 100) : DASH },
+      { calc: 'Commission amount', v: hasC ? money(comm) : DASH }, { calc: 'Est. net after commission', v: hasC ? money(cn - cr - comm) : DASH }] },
+    { id: 'ct', title: 'Escrow & closing contacts', sub: [ac(g('closeco'))?.name, eo?.name].filter(Boolean).join(' · ') || 'No closing company yet', fields: [
+      { head: 'Escrow / title' }, { k: 'closeco', l: 'Closing company', t: 'acct', o: ['Escrow', 'Title'] }, { k: 'escno', l: 'Escrow #', t: 'text' }, { k: 'escofficer', l: 'Escrow officer', t: 'cont', o: ['Escrow officer'] },
+      { calc: 'Officer phone', v: eo?.phone || DASH }, { calc: 'Officer email', v: eo?.email || DASH }, { calc: 'Closing company phone', v: ac(g('closeco'))?.phone || DASH }, { k: 'tc', l: 'Transaction coordinator', t: 'cont', o: ['Transaction coordinator'] },
+      { head: 'Buyer side (from accepted offer)' }, { k: 'bagent', l: 'Buyer agent', t: 'cont', o: ['Agent', 'Outside agent'] }, { calc: 'Buyer agent phone', v: bag?.phone || DASH }, { calc: 'Buyer brokerage', v: ac(bag?.account_id ?? '')?.name || DASH },
+      { k: 'lender', l: 'Lender', t: 'acct', o: ['Lender'] }, { k: 'lagent', l: 'Lending agent', t: 'cont', o: ['Lending agent'] }] },
+    { id: 'cd', title: 'Contract & closing dates', sub: coe ? 'Close ' + fmtDate(coe) : 'No close date set', fields: [
+      { calc: 'Rehab completed (from Rehab)', v: rehab?.done ? fmtDate(rehab.done) : DASH }, { k: 'open', l: 'Escrow opened', t: 'date' }, { k: 'ec', l: 'Est. close', t: 'date' }, { calc: 'Contract close (default: pending + escrow days)', v: cc ? fmtDate(cc) : DASH },
+      { k: 'ext', l: 'COE extension date', t: 'date' }, { k: 'act', l: 'COE date (actual)', t: 'date' }, { head: 'Calculated' },
+      { calc: 'Days in escrow', v: (g('open') || g('pending')) ? String(Math.max(0, dd(g('open') || g('pending'), g('act') || today()))) : DASH }, { calc: 'Days to close of escrow', v: coe ? rel(coe) : DASH },
+      { calc: 'Extension (days)', v: g('ext') && cc ? String(dd(cc, g('ext'))) : DASH }, { calc: 'Actual vs contract close (days)', v: g('act') && cc ? String(dd(cc, g('act'))) : DASH },
+      { calc: 'Contingencies due', v: g('pending') && g('cp') ? fmtDate(addDays(g('pending'), n(g('cp')))) : DASH }, { calc: 'Contingency period', v: g('cp') ? g('cp') + ' days' : DASH }] },
+    { id: 'fc', title: 'Final close & sale result', sub: hasS ? 'Sold ' + money(sold) : 'Not sold yet', fields: [
+      { k: 'finalclose', l: 'Final close date', t: 'date' }, { k: 'sold', l: 'Sold price', t: 'money' }, { k: 'lo', l: 'Listing office rating', t: 'sel', o: RATE }, { k: 'ba', l: 'Buyer agent rating', t: 'sel', o: RATE },
+      { head: 'From the property record (Section 7)' }, { calc: 'Price paid', v: buyPrice ? money(buyPrice) : DASH }, { calc: 'Purchase date', v: buyDate ? fmtDate(buyDate) : DASH }, { calc: 'Days held to close', v: finalClose && buyDate ? String(Math.max(0, dd(buyDate, finalClose))) : DASH },
+      { head: 'Calculated' }, { calc: 'Sold vs list price', v: hasS && cur ? pct(sold / cur * 100) : DASH }, { calc: 'Days listed to close', v: g('listdate') && finalClose ? String(Math.max(0, dd(g('listdate'), finalClose))) : DASH },
+      { calc: 'Net after commission & credit', v: hasS ? money(sold - cr - sold * n(g('commpct')) / 100) : DASH }, { calc: 'Gross vs price paid', v: hasS && buyPrice ? money(sold - cr - sold * n(g('commpct')) / 100 - buyPrice) : DASH }] },
+    { id: 'pr', title: 'People, links & property', sub: [prop?.data?.beds && prop.data.beds + ' bd', prop?.data?.baths && prop.data.baths + ' ba', prop?.data?.sqft && Number(prop.data.sqft.replace(/,/g, '')).toLocaleString() + ' sf'].filter(Boolean).join(' · '), fields: [
+      { head: 'People & companies' }, { k: 'client', l: 'Client', t: 'cont', o: ['Client'] }, { k: 'listco', l: 'List company', t: 'acct', o: ['Brokerage'] }, { k: 'agent', l: 'Listing agent', t: 'cont', o: ['Agent'] }, { k: 'saletype', l: 'Sale type', t: 'sel', o: ['Investor', 'Owner-occupant', 'Other'] },
+      { head: 'Links' }, { k: 'urlStd', l: 'Standard photos', t: 'text' }, { k: 'urlLst', l: 'Listing photos', t: 'text' }, { k: 'urlBox', l: 'Professional photos', t: 'text' },
+      { head: 'From the property record (edit on the property page)' }, { calc: 'County', v: prop?.county || DASH }, { calc: 'APN', v: prop?.apn || DASH }, { calc: 'Built', v: prop?.data?.built || DASH }, { calc: 'Square footage', v: prop?.data?.sqft || DASH }, { calc: 'Lot size', v: prop?.data?.lot || DASH }] },
+    { id: 'mk', title: 'Marketing & sign', sub: g('signneeded') === 'Yes' ? 'Sign needed' : '', fields: [
+      { k: 'signneeded', l: 'Sign needed', t: 'sel', o: YN }, { k: 'signup', l: 'Sign up', t: 'date' }, { k: 'signdown', l: 'Sign down', t: 'date' }, { calc: 'Days sign up', v: g('signup') ? String(Math.max(0, dd(g('signup'), g('signdown') || today()))) + (g('signdown') ? '' : ' (still up)') : DASH },
+      { k: 'signvendor', l: 'Sign vendor', t: 'acct', o: ['Sign vendor'] }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text', span: 2 }] },
+    { id: 'hoa', title: 'HOA', sub: g('hoamonthly') ? money(n(g('hoamonthly'))) + ' / month' : '', fields: [
+      { k: 'hoa', l: 'HOA', t: 'sel', o: YN }, { k: 'hoaname', l: 'HOA name', t: 'acct', o: ['HOA'] }, { k: 'hoamgmt', l: 'HOA management', t: 'acct', o: ['HOA management'] }, { k: 'hoacontact', l: 'HOA contact', t: 'cont', o: ['HOA contact'] },
+      { calc: 'Contact phone', v: ct(g('hoacontact'))?.phone || DASH }, { k: 'hoamonthly', l: 'HOA monthly', t: 'money' }, { calc: 'HOA annual', v: g('hoamonthly') ? money(n(g('hoamonthly')) * 12) : DASH }, { k: 'hoanotes', l: 'HOA notes', t: 'text', span: 2 }] },
+    { id: 'ut', title: 'Utilities, solar, lockbox & access', sub: '', fields: [
+      { head: 'Utilities' }, { k: 'util', l: 'Utilities status', t: 'sel', o: ['Not started', 'Requested', 'On', 'Off'] },
+      { head: 'Solar' }, { k: 'solar', l: 'Solar', t: 'sel', o: YN }, { k: 'solarrem', l: 'Solar remaining on property', t: 'sel', o: YN }, { k: 'solarprov', l: 'Solar provider', t: 'acct', o: ['Solar'] }, { k: 'solarct', l: 'Solar contract type', t: 'sel', o: ['Own', 'Lease'] }, { k: 'solarnotes', l: 'Solar notes', t: 'text', span: 2 },
+      { head: 'Lockbox & access' }, { k: 'combo', l: 'Combo', t: 'text' }, { k: 'lbnotes', l: 'Lockbox notes', t: 'text', span: 2 }, { calc: 'Access codes (property)', v: prop?.access_codes || DASH }, { calc: 'Access notes (property)', v: prop?.access_notes || DASH }] },
+  ];
+
+  const startEdit = (cid: string) => { setEdit(cid); setDraft({}); setOpen({ ...open, [cid]: true }); };
+  const saveCard = async () => {
+    const keys = Object.keys(draft); if (!keys.length) { setEdit(null); return; }
+    const data = { ...(l.data ?? {}) }; const upd: Record<string, unknown> = {};
+    keys.forEach((k) => {
+      const v = draft[k]; data[k] = v;
+      if (k === 'mls') upd.mls_number = v || null; if (k === 'listdate') upd.list_date = v || null; if (k === 'pending') upd.pending_date = v || null; if (k === 'ec') upd.est_coe = v || null;
+      if (k === 'act') upd.actual_coe = v || null; if (k === 'sold') upd.closed_price = v ? n(v) : null; if (k === 'lbnotes') upd.lockbox_notes = v || null; if (k === 'agent') upd.agent_contact_id = v || null;
+    });
+    await run(supabase.from('listings').update({ ...upd, data }).eq('id', l.id)); setEdit(null); setDraft({});
   };
-  const of = (k: string, label: string, type = 'text') => <label>{label}<input type={type} value={no?.[k] ?? ''} onChange={(e) => setNo({ ...no!, [k]: e.target.value })} /></label>;
+  const setStage = (s: string) => run(supabase.from('listings').update({ status: s, data: { ...(l.data ?? {}), offSt: '' } }).eq('id', l.id));
+  const setOff = (s: string) => run(supabase.from('listings').update({ status: s ? 'off_market' : 'active', data: { ...(l.data ?? {}), offSt: s } }).eq('id', l.id));
+  const offSt = l.status === 'off_market' ? (l.data?.offSt ?? '') : '';
+
+  const savePrice = async () => { if (!np?.d || !n(np.p)) { setErr('Enter a date and a price.'); return; } await run(supabase.from('listing_prices').insert({ listing_id: l.id, price: n(np.p), effective_date: np.d })); setNp(null); };
+  const saveOffer = async () => {
+    if (!no?.name.trim() || !n(no.amount)) { setErr('Enter an offer name and an amount.'); return; }
+    const { data, error } = await supabase.from('listing_offers').insert({ listing_id: l.id, buyer_name: no.name.trim(), buyer_agent_contact_id: no.agent || null, offer_date: no.date || today(), amount: n(no.amount), seller_credit: n(no.credit), emd: n(no.emd), loan_type: no.loan || null, escrow_days: no.days ? Math.round(n(no.days)) : null, data: { name: no.name.trim() } }).select('id').single();
+    if (error) { setErr(error.message); return; }
+    setAdded({ id: (data as { id: string }).id, name: no.name.trim() }); setNo(null); setErr(''); await load();
+  };
+  const newOffer = () => setNo({ name: '', date: today(), amount: '', credit: '', emd: '', loan: '', days: '30', agent: '' });
+  const agentList = cts.filter((c) => c.kinds.includes('Agent') || c.kinds.includes('Outside agent')); const agents = agentList.length ? agentList : cts;
+
+  const renderField = (f: Fd, i: number) => {
+    if ('head' in f) return <div key={i} style={{ gridColumn: '1 / -1', fontWeight: 700, fontSize: 12, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5B6784', borderBottom: '2px solid #E7EBF3', padding: '8px 0 4px' }}>{f.head}</div>;
+    if ('calc' in f) return <div key={i}><div className="hint">{f.calc}</div><b style={{ color: '#4C1D95' }}>{f.v}</b></div>;
+    const span = f.span ? { gridColumn: `span ${f.span}` } : undefined; const val = g(f.k);
+    if (edit !== openId) { // read-only view
+      let show: string = val;
+      if (f.t === 'date') show = val ? fmtDate(val) : ''; else if (f.t === 'money') show = val ? money(n(val)) : ''; else if (f.t === 'pct') show = val ? val + '%' : '';
+      else if (f.t === 'cont') show = ct(val)?.name ?? ''; else if (f.t === 'acct') show = ac(val)?.name ?? '';
+      return <div key={i} style={span}><div className="hint">{f.l}</div>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}{fromOffer(f.k) && show && <span className="hint"> · from accepted offer</span>}</div>;
+    }
+    const set = (x: string) => setDraft({ ...draft, [f.k]: x });
+    let inp: React.ReactNode;
+    if (f.t === 'sel') inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="" />{f.o!.map((x) => <option key={x}>{x}</option>)}</select>;
+    else if (f.t === 'cont') { const m = cts.filter((c) => f.o!.some((k) => c.kinds.includes(k))); inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="">— none —</option>{(m.length ? m : cts).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>; }
+    else if (f.t === 'acct') { const m = acs.filter((a) => f.o!.some((k) => a.types.includes(k))); inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="">— none —</option>{(m.length ? m : acs).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>; }
+    else inp = <input type={f.t === 'date' ? 'date' : 'text'} value={val} onChange={(e) => set(e.target.value)} />;
+    return <div key={i} style={span}><label>{f.l}{inp}</label></div>;
+  };
+  let openId = '';
+
+  const tile = (label: string, v: string, note: string, tone = '') => <div className="card pad" style={{ background: tone }}><div className="hint">{label}</div><b style={{ fontSize: 20 }}>{v}</b><div className="hint">{note}</div></div>;
+  const OffersCard = (
+    <div className="card pad stack">
+      <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, of: !(open.of ?? true) })}><b>{(open.of ?? true) ? '▾' : '▸'} Offers</b><span className="hint">{offers.length ? `${offers.length} ${offers.length === 1 ? 'offer' : 'offers'} · high ${money(high)}` : 'No offers yet'} · {acc ? 'Accepted: ' + acc.buyer_name : 'None accepted'}</span><span className="grow" />
+        <button className="btn pri" onClick={(e) => { e.stopPropagation(); newOffer(); setOpen({ ...open, of: true }); }}>+ New offer</button></div>
+      {(open.of ?? true) && <>
+        {added && <div className="card pad row" style={{ background: '#E6F6EC' }}><span><b>{added.name}</b> was added to this listing as a new offer. Add the full details on the Offer page whenever you are ready.</span><span className="grow" /><button className="btn pri" onClick={() => nav(`/listings/${l.id}/offers/${added.id}`)}>Open Offer page</button><button className="btn" onClick={() => setAdded(null)}>Dismiss</button></div>}
+        {no && <div className="card pad stack" style={{ border: '2px solid #1E3A8A' }}><b>New offer</b>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
+            <label>Buyer / offer name<input value={no.name} onChange={(e) => setNo({ ...no, name: e.target.value })} /></label>
+            <label>Offer date<input type="date" value={no.date} onChange={(e) => setNo({ ...no, date: e.target.value })} /></label>
+            <label>Offer amount<input value={no.amount} onChange={(e) => setNo({ ...no, amount: e.target.value })} /></label>
+            <label>Seller credit<input value={no.credit} onChange={(e) => setNo({ ...no, credit: e.target.value })} /></label>
+            <label>Deposit (EMD)<input value={no.emd} onChange={(e) => setNo({ ...no, emd: e.target.value })} /></label>
+            <label>Loan type<select value={no.loan} onChange={(e) => setNo({ ...no, loan: e.target.value })}><option value="" />{['Conventional', 'FHA', 'VA', 'Cash', 'Other'].map((x) => <option key={x}>{x}</option>)}</select></label>
+            <label>Escrow days<input value={no.days} onChange={(e) => setNo({ ...no, days: e.target.value })} /></label>
+            <label>Buyer agent (from CRM)<select value={no.agent} onChange={(e) => setNo({ ...no, agent: e.target.value })}><option value="">— none —</option>{agents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label></div>
+          <div className="row"><button className="btn pri" onClick={() => void saveOffer()}>Save</button><button className="btn" onClick={() => setNo(null)}>Cancel</button></div></div>}
+        <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>% list</th><th>Concessions</th><th>Net offer</th><th>Loan</th><th>Buyer agent</th><th>Status</th><th /></tr></thead><tbody>
+          {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link>{o.escrow_days ? <div className="hint">{o.escrow_days}-day escrow</div> : null}</td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{cur ? pct(o.amount / cur * 100) : DASH}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td>{ct(o.buyer_agent_contact_id ?? '')?.name ?? DASH}</td>
+            <td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td>
+            <td style={{ whiteSpace: 'nowrap' }}>{o.status === 'accepted' ? <button className="btn" onClick={() => void run(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <button className="btn pri" onClick={() => void run(supabase.rpc('accept_offer', { p_offer: o.id }))}>Accept</button>} <button className="btn" onClick={() => nav(`/listings/${l.id}/offers/${o.id}`)}>Open</button></td></tr>)}
+          {!offers.length && <tr><td colSpan={10} className="hint">No offers yet. Use New offer when one comes in.</td></tr>}</tbody></table></>}
+    </div>);
+  const prCard = (c: (typeof cards)[number]) => {
+    const isEdit = edit === c.id, isOpen = open[c.id] ?? false, real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
+    openId = c.id;
+    return <div key={c.id} className="card pad stack" style={isEdit ? { border: '2px solid #1E3A8A' } : undefined}>
+      <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, [c.id]: !isOpen })}><b>{isOpen || isEdit ? '▾' : '▸'} {c.title}</b><span className="hint">{c.sub}</span><span className="grow" />{real.length > 0 && <span className="hint">{filled} of {real.length} filled</span>}
+        {isOpen && !isEdit && <button className="btn" onClick={(e) => { e.stopPropagation(); startEdit(c.id); }}>Edit</button>}</div>
+      {(isOpen || isEdit) && <>
+        {isEdit && <div className="hint">Editing. Save keeps your changes, Cancel puts back what was there.</div>}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '12px 16px' }}>{c.fields.map(renderField)}</div>
+        {c.id === 'ld' && <div className="stack"><div className="row"><b>Price history</b><span className="grow" /><button className="btn" onClick={() => setNp({ d: today(), p: '' })}>+ Price change</button></div>
+          {np && <div className="row wrap" style={{ alignItems: 'flex-end' }}><label>Change date<input type="date" value={np.d} onChange={(e) => setNp({ ...np, d: e.target.value })} /></label><label>New list price<input value={np.p} onChange={(e) => setNp({ ...np, p: e.target.value })} /></label><button className="btn pri" onClick={() => void savePrice()}>Save</button><button className="btn" onClick={() => setNp(null)}>Cancel</button></div>}
+          <table className="grid"><thead><tr><th>Date</th><th>Event</th><th>Price</th><th>Change</th><th /></tr></thead><tbody>
+            {prices.map((p, i) => <tr key={p.id}><td>{fmtDate(p.effective_date)}</td><td>{i === 0 ? 'Listed' : p.price < prices[i - 1].price ? 'Price reduction' : 'Price increase'}</td><td>{money(p.price)}</td><td>{i ? money(p.price - prices[i - 1].price) : DASH}</td><td>{i > 0 && <button className="btn" onClick={() => void run(supabase.from('listing_prices').delete().eq('id', p.id))}>×</button>}</td></tr>)}</tbody></table></div>}
+        {isEdit && <div className="row"><button className="btn pri" onClick={() => void saveCard()}>Save</button><button className="btn" onClick={() => { setEdit(null); setDraft({}); }}>Cancel</button></div>}
+      </>}</div>;
+  };
 
   return (
     <div className="stack">
       <div className="hint"><Link to="/listings">← Listings</Link> / {prop && <Link to={`/properties/${prop.id}`}>{addr}</Link>} / Listing</div>
-      <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><span className="tag">{LST[l.status]}</span><span className="grow" /><button className="btn" onClick={() => { setNo({ buyer: '', agent: '', date: new Date().toISOString().slice(0, 10), amount: '', credit: '', emd: '', loan: '', days: '30' }); }}>+ New offer</button><button className="btn pri" onClick={startEdit}>Edit listing</button></div>
+      <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><span className="tag">{offSt || LST[l.status]}</span><span className="grow" /><button className="btn" onClick={newOffer}>+ New offer</button></div>
       {err && <p className="err">{err}</p>}
+      <div className="card pad row wrap"><span className="hint">STAGE</span>
+        {STAGES.map((s, i) => { const on = l.status === s, done = STAGES.indexOf(l.status as (typeof STAGES)[number]) > i; return <button key={s} className={'chip' + (on ? ' on' : '')} style={done ? { background: '#E6F6EC', borderColor: '#AEDDC0', color: '#0B6B3A' } : undefined} onClick={() => void setStage(s)}>{done ? '✓ ' : ''}{LST[s]}</button>; })}
+        <span className="hint" style={{ marginLeft: 12 }}>OR</span>
+        {OFFS.map((s) => <button key={s} className={'chip' + (offSt === s ? ' on' : '')} style={offSt === s ? { background: '#FEECEB', borderColor: '#F4B4AE', color: '#B42318' } : undefined} onClick={() => void setOff(offSt === s ? '' : s)}>{s}</button>)}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 10 }}>
+        {tile('List price', cur ? money(cur) : DASH, orig ? 'Original ' + money(orig) : '')}{tile('Days on market', dom === null ? DASH : String(dom), g('pending') ? 'list date to pending' : 'since list date')}{tile('List date', g('listdate') ? fmtDate(g('listdate')) : DASH, 'MLS# ' + (g('mls') || DASH))}
+        {tile('Days since price change', lastChange ? String(Math.max(0, dd(lastChange, today()))) : DASH, lastChange ? 'last change ' + fmtDate(lastChange) : '')}{tile('Offers', String(offers.length), offers.length ? 'High ' + money(high) : 'None yet')}{tile('Contract price', hasC ? money(cn) : DASH, hasC && cur ? pct(cn / cur * 100) + ' of list' : 'No contract yet', hasC ? '#E8F7EE' : '')}
+        {tile('Days since rehab done', rehab?.done ? String(Math.max(0, dd(rehab.done, today()))) : DASH, rehab?.done ? 'completed ' + fmtDate(rehab.done) : 'Rehab not complete yet')}</div>
       {crit.length > 0 && <div className="card pad" style={{ borderLeft: '4px solid #D92D20' }}><b>Critical note from the property record</b>{crit.map((c, i) => <p key={i} style={{ margin: '4px 0' }}>{c}</p>)}<Link to={`/properties/${l.property_id}`}>View in property record</Link></div>}
-      {rehabNote?.t && <div className="card pad"><b>Rehab notes for listing agent</b><p style={{ margin: '4px 0' }}>{rehabNote.t}</p><Link to={`/rehabs/${rehabNote.id}`}>Edit on Rehab page</Link></div>}
-      <div className="card pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 14 }}>
-        {kv('List price', cur ? money(cur.price) : '—', orig && cur && orig.price !== cur.price ? `Original ${money(orig.price)}` : undefined)}
-        {kv('Listing agent', nm(l.agent_contact_id), l.mls_number ? `MLS ${l.mls_number}` : undefined)}
-        {kv('List date', fmtDate(l.list_date ?? ''), dom !== null ? `${dom} days on market` : undefined)}
-        {kv('Pending', fmtDate(l.pending_date ?? ''))}
-        {kv('Est. COE', fmtDate(l.est_coe ?? ''), l.actual_coe ? `Actual ${fmtDate(l.actual_coe)}` : undefined)}
-        {kv('Closed price', l.closed_price ? money(l.closed_price) : '—')}
-      </div>
-      {edit && <div className="card pad stack" style={{ border: '2px solid #1E3A8A' }}><b>Edit listing</b>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
-          <label>Stage<select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}>{Object.entries(LST).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <label>Listing agent<select value={f.agent} onChange={(e) => setF({ ...f, agent: e.target.value })}><option value="">—</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-          {fld('mls', 'MLS #')}{fld('closed', 'Closed price')}{fld('list', 'List date', 'date')}{fld('pend', 'Pending date', 'date')}{fld('coe', 'Est. COE', 'date')}{fld('acoe', 'Actual COE', 'date')}</div>
-        <label>Lockbox / access notes<input value={f.lock} onChange={(e) => setF({ ...f, lock: e.target.value })} /></label>
-        <label>Listing notes (shared)<textarea rows={3} value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></label>
-        <div className="row"><button className="btn pri" onClick={() => void saveEdit()}>Save</button><button className="btn" onClick={() => setEdit(false)}>Cancel</button></div></div>}
-      {(l.listing_notes || l.lockbox_notes) && !edit && <div className="card pad"><b>Listing notes</b>{l.lockbox_notes && <p style={{ margin: '4px 0' }}>Lockbox: {l.lockbox_notes}</p>}<p style={{ margin: '4px 0' }}>{l.listing_notes}</p></div>}
-
-      <div className="card pad stack">
-        <div className="row"><b>Price history</b><span className="grow" /><button className="btn" onClick={() => setNp({ d: new Date().toISOString().slice(0, 10), p: '' })}>+ Price change</button></div>
-        {np && <div className="row wrap" style={{ alignItems: 'flex-end' }}><label>Change date<input type="date" value={np.d} onChange={(e) => setNp({ ...np, d: e.target.value })} /></label><label>New list price<input value={np.p} onChange={(e) => setNp({ ...np, p: e.target.value })} /></label><button className="btn pri" onClick={() => void savePrice()}>Save</button><button className="btn" onClick={() => setNp(null)}>Cancel</button></div>}
-        <table className="grid"><thead><tr><th>Date</th><th>Event</th><th>Price</th><th>Change</th><th /></tr></thead><tbody>
-          {prices.map((p, i) => <tr key={p.id}><td>{fmtDate(p.effective_date)}</td><td>{i === 0 ? 'Listed' : p.price < prices[i - 1].price ? 'Price reduction' : 'Price increase'}</td><td>{money(p.price)}</td><td>{i ? money(p.price - prices[i - 1].price) : '—'}</td>
-            <td>{i > 0 && <button className="btn" onClick={() => void run(supabase.from('listing_prices').delete().eq('id', p.id))}>×</button>}</td></tr>)}
-        </tbody></table>
-      </div>
-
-      <div className="card pad stack">
-        <div className="row"><b>Offers</b><span className="tag">{offers.length}</span><span className="grow" /><button className="btn pri" onClick={() => setNo({ buyer: '', agent: '', date: new Date().toISOString().slice(0, 10), amount: '', credit: '', emd: '', loan: '', days: '30' })}>+ New offer</button></div>
-        {no && <div className="card pad stack" style={{ border: '2px solid #1E3A8A' }}><b>{no.id ? 'Edit offer' : 'New offer'}</b>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
-            {of('buyer', 'Buyer')}<label>Buyer agent<select value={no.agent} onChange={(e) => setNo({ ...no, agent: e.target.value })}><option value="">—</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-            {of('date', 'Offer date', 'date')}{of('amount', 'Offer amount')}{of('credit', 'Seller concessions')}{of('emd', 'Earnest money')}{of('loan', 'Loan type')}{of('days', 'Escrow period (days)')}</div>
-          <span className="hint">Net offer {money(n(no.amount) - n(no.credit))} after seller concessions.</span>
-          <div className="row"><button className="btn pri" onClick={() => void saveOffer()}>Save</button><button className="btn" onClick={() => setNo(null)}>Cancel</button></div></div>}
-        <table className="grid"><thead><tr><th>Buyer</th><th>Date</th><th>Amount</th><th>% list</th><th>Concessions</th><th>Net offer</th><th>EMD</th><th>Loan</th><th>Escrow</th><th>Buyer agent</th><th>Status</th><th /></tr></thead><tbody>
-          {offers.map((o) => [
-            <tr key={o.id}><td><b>{o.buyer_name}</b></td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{cur ? (o.amount / cur.price * 100).toFixed(1) + '%' : '—'}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{money(o.emd)}</td><td>{o.loan_type ?? '—'}</td><td>{o.escrow_days ? o.escrow_days + ' days' : '—'}</td><td>{nm(o.buyer_agent_contact_id)}</td>
-              <td>{o.status === 'accepted' ? <span className="tag st-purchased">Accepted</span> :
-                <select value={o.status} onChange={(e) => void run(supabase.from('listing_offers').update({ status: e.target.value }).eq('id', o.id))}>{OS.filter((s) => s !== 'accepted').map((s) => <option key={s} value={s}>{OSL[s]}</option>)}</select>}</td>
-              <td style={{ whiteSpace: 'nowrap' }}>
-                {o.status === 'accepted' ? <button className="btn" onClick={() => void run(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <button className="btn pri" onClick={() => void run(supabase.rpc('accept_offer', { p_offer: o.id }))}>Accept</button>}{' '}
-                <button className="btn" onClick={() => setNo({ id: o.id, buyer: o.buyer_name, agent: o.buyer_agent_contact_id ?? '', date: o.offer_date, amount: String(o.amount), credit: String(o.seller_credit), emd: String(o.emd), loan: o.loan_type ?? '', days: o.escrow_days ? String(o.escrow_days) : '' })}>Edit</button>{' '}
-                <button className="btn" onClick={() => setNo({ buyer: o.buyer_name, agent: o.buyer_agent_contact_id ?? '', date: new Date().toISOString().slice(0, 10), amount: String(o.amount), credit: String(o.seller_credit), emd: String(o.emd), loan: o.loan_type ?? '', days: o.escrow_days ? String(o.escrow_days) : '' })}>Clone</button>{' '}
-                <button className="btn" onClick={() => setOpenO(openO === o.id ? null : o.id)}>{openO === o.id ? 'Cancel' : '×'}</button></td></tr>,
-            openO === o.id && <tr key={o.id + 'x'}><td colSpan={12}>Delete this offer? <button className="btn pri" onClick={() => { setOpenO(null); void run(supabase.from('listing_offers').delete().eq('id', o.id)); }}>Delete</button></td></tr>])}
-          {!offers.length && <tr><td colSpan={12} className="hint">No offers yet. Use New offer when one comes in.</td></tr>}
-        </tbody></table>
-        <span className="hint">Accepting an offer moves the listing to Pending and sets the estimated COE from the offer's escrow period. Only one offer can be accepted at a time.</span>
-      </div>
+      {rehab?.t && <div className="card pad"><b>Rehab notes for listing agent</b> <span className="hint">From Rehab</span><p style={{ margin: '4px 0' }}>{rehab.t}</p><Link to={`/rehabs/${rehab.id}`}>Edit on Rehab page</Link></div>}
+      <div className="card pad stack"><div className="row"><b>Listing notes</b><span className="hint">Shared</span></div>
+        <textarea rows={3} defaultValue={l.listing_notes ?? ''} key={l.id + (l.listing_notes ?? '')} onBlur={(e) => { if (e.target.value !== (l.listing_notes ?? '')) void run(supabase.from('listings').update({ listing_notes: e.target.value || null }).eq('id', l.id)); }} placeholder="Notes for everyone working this listing" /></div>
+      {prCard(cards[0])}
+      {OffersCard}
+      {cards.slice(1).map(prCard)}
+      <p className="hint">Listing agent, status and dates also feed the Listings list. The sale result sends price, close date and sold price to Section 7 for manager review once those are entered. The transaction checklist is not built yet.</p>
     </div>);
 }

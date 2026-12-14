@@ -94,7 +94,7 @@ export default function PropertyPage() {
   if (!p) return <div className="stack"><Link to="/properties">← Properties</Link><p>{err || 'Loading…'}</p></div>;
 
   const d = p.data ?? {};
-  const cur = opps.find((o) => o.id === sel) ?? opps.find((o) => o.outcome === 'open') ?? opps[opps.length - 1] ?? null;
+  const cur = opps.find((o) => o.id === sel) ?? opps.find((o) => o.outcome === 'purchased' || o.outcome === 'rental') ?? opps.find((o) => o.outcome === 'open') ?? opps[opps.length - 1] ?? null;
   const uwIn = { ...UW_DEFAULT, ...(cur?.data?.uw ?? {}) };
   const M = model({ ...uwIn, val: d.val ?? '', rehab: d.rehab ?? '' });
   const maxOk = num(d.val) > 0 && Number.isFinite(M.max) && M.max > 0;
@@ -117,7 +117,8 @@ export default function PropertyPage() {
     setErr(error ? (error.message.includes('duplicate') ? 'Another property already has that address or APN.' : error.message) : '');
     if (!error) { setEdit(false); void load(); }
   }
-  const op = async (fn: () => PromiseLike<{ error: { message: string } | null }>) => { const { error } = await fn(); setErr(error ? error.message : ''); void load(); };
+  const friendly = (m: string) => m.includes('one_purchase_per_property') ? 'Another opportunity on this property is already marked purchased. Select it with the Showing buttons in Section 1, or reopen it first.' : m;
+  const op = async (fn: () => PromiseLike<{ error: { message: string } | null }>) => { const { error } = await fn(); setErr(error ? friendly(error.message) : ''); void load(); };
   const openVal = () => { setVf({ compBy: d.compBy ?? '', compDate: d.compDate ?? '', rehab: d.rehab ?? '', val: d.val ?? '', occ: d.occ ?? '', zillow: d.zillow ?? '', pr: d.pr ?? '', crr: d.crr ?? '', listed: d.listed ?? 'No', listPrice: d.listPrice ?? '', dom: d.dom ?? '', access: p.access_notes ?? '', compNotes: d.compNotes ?? '' }); setValEdit(true); };
   const saveVal = async () => { const { access, ...rest } = vf; await op(() => supabase.from('properties').update({ access_notes: access || null, data: { ...p.data, ...rest } }).eq('id', p.id)); setValEdit(false); };
   const openPop = () => { setPmsg(''); setPf({ flag: p.flag, note: d.s1note ?? '', ch2: d.ch2 ?? '', status: cur?.outcome ?? 'open', price: '', date: new Date().toISOString().slice(0, 10), by: '', reason: '' }); setPop(true); };
@@ -140,7 +141,8 @@ export default function PropertyPage() {
         if (pf.status === 'third_party' && !price) { setPmsg('Enter the sale price for a 3rd party sale.'); return; }
         error = (await supabase.from('opportunities').update({ outcome: pf.status, outcome_date: pf.date || new Date().toISOString().slice(0, 10), data: sold }).eq('id', cur.id)).error;
       }
-      if (error) { setPmsg(error.message); return; }
+      if (error) { setPmsg(friendly(error.message)); return; }
+      if (pf.status === 'purchased' || pf.status === 'rental') setSel(cur.id);
     }
     setPop(false); void load();
   }
@@ -151,6 +153,7 @@ export default function PropertyPage() {
   const rowsR: [string, string | null | undefined][] = [['Owner of record', p.owner_name], ['Owner type', d.ownerType], ['Tax value', d.taxVal], ['Tax year', d.taxYr], ['Last transfer', isIso(d.lastXfer) ? fmtDate(d.lastXfer) : d.lastXfer], ['Transfer amount', d.xferAmt]];
 
   return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 320px', gap: 14, alignItems: 'start' }}>
     <div className="pp">
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 18px' }}>
         <div className="hint" style={{ fontSize: 13 }}><Link to="/properties">Properties</Link> › <b style={{ color: '#0F172A' }}>{addr}</b></div>
@@ -200,7 +203,8 @@ export default function PropertyPage() {
               <select className="in" style={{ maxWidth: 260 }} value={pf.status} onChange={(e) => setPf({ ...pf, status: e.target.value })} disabled={cur.outcome !== 'open'}>
                 {cur.outcome !== 'open' && <option value={cur.outcome}>{STATUS_LABEL[cur.outcome] ?? cur.outcome}</option>}
                 {cur.outcome === 'open' && STATUS_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-            <span className="hint">{cur.outcome !== 'open' ? 'This opportunity is closed. Reopening it is not available here yet.' : 'Purchased is normally set once the offer reaches Acquisition Escrow. Lost, 3rd Party, Reverted and Canceled end this opportunity.'}</span>
+            {cur.outcome !== 'open' && <button className="bt" disabled={profile?.role !== 'manager'} title={profile?.role !== 'manager' ? 'Managers only' : ''} onClick={async () => { if (!window.confirm('Reopen this opportunity? A purchase will be undone and its rehab removed. This is blocked once a listing or rehab payments exist.')) return; const { error } = await supabase.rpc('reopen_opportunity', { p_opportunity: cur.id }); if (error) { setPmsg(error.message); return; } setPop(false); setSel(cur.id); void load(); }}>Reopen opportunity</button>}
+            <span className="hint">{cur.outcome !== 'open' ? 'This opportunity is closed. A manager can reopen it, which undoes a purchase and removes its rehab (blocked once a listing or rehab payments exist).' : 'Purchased is normally set once the offer reaches Acquisition Escrow. Lost, 3rd Party, Reverted and Canceled end this opportunity.'}</span>
             {cur.outcome === 'open' && pf.status === 'lost' && <label>Lost reason<select className="in" style={{ maxWidth: 260 }} value={pf.reason} onChange={(e) => setPf({ ...pf, reason: e.target.value })}><option value="">Choose</option>{lost.map((r) => <option key={r}>{r}</option>)}</select></label>}
             {cur.outcome === 'open' && ['purchased', 'rental', 'third_party'].includes(pf.status) && <div className="fgrid">
               <label>{pf.status === 'third_party' ? 'Sale price' : 'Purchase price'}<input className="in" value={pf.price} onChange={(e) => setPf({ ...pf, price: e.target.value })} /></label>
@@ -295,7 +299,7 @@ export default function PropertyPage() {
       {cur ? <OppSection o={cur} contacts={ocs.filter((c) => c.opportunity_id === cur.id)} lost={lost} owner={people[(cur as unknown as { owner_id: string }).owner_id] ?? ''}
           onStage={(s) => op(() => supabase.from('opportunities').update({ stage: s, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))}
           onLost={(r) => op(() => supabase.rpc('mark_lost', { p_opportunity: cur.id, p_reason: r }))}
-          onBought={(price, date) => op(() => supabase.rpc('mark_purchased', { p_opportunity: cur.id, p_price: price, p_date: date }))} />
+          onBought={(price, date) => { setSel(cur.id); void op(() => supabase.rpc('mark_purchased', { p_opportunity: cur.id, p_price: price, p_date: date })); }} />
         : <div className="sec"><div className="sech"><span className="no">3</span><b>Opportunity &amp; contacts</b></div><div className="sbody"><span className="hint">No opportunities on this property yet. Use + New opportunity.</span></div></div>}
 
       {/* SECTION 4: title data (property) and deeds, insurance, utilities, HOA (this opportunity) */}
@@ -316,7 +320,6 @@ export default function PropertyPage() {
             onUseBid={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, rehab: v.replace(/[^0-9.,]/g, '') } }).eq('id', p.id))} />
         </div></div>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 340px', gap: 14, alignItems: 'start' }}>
       {/* SECTION 6: activity and records */}
       <div className="sec">
         <div className="sech" style={{ paddingBottom: 0, borderBottom: 'none' }}><span className="no">6</span><b>Activity &amp; records</b></div>
@@ -328,12 +331,12 @@ export default function PropertyPage() {
           {tab === 'drives' && <DriveLogPanel drives={drives} people={people} profileId={profile?.id ?? null} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x }))} />}
         </div>
       </div>
-      <Messages propertyId={p.id} people={people} profileId={profile?.id ?? null} />
-      </div>
 
       {/* SECTION 7: deal tracker */}
       {cur && cur.outcome !== 'lost' && <DealTracker label={cur.label} outcome={cur.outcome} price={cur.purchase_price} date={cur.purchase_date} county={p.county ?? ''} investors={investors} ds={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} saved={cur.data?.trk}
         onSave={(v, pr, dt) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), trk: v }, ...(cur.outcome === 'purchased' || cur.outcome === 'rental' ? { purchase_price: pr, purchase_date: dt } : {}) }).eq('id', cur.id))} />}
+    </div>
+    <div className="pp" style={{ position: 'sticky', top: 12 }}><Messages propertyId={p.id} people={people} profileId={profile?.id ?? null} /></div>
     </div>
   );
 }

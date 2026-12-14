@@ -13,6 +13,7 @@ import Rehabs from './pages/Rehabs';
 import RehabPage from './pages/RehabPage';
 import Listings from './pages/Listings';
 import ListingPage from './pages/ListingPage';
+import OfferPage from './pages/OfferPage';
 import Crm from './pages/Crm';
 import DriveLog from './pages/DriveLog';
 
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="/rehabs/:id" element={<RehabPage />} />
         <Route path="/listings" element={<Listings />} />
         <Route path="/listings/:id" element={<ListingPage />} />
+        <Route path="/listings/:lid/offers/:id" element={<OfferPage />} />
         <Route path="/crm" element={<Crm />} />
         <Route path="/drive-log" element={<DriveLog />} />
         {['admin'].map((p) => (

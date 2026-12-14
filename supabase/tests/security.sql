@@ -60,3 +60,26 @@ end $$;
 set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
 do $$ begin assert (select count(*) from message_seen) = 0, 'manager can see someone else''s seen records'; raise notice 'messages ok'; end $$;
 reset role;
+
+-- reopen a purchase (manager only), blocked once a listing exists
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+do $$ declare pid uuid; oid uuid; o2 uuid; begin
+  select id into pid from properties limit 1;
+  insert into opportunities (property_id, type, label, stage) values (pid, 'mls_offer', 'Reopen test', 'Offer Submitted') returning id into oid;
+  insert into opportunities (property_id, type, label, stage) values (pid, 'direct_offer', 'Reopen test 2', 'Offer Submitted') returning id into o2;
+  perform mark_purchased(oid, 500000, current_date);
+  begin perform mark_purchased(o2, 1, current_date); assert false, 'second purchase allowed'; exception when unique_violation then null; end;
+  perform reopen_opportunity(oid);
+  assert (select outcome from opportunities where id = oid) = 'open', 'not reopened';
+  assert not exists (select 1 from rehabs where opportunity_id = oid), 'rehab left behind';
+  perform mark_purchased(oid, 500000, current_date);
+  insert into listings (opportunity_id, property_id, data) values (oid, pid, '{"mls":"X"}');
+  begin perform reopen_opportunity(oid); assert false, 'reopened despite listing'; exception when raise_exception then null; end;
+  insert into listing_offers (listing_id, buyer_name, amount, data) select id, 'B', 1, '{"funds":"Yes"}' from listings where opportunity_id = oid;
+  raise notice 'reopen ok';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+do $$ declare oid uuid; begin
+  select id into oid from opportunities where label = 'Reopen test';
+  begin perform reopen_opportunity(oid); assert false, 'non-manager reopened'; exception when raise_exception then null; end;
+end $$;

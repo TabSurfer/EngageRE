@@ -25,7 +25,7 @@ export default function Bell({ profileId }: { profileId: string }) {
       {open && <div style={{ position: 'absolute', right: 0, top: '110%', width: 360, background: '#fff', color: '#111', border: '1px solid #DDE3EE', borderRadius: 10, boxShadow: '0 8px 24px rgba(0,0,0,.18)', zIndex: 20, padding: 10 }}>
         <div className="row"><b>Mentions</b><span className="grow" />{items.length > 0 && <a style={{ cursor: 'pointer' }} onClick={() => void markAll()}>Mark all read</a>}</div>
         {items.map((i) => <Link key={i.id} to={`/properties/${i.property_id}`} onClick={() => void markOne(i)} style={{ display: 'block', padding: '8px 0', borderTop: '1px solid #E7EBF3', color: 'inherit', textDecoration: 'none' }}>
-          <b>{names[i.author_id] ?? 'Someone'}</b> <span className="hint">on {i.properties?.street}, {i.properties?.city} · {i.tag}</span><div>{i.body.length > 140 ? i.body.slice(0, 140) + '…' : i.body}</div></Link>)}
+          <b>{names[i.author_id] ?? 'Someone'}</b> <span className="hint">on {i.properties?.street}, {i.properties?.city}</span><div>{i.body.length > 140 ? i.body.slice(0, 140) + '…' : i.body}</div></Link>)}
         {!items.length && <p className="hint">Nothing new.</p>}
       </div>}
     </div>);

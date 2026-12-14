@@ -72,3 +72,4 @@ begin
   update opportunities set outcome = 'canceled' where id = oid;
   raise notice 'closing statuses ok';
 end $$;
+
