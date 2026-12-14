@@ -183,7 +183,9 @@ function Docs({ docs, types, onAdd, onDel }: { docs: Doc[]; types: string[]; onA
 
 type QL = '' | 'notes' | 'attach' | 'photos' | 'drives';
 function QuickLinks({ notes, docs, drives, people, profileId, opps, onAdd }: { notes: Note[]; docs: Doc[]; drives: Drive[]; people: Record<string, string>; profileId: string | null; propertyId: string; opps: Opp[]; onAdd: (d: Record<string, unknown>) => void }) {
-  const [open, setOpen] = useState<QL>('');
+  const [pin, setPin] = useState<QL>('');
+  const [hov, setHov] = useState<QL>('');
+  const open: QL = pin || hov;
   const [form, setForm] = useState(false);
   const [d, setD] = useState({ drive_date: new Date().toISOString().slice(0, 10), driven_by: profileId ?? '', crew: '', time_driven: '', notes: '', photos_url: '', doc_url: '', opportunity_id: '' });
   const [msg, setMsg] = useState('');
@@ -197,13 +199,15 @@ function QuickLinks({ notes, docs, drives, people, profileId, opps, onAdd }: { n
     onAdd({ drive_date: d.drive_date, driven_by: d.driven_by || null, crew_on_site: d.crew === 'yes', time_driven: d.time_driven.trim(), notes: d.notes || null, photos_url: d.photos_url || null, doc_url: d.doc_url || null, opportunity_id: d.opportunity_id || null });
     setForm(false); setMsg(''); setD({ ...d, time_driven: '', notes: '', photos_url: '', doc_url: '', crew: '' });
   }
-  return (<div className="card pad stack">
-    <div className="row wrap"><b>Quick links</b>{tabs.map(([k, l, n]) => <button key={k} className={'chip' + (open === k ? ' on' : '')} onClick={() => setOpen(open === k ? '' : k)}>{l} ({n})</button>)}</div>
+  return (<div className="card pad" style={{ position: 'relative' }} onMouseLeave={() => { if (!form) setHov(''); }}>
+    <div className="row wrap"><b>Quick links</b>{tabs.map(([k, l, n]) => <button key={k} className={'chip' + (open === k ? ' on' : '')} onMouseEnter={() => setHov(k)} onClick={() => setPin(pin === k ? '' : k)}>{l} ({n})</button>)}
+      {pin && <button className="link" onClick={() => { setPin(''); setHov(''); setForm(false); }}>× Close</button>}<span className="hint">{pin ? 'Pinned open' : 'Hover to preview, click to pin'}</span></div>
+    {open && <div className="card pad stack" style={{ position: pin ? 'static' : 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, marginTop: 0, boxShadow: '0 12px 32px rgba(16,24,40,.18)', maxHeight: 460, overflow: 'auto' }}>
     {open === 'notes' && <table className="grid"><thead><tr><th>Date</th><th>Type</th><th>Note</th></tr></thead><tbody>{notes.map((n) => <tr key={n.id}><td>{when(n.created_at)}</td><td>{n.note_type}{n.pin !== 'None' ? ' · ' + n.pin : ''}</td><td>{n.body}</td></tr>)}{!notes.length && <tr><td colSpan={3} className="hint">No notes.</td></tr>}</tbody></table>}
     {open === 'attach' && <table className="grid"><thead><tr><th>Name</th><th>Type</th><th>Added</th></tr></thead><tbody>{attach.map((x) => <tr key={x.id}><td><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></td><td>{x.doc_type}</td><td>{when(x.created_at)}</td></tr>)}{!attach.length && <tr><td colSpan={3} className="hint">No attachments.</td></tr>}</tbody></table>}
     {open === 'photos' && <table className="grid"><thead><tr><th>Name</th><th>From</th></tr></thead><tbody>{photos.map((x) => <tr key={x.k}><td><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></td><td>{x.from}</td></tr>)}{!photos.length && <tr><td colSpan={2} className="hint">No photo links.</td></tr>}</tbody></table>}
     {open === 'drives' && <div className="stack">
-      <div className="row"><span className="hint">Every drive-by, with who drove, how long, and links to photos or documents.</span><span className="grow" /><button className="btn pri" onClick={() => setForm(!form)}>New Drive Log</button></div>
+      <div className="row"><span className="hint">Every drive-by, with who drove, how long, and links to photos or documents.</span><span className="grow" /><button className="btn pri" onClick={() => { setPin('drives'); setForm(!form); }}>New Drive Log</button></div>
       {form && <div className="card pad stack">
         <div className="form5">
           <label>Date<input type="date" value={d.drive_date} onChange={(e) => setD({ ...d, drive_date: e.target.value })} /></label>
@@ -222,5 +226,6 @@ function QuickLinks({ notes, docs, drives, people, profileId, opps, onAdd }: { n
         <tr key={x.id}><td>{x.name}</td><td>{x.drive_date}</td><td>{x.driven_by ? people[x.driven_by] ?? '' : ''}</td><td>{x.crew_on_site ? 'Yes' : 'No'}</td><td>{x.time_driven}</td>
           <td>{x.photos_url && <a href={x.photos_url} target="_blank" rel="noreferrer">Photos</a>} {x.doc_url && <a href={x.doc_url} target="_blank" rel="noreferrer">Document</a>}</td><td>{x.notes}</td></tr>))}
         {!drives.length && <tr><td colSpan={7} className="hint">No drive logs yet.</td></tr>}</tbody></table></div>}
+  </div>}
   </div>);
 }
