@@ -3,6 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
+import { QuickLinksBar } from '../components/QuickLinks';
+import CrmSelect from '../components/CrmSelect';
 
 const RS = ['requested', 'approved', 'in_progress', 'complete', 'complete_paid'] as const;
 const RSL: Record<string, string> = { requested: 'Requested', approved: 'Approved', in_progress: 'In progress', complete: 'Complete', complete_paid: 'Complete – Inv. sent to Acc' };
@@ -72,8 +74,8 @@ export default function RehabPage() {
     const a = window.prompt(`Payment / draw amount (balance ${money(apr(x) - paid(x))})`); if (a === null || n(a) <= 0) return;
     await run(supabase.from('rehab_payments').insert({ repair_id: x.id, amount: n(a), note: window.prompt('Note (optional)') || null }));
   };
-  const staff = people, fld = (k: string, label: string, type = 'text') => <label>{label}<input type={type} value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>;
-  const sel = (k: string, label: string) => <label>{label}<select value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })}><option value="">—</option>{staff.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>;
+  const fld = (k: string, label: string, type = 'text') => <label>{label}<input type={type} value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>;
+  const sel = (k: string, label: string, tags: string[]) => <label>{label}<CrmSelect kind="contact" tags={tags} value={f[k] ?? ''} onChange={(x) => setF({ ...f, [k]: x })} onCreated={() => void load()} /></label>;
   const kv = (l: string, v: string, sub?: string) => <div><div className="hint">{l}</div><b>{v}</b>{sub && <div className="hint">{sub}</div>}</div>;
 
   return (
@@ -81,6 +83,7 @@ export default function RehabPage() {
       <div className="hint"><Link to="/rehabs">← Rehabs</Link> / {prop && <Link to={`/properties/${prop.id}`}>{addr}</Link>} / Rehab</div>
       <div className="row"><h1 style={{ margin: 0 }}>Rehab</h1><span className="tag">{opp?.label}</span><span className={'tag' + (status === 'Late' ? ' st-lost' : '')}>{status}</span><span className="grow" /><button className="btn" onClick={startEdit}>Edit rehab</button></div>
       {err && <p className="err">{err}</p>}
+      <QuickLinksBar propertyId={rh.property_id} opportunityId={rh.opportunity_id} />
       <div className="card pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 14 }}>
         {kv('Est. rehab', opp?.est_rehab ? money(opp.est_rehab) : '—', 'From Section 5 on the property')}
         {kv('Rehab crew', nm(rh.crew_contact_id), 'Shows on the Admin Dashboard')}
@@ -104,7 +107,7 @@ export default function RehabPage() {
 
       {edit && <div className="card pad stack" style={{ border: '2px solid #1E3A8A' }}><b>Edit rehab</b>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
-          {sel('mgr', 'Rehab manager')}{sel('crew', 'Rehab crew')}{fld('codes', 'Access codes')}
+          {sel('mgr', 'Rehab manager', ['Staff'])}{sel('crew', 'Rehab crew', ['Contractor'])}{fld('codes', 'Access codes')}
           {fld('start', 'Start date', 'date')}{fld('orig', 'Original completion', 'date')}{fld('ext', 'Extended completion', 'date')}{fld('act', 'Actual completion', 'date')}</div>
         <label>Rehab notes for listing agent<textarea rows={3} value={f.lnotes ?? ''} onChange={(e) => setF({ ...f, lnotes: e.target.value })} /></label>
         <div className="row"><button className="btn pri" onClick={() => void saveEdit()}>Save</button><button className="btn" onClick={() => setEdit(false)}>Cancel</button></div></div>}
@@ -113,7 +116,7 @@ export default function RehabPage() {
       {nr && <div className="card pad row wrap" style={{ gap: 10, alignItems: 'flex-end' }}>
         <label className="grow">Description<input value={nr.desc} onChange={(e) => setNr({ ...nr, desc: e.target.value })} /></label>
         <label>Category<input value={nr.cat} onChange={(e) => setNr({ ...nr, cat: e.target.value })} /></label>
-        <label>Vendor<select value={nr.vendor} onChange={(e) => setNr({ ...nr, vendor: e.target.value })}><option value="">—</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+        <label>Vendor<CrmSelect kind="contact" tags={['Contractor', 'Vendor']} value={nr.vendor} onChange={(x) => setNr({ ...nr, vendor: x })} onCreated={() => void load()} /></label>
         <label>Approved amount<input value={nr.amt} onChange={(e) => setNr({ ...nr, amt: e.target.value })} /></label>
         <button className="btn pri" onClick={() => void addRepair()}>Add</button><button className="btn" onClick={() => setNr(null)}>Cancel</button></div>}
       <table className="grid">
@@ -126,7 +129,7 @@ export default function RehabPage() {
             open === x.id && <tr key={x.id + 'd'}><td /><td colSpan={5}><div className="stack">
               <div className="row wrap" style={{ gap: 12 }}>
                 <label>Status<select value={x.status} onChange={(e) => void run(supabase.from('repair_requests').update({ status: e.target.value }).eq('id', x.id))}>{RS.map((s) => <option key={s} value={s}>{RSL[s]}</option>)}</select></label>
-                <label>Vendor<select value={x.vendor_contact_id ?? ''} onChange={(e) => void run(supabase.from('repair_requests').update({ vendor_contact_id: e.target.value || null }).eq('id', x.id))}><option value="">—</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+                <label>Vendor<CrmSelect kind="contact" tags={['Contractor', 'Vendor']} value={x.vendor_contact_id ?? ''} onChange={(v) => void run(supabase.from('repair_requests').update({ vendor_contact_id: v || null }).eq('id', x.id))} onCreated={() => void load()} /></label>
                 <label>Approved amount<input defaultValue={x.approved_amount} onBlur={(e) => { if (n(e.target.value) !== n(x.approved_amount)) void run(supabase.from('repair_requests').update({ approved_amount: n(e.target.value) }).eq('id', x.id)); }} /></label>
                 <span className="grow" /><button className="btn" onClick={() => { if (window.confirm('Delete this repair and its adjustments and payments?')) void run(supabase.from('repair_requests').delete().eq('id', x.id)); }}>Delete</button></div>
               <div className="row"><b>Adjustments</b><span className="tag">{adjOf(x.id).length}</span><span className="grow" /><button className="btn" onClick={() => void addAdj(x.id)}>+ New adjustment</button></div>

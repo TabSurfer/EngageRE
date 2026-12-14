@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -32,6 +33,7 @@ export default function NewOpportunity() {
   const [contacts, setContacts] = useState<Crm[]>([]);
   const [accts, setAccts] = useState<Acct[]>([]);
   const [q, setQ] = useState('');
+  const [sp] = useSearchParams();
   const [pick, setPick] = useState<PropertyRow | null>(null);
   const [open, setOpen] = useState<Opp[]>([]);
   const [confirmed, setConfirmed] = useState(false);
@@ -60,6 +62,8 @@ export default function NewOpportunity() {
     void supabase.from('contacts').select('id,name,email,phone,account_id').order('name').then(({ data }) => setContacts((data ?? []) as Crm[]));
     void supabase.from('accounts').select('id,name').order('name').then(({ data }) => setAccts((data ?? []) as Acct[]));
   }, []);
+
+  useEffect(() => { const id = sp.get('property'); if (id && !pick && props.length) { const f = props.find((x) => x.id === id); if (f) { void choose(f).then(() => setConfirmed(true)); } } }, [props]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hits = useMemo(() => {
     const t = q.trim().toLowerCase();

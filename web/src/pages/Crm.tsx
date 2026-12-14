@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 
 interface Acct { id: string; name: string; types: string[]; phone: string | null; email: string | null; notes: string | null; counties: string[]; created_at: string }
 interface Con { id: string; name: string; kinds: string[]; phone: string | null; email: string | null; notes: string | null; counties: string[]; account_id: string | null; created_at: string }
-interface Link2 { role: string; is_primary: boolean; contact_id: string | null; opportunities: { id: string; label: string; outcome: string; stage: string | null; type: string; properties: { id: string; street: string; city: string } | null } | null }
+interface Link2 { role: string; prop: { id: string; street: string; city: string } | null; label: string; status: string; contact_id: string | null }
 type Rec = { kind: 'account'; r: Acct } | { kind: 'contact'; r: Con };
 const blank = (kind: 'account' | 'contact') => ({ id: '', name: '', types: [] as string[], kinds: [] as string[], phone: '', email: '', notes: '', counties: [] as string[], account_id: '', kind });
 type Draft = ReturnType<typeof blank>;
@@ -43,8 +43,25 @@ export default function Crm() {
     if (!cur) return;
     const ids = cur.kind === 'contact' ? [cur.r.id] : cons.filter((c) => c.account_id === cur.r.id).map((c) => c.id);
     if (!ids.length) return;
-    void supabase.from('opportunity_contacts').select('role,is_primary,contact_id,opportunities(id,label,outcome,stage,type,properties(id,street,city))').in('contact_id', ids)
-      .then(({ data }) => setLinks((data ?? []) as unknown as Link2[]));
+    const OPP = 'id,label,outcome,stage,properties(id,street,city)';
+    type O = { label: string; outcome: string; stage: string | null; properties: { id: string; street: string; city: string } | null } | null;
+    const st = (o: O) => (!o ? '' : o.outcome === 'open' ? o.stage ?? 'Open' : o.outcome.replace('_', ' '));
+    const mk = (role: string, o: O, cid: string | null = null): Link2 => ({ role, prop: o?.properties ?? null, label: o?.label ?? '', status: st(o), contact_id: cid });
+    void Promise.all([
+      supabase.from('opportunity_contacts').select(`role,is_primary,contact_id,opportunities(${OPP})`).in('contact_id', ids),
+      supabase.from('listing_offers').select(`buyer_agent_contact_id,listings(opportunities(${OPP}))`).in('buyer_agent_contact_id', ids),
+      supabase.from('listings').select(`agent_contact_id,opportunities(${OPP})`).in('agent_contact_id', ids),
+      supabase.from('rehabs').select(`manager_contact_id,crew_contact_id,opportunities(${OPP})`).or(`manager_contact_id.in.(${ids.join(',')}),crew_contact_id.in.(${ids.join(',')})`),
+      supabase.from('repair_requests').select(`vendor_contact_id,rehabs(opportunities(${OPP}))`).in('vendor_contact_id', ids)]).then(([a, b, c, d, e]) => {
+      const out: Link2[] = [];
+      ((a.data ?? []) as unknown as { role: string; is_primary: boolean; contact_id: string; opportunities: O }[]).forEach((x) => out.push(mk(x.role + (x.is_primary ? ' (primary)' : ''), x.opportunities, x.contact_id)));
+      ((b.data ?? []) as unknown as { buyer_agent_contact_id: string; listings: { opportunities: O } | null }[]).forEach((x) => out.push(mk('Buyer agent on an offer', x.listings?.opportunities ?? null, x.buyer_agent_contact_id)));
+      ((c.data ?? []) as unknown as { agent_contact_id: string; opportunities: O }[]).forEach((x) => out.push(mk('Listing agent', x.opportunities, x.agent_contact_id)));
+      ((d.data ?? []) as unknown as { manager_contact_id: string | null; crew_contact_id: string | null; opportunities: O }[]).forEach((x) => out.push(mk(ids.includes(x.manager_contact_id ?? '') ? 'Rehab manager' : 'Rehab crew', x.opportunities, x.manager_contact_id ?? x.crew_contact_id)));
+      const seen = new Set<string>();
+      ((e.data ?? []) as unknown as { vendor_contact_id: string; rehabs: { opportunities: O } | null }[]).forEach((x) => { const o = x.rehabs?.opportunities ?? null; const k = (o?.properties?.id ?? '') + x.vendor_contact_id; if (!seen.has(k)) { seen.add(k); out.push(mk('Rehab vendor', o, x.vendor_contact_id)); } });
+      setLinks(out.filter((x) => x.prop));
+    });
   }, [sel, tab, cons]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const startNew = () => { setDraft(blank(tab)); setSel(null); setErr(''); };
@@ -116,9 +133,9 @@ export default function Crm() {
               {cons.filter((c) => c.account_id === cur.r.id).map((c) => <div key={c.id} className="row" style={{ cursor: 'pointer' }} onClick={() => { setTab('contact'); setSel(c.id); }}><b>{c.name}</b><span className="hint">{c.kinds.join(', ')}</span><span className="grow" /><span>{c.phone}</span><span>{c.email}</span></div>)}
               {!cons.some((c) => c.account_id === cur.r.id) && <span className="hint">No contacts linked yet. Add a contact and choose this account.</span>}</div>}
             <div className="stack"><div className="row"><b>Opportunities</b><span className="tag">{links.length}</span></div>
-              {links.length > 0 && <table className="grid"><thead><tr><th>Property</th><th>Type</th><th>Stage</th><th>Role</th></tr></thead><tbody>
-                {links.map((l, i) => l.opportunities && <tr key={i}><td>{l.opportunities.properties ? <Link to={`/properties/${l.opportunities.properties.id}`}><b>{l.opportunities.properties.street}</b>, {l.opportunities.properties.city}</Link> : '—'}</td><td>{l.opportunities.label}</td><td>{l.opportunities.outcome === 'open' ? l.opportunities.stage ?? 'Open' : l.opportunities.outcome.replace('_', ' ')}</td><td>{l.role}{l.is_primary ? ' (primary)' : ''}</td></tr>)}</tbody></table>}
-              {!links.length && <span className="hint">Not linked to any opportunity yet. Choosing this record on a property page links it.</span>}</div>
+              {links.length > 0 && <table className="grid"><thead><tr><th>Property</th><th>Opportunity</th><th>Stage</th><th>Role</th>{cur.kind === 'account' && <th>Contact</th>}</tr></thead><tbody>
+                {links.map((l, i) => <tr key={i}><td>{l.prop ? <Link to={`/properties/${l.prop.id}`}><b>{l.prop.street}</b>, {l.prop.city}</Link> : '—'}</td><td>{l.label}</td><td>{l.status}</td><td>{l.role}</td>{cur.kind === 'account' && <td>{cons.find((c) => c.id === l.contact_id)?.name ?? ''}</td>}</tr>)}</tbody></table>}
+              {!links.length && <span className="hint">Not linked to any opportunity yet. Choosing this record on a property, offer, listing or rehab links it.</span>}</div>
           </> : <p className="hint">Pick a record on the left, or add a new one.</p>}
         </div>
       </div>

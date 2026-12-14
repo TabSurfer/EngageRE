@@ -5,6 +5,8 @@ import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
 import { LST } from './Listings';
 import QuickContact from '../components/QuickContact';
+import { QuickLinksBar } from '../components/QuickLinks';
+import CrmSelect from '../components/CrmSelect';
 
 const OSL: Record<string, string> = { new: 'New Offer', countered: 'Countered', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', withdrawn: 'Withdrawn' };
 const STAGES = ['coming_soon', 'active', 'pending', 'closed'] as const;
@@ -162,8 +164,8 @@ export default function ListingPage() {
     const set = (x: string) => setDraft({ ...draft, [f.k]: x });
     let inp: React.ReactNode;
     if (f.t === 'sel') inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="" />{f.o!.map((x) => <option key={x}>{x}</option>)}</select>;
-    else if (f.t === 'cont') { const m = cts.filter((c) => f.o!.some((k) => c.kinds.includes(k))); inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="">— none —</option>{(m.length ? m : cts).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>; }
-    else if (f.t === 'acct') { const m = acs.filter((a) => f.o!.some((k) => a.types.includes(k))); inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="">— none —</option>{(m.length ? m : acs).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>; }
+    else if (f.t === 'cont') inp = <CrmSelect kind="contact" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
+    else if (f.t === 'acct') inp = <CrmSelect kind="account" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
     else inp = <input type={f.t === 'date' ? 'date' : 'text'} value={val} onChange={(e) => set(e.target.value)} />;
     return <div key={i} style={span}><label>{f.l}{inp}</label></div>;
   };
@@ -193,7 +195,7 @@ export default function ListingPage() {
         <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>% list</th><th>Concessions</th><th>Net offer</th><th>Loan</th><th>Buyer agent</th><th>Status</th><th /></tr></thead><tbody>
           {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link>{o.escrow_days ? <div className="hint">{o.escrow_days}-day escrow</div> : null}</td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{cur ? pct(o.amount / cur * 100) : DASH}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td>{ct(o.buyer_agent_contact_id ?? '')?.name ?? DASH}</td>
             <td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td>
-            <td style={{ whiteSpace: 'nowrap' }}>{o.status === 'accepted' ? <button className="btn" onClick={() => void run(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <button className="btn pri" onClick={() => void run(supabase.rpc('accept_offer', { p_offer: o.id }))}>Accept</button>} <button className="btn" onClick={() => nav(`/listings/${l.id}/offers/${o.id}`)}>Open</button></td></tr>)}
+            <td style={{ whiteSpace: 'nowrap' }}>{o.status === 'accepted' ? <button className="btn" onClick={() => void run(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <select value="" onChange={(e) => { const v = e.target.value; if (v === 'accept') void run(supabase.rpc('accept_offer', { p_offer: o.id })); else if (v) void run(supabase.from('listing_offers').update({ status: v === 'counter' ? 'countered' : 'rejected' }).eq('id', o.id)); }}><option value="">Respond…</option><option value="counter">Counter</option><option value="accept">Accept</option><option value="reject">Reject</option></select>} <button className="btn" onClick={() => nav(`/listings/${l.id}/offers/${o.id}`)}>Open</button></td></tr>)}
           {!offers.length && <tr><td colSpan={10} className="hint">No offers yet. Use New offer when one comes in.</td></tr>}</tbody></table></>}
     </div>);
   const prCard = (c: (typeof cards)[number]) => {
@@ -226,6 +228,7 @@ export default function ListingPage() {
         {tile('List price', cur ? money(cur) : DASH, orig ? 'Original ' + money(orig) : '')}{tile('Days on market', dom === null ? DASH : String(dom), g('pending') ? 'list date to pending' : 'since list date')}{tile('List date', g('listdate') ? fmtDate(g('listdate')) : DASH, 'MLS# ' + (g('mls') || DASH))}
         {tile('Days since price change', lastChange ? String(Math.max(0, dd(lastChange, today()))) : DASH, lastChange ? 'last change ' + fmtDate(lastChange) : '')}{tile('Offers', String(offers.length), offers.length ? 'High ' + money(high) : 'None yet')}{tile('Contract price', hasC ? money(cn) : DASH, hasC && cur ? pct(cn / cur * 100) + ' of list' : 'No contract yet', hasC ? '#E8F7EE' : '')}
         {tile('Days since rehab done', rehab?.done ? String(Math.max(0, dd(rehab.done, today()))) : DASH, rehab?.done ? 'completed ' + fmtDate(rehab.done) : 'Rehab not complete yet')}</div>
+      <QuickLinksBar propertyId={l.property_id} opportunityId={l.opportunity_id} />
       {crit.length > 0 && <div className="card pad" style={{ borderLeft: '4px solid #D92D20' }}><b>Critical note from the property record</b>{crit.map((c, i) => <p key={i} style={{ margin: '4px 0' }}>{c}</p>)}<Link to={`/properties/${l.property_id}`}>View in property record</Link></div>}
       {rehab?.t && <div className="card pad"><b>Rehab notes for listing agent</b> <span className="hint">From Rehab</span><p style={{ margin: '4px 0' }}>{rehab.t}</p><Link to={`/rehabs/${rehab.id}`}>Edit on Rehab page</Link></div>}
       <div className="card pad stack"><div className="row"><b>Listing notes</b><span className="hint">Shared</span></div>
