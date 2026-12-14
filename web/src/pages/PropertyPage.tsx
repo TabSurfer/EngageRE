@@ -315,10 +315,6 @@ export default function PropertyPage() {
             onUseBid={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, rehab: v.replace(/[^0-9.,]/g, '') } }).eq('id', p.id))} />
         </div></div>}
 
-      {/* SECTION 7: deal tracker */}
-      {cur && cur.outcome !== 'lost' && <DealTracker label={cur.label} outcome={cur.outcome} price={cur.purchase_price} date={cur.purchase_date} ds={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} saved={cur.data?.trk}
-        onSave={(v) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), trk: v } }).eq('id', cur.id))} />}
-
       {/* SECTION 6: activity and records */}
       <div className="sec">
         <div className="sech" style={{ paddingBottom: 0, borderBottom: 'none' }}><span className="no">6</span><b>Activity &amp; records</b></div>
@@ -330,6 +326,10 @@ export default function PropertyPage() {
           {tab === 'drives' && <DriveLogPanel drives={drives} people={people} profileId={profile?.id ?? null} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x }))} />}
         </div>
       </div>
+
+      {/* SECTION 7: deal tracker */}
+      {cur && cur.outcome !== 'lost' && <DealTracker label={cur.label} outcome={cur.outcome} price={cur.purchase_price} date={cur.purchase_date} county={p.county ?? ''} investors={investors} ds={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} saved={cur.data?.trk}
+        onSave={(v, pr, dt) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), trk: v }, ...(cur.outcome === 'purchased' || cur.outcome === 'rental' ? { purchase_price: pr, purchase_date: dt } : {}) }).eq('id', cur.id))} />}
     </div>
   );
 }

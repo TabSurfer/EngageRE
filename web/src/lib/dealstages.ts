@@ -25,15 +25,6 @@ export const DS_STAGES: DsStage[] = [
     { k: 'eStart', l: 'Escrow start', t: 'date' }, { k: 'eClose', l: 'Close date', t: 'date' }, { k: 'eNet', l: 'Contract net', t: 'calc' }, { k: 'eWire', l: 'Deposit wire sent', t: 'date' },
     { k: 'eIns', l: 'Insurance policy #', t: 'text' }, { k: 'eUtil', l: 'Utilities', t: 'text' }, { k: 'eDeath', l: 'Death on property', t: 'sel', o: YN }, { k: 'eFolder', l: 'Folder link', t: 'text' },
     { k: 'eMajor', l: 'Major disclosure items', t: 'text', span: 2 }, { k: 'eNotes', l: 'Notes', t: 'text', span: 2 }] },
-  { id: 'buy', title: 'Purchased', sum: ['bPrice', 'bDate', 'bHold'], inv: true, fields: [
-    { k: 'bVest', l: 'Vesting (final)', t: 'text', span: 4 },
-    { k: 'bPrice', l: 'Purchase price', t: 'money' }, { k: 'bDate', l: 'Purchase date', t: 'date' }, { k: 'bHold', l: 'Hold type', t: 'sel', o: ['Flip', 'Rental'] }, { k: 'bOwner', l: 'Owned by', t: 'text' },
-    { k: 'bMisc', l: 'Closing costs', t: 'money' }, { k: 'bTotal', l: 'Total price', t: 'calc' }, { k: 'bExp', l: 'Total expenses', t: 'calc', hint: 'expsrc' },
-    { k: 'bLender', l: 'Lender', t: 'text' }, { k: 'bLoan', l: 'Loan amount', t: 'calc', hint: 'ltp' }, { k: 'bInt', l: 'Interest per month', t: 'calc' }, { k: 'bLoan2', l: '2nd loan amount', t: 'money' },
-    { k: 'bRate2', l: '2nd loan rate (%)', t: 'pct' }, { k: 'bDebt', l: 'Total debt', t: 'calc' }, { k: 'bCredit', l: 'Escrow credit', t: 'money' }, { k: 'bFunds', l: 'Rehab funds', t: 'money' },
-    { k: 'bNet', l: 'Purchase net', t: 'calc' }, { k: 'bInvest', l: 'Net investment', t: 'calc' }, { k: 'bRehab', l: 'Rehab (actual)', t: 'calc', hint: 'rehabsrc' }, { k: 'bTax', l: 'Taxes', t: 'money' },
-    { k: 'bLien', l: 'Sr lien', t: 'money' }, { k: 'bList', l: 'List price', t: 'calc', hint: 'listsrc' }, { k: 'bSales', l: 'Sales cost (est.)', t: 'calc', hint: 'salesrc' }, { k: 'bLcost', l: 'Loan cost (est.)', t: 'calc' },
-    { k: 'bPnet', l: 'Projected net', t: 'calc' }, { k: 'bProjRoi', l: 'Proj. ROI', t: 'calc' }, { k: 'bProjAnn', l: 'Proj. annualized ROI', t: 'calc' }, { k: 'bListNote', l: 'Listing note', t: 'text', span: 3 }] },
 ];
 export const DS_CHECKS: Record<string, string> = { eDisc: 'Disclosures received and uploaded', ePrelim: 'Prelim uploaded', eHoa: 'HOA docs approved', eBinder: 'Binder policy ordered', eFcs: 'FCS uploaded' };
 export const dsEmpty = (): DsData => ({ v: {}, ck: {}, stamps: {}, inv: [] });
