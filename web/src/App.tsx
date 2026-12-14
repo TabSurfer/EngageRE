@@ -8,6 +8,7 @@ import NewOpportunity from './pages/NewOpportunity';
 import PropertyPage from './pages/PropertyPage';
 import Settings from './pages/Settings';
 import Placeholder from './pages/Placeholder';
+import Today from './pages/Today';
 import OpenOffers from './pages/OpenOffers';
 import Rehabs from './pages/Rehabs';
 import RehabPage from './pages/RehabPage';
@@ -30,7 +31,8 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Navigate to="/properties" replace />} />
+        <Route index element={<Navigate to="/today" replace />} />
+        <Route path="/today" element={<Today />} />
         <Route path="/properties" element={<Properties />} />
         <Route path="/properties/:id" element={<PropertyPage />} />
         <Route path="/new-opportunity" element={<NewOpportunity />} />

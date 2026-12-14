@@ -9,6 +9,7 @@ import DealStages from './DealStages';
 import { fmtDate, isIso } from '../lib/dates';
 import DealTracker, { type Tracker } from './DealTracker';
 import Messages from '../components/Messages';
+import Photos from '../components/Photos';
 import NewOppModal from '../components/NewOppModal';
 import QuickContact from '../components/QuickContact';
 import { QuickLinks, DriveLogPanel, when, type Note, type Drive, type Doc } from '../components/QuickLinks';
@@ -30,12 +31,6 @@ const STATUS_LABEL: Record<string, string> = { purchased: 'Purchased', rental: '
 const FLAGS: Record<string, [string, string, string]> = { none: ['None', '#EEF1F6', '#98A2B3'], green: ['Green', '#E6F6EC', '#12A150'], yellow: ['Yellow', '#FFF6DB', '#E5A800'], red: ['Red', '#FEECEB', '#D92D20'] };
 const mon = (v: string | undefined) => (num(v) > 0 ? umoney(num(v)) : '—');
 const dash = (v: string | undefined | null) => (v && String(v).trim() ? v : '—');
-
-function Photo({ url }: { url: string }) {
-  const [bad, setBad] = useState(false);
-  useEffect(() => setBad(false), [url]);
-  return bad ? <a href={url} target="_blank" rel="noreferrer" style={{ textAlign: 'center' }}>Open photo link ↗<br /><span className="hint">This link is a folder or page, not an image file</span></a> : <img src={url} alt="Property" onError={() => setBad(true)} />;
-}
 
 export default function PropertyPage() {
   const { id } = useParams();
@@ -62,7 +57,6 @@ export default function PropertyPage() {
   const [pmsg, setPmsg] = useState('');
   const [valEdit, setValEdit] = useState(false);
   const [vf, setVf] = useState<Record<string, string>>({});
-  const [photoIx, setPhotoIx] = useState(0);
   const [tab, setTab] = useState<'notes' | 'docs' | 'drives'>('notes');
 
   const load = useCallback(async () => {
@@ -105,7 +99,6 @@ export default function PropertyPage() {
   const ds = cur?.data?.ds?.v ?? {};
   const pins = notes.filter((n) => n.pin !== 'None');
   const photoLinks = docs.filter((x) => x.doc_type === 'Photo link');
-  const mainPhoto = photoLinks[Math.min(photoIx, Math.max(photoLinks.length - 1, 0))];
   const latestDrive = notes.find((n) => n.note_type === 'Drive');
   const flag = FLAGS[p.flag] ?? FLAGS.none;
   const stageLabel = cur ? (cur.outcome === 'open' ? cur.stage : STATUS_LABEL[cur.outcome] ?? cur.outcome) : '—';
@@ -227,8 +220,7 @@ export default function PropertyPage() {
           <div className="sbody">
             <div style={{ fontSize: 13, fontWeight: 600 }}>{addr}</div>
             {!edit ? <>
-              <div className="photo">{mainPhoto ? <Photo url={mainPhoto.url} /> : <div style={{ textAlign: 'center' }}>No photos yet<br /><span className="hint">Add photo links in Section 6 · Documents (type: Photo link)</span></div>}</div>
-              {photoLinks.length > 1 && <div className="thumbs">{photoLinks.map((x, i) => <button key={x.id} className={i === photoIx ? 'on' : ''} onClick={() => setPhotoIx(i)} aria-label={x.name}><img src={x.url} alt={x.name} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /></button>)}</div>}
+              <Photos propertyId={p.id} links={photoLinks.map((x) => ({ id: x.id, name: x.name, url: x.url }))} />
               <div style={{ display: 'flex', gap: 10 }}>{[['Built', d.built], ['Beds', d.beds], ['Baths', d.baths], ['Sq Ft', d.sqft], ['Lot Sq', d.lot], ['Parking', d.garage]].map(([l, v]) => <div key={l} className="tile"><span className="lbl">{l}</span><b>{dash(v)}</b></div>)}</div>
               <div className="two"><div>{rowsL.map(([k, v]) => <div key={k} className="pk"><span className="k">{k}</span><span className="v">{dash(v)}</span></div>)}</div>
                 <div>{rowsR.map(([k, v]) => <div key={k} className="pk"><span className="k">{k}</span><span className="v">{dash(v)}</span></div>)}</div></div>
