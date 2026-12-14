@@ -306,7 +306,9 @@ export default function PropertyPage() {
         <div className="sbody" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {cur ? <>
           <StageBar stage={cur.stage} outcome={cur.outcome} onStage={(st) => op(() => supabase.from('opportunities').update({ stage: st, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))} />
-      <QuickLinks notes={notesO} docs={docsO} drives={drivesO} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x }))} />
+      <QuickLinks notes={notesO} docs={docsO} drives={drivesO} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...x }))}
+        onAddNote={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, author_id: profile?.id, pin: 'None', ...n }))}
+        onAddDoc={(d) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...d }))} />
       {/* SECTION 3: opportunity and contacts */}
       {cur ? <OppSection o={cur} contacts={ocs.filter((c) => c.opportunity_id === cur.id)} lost={lost} owner={people[(cur as unknown as { owner_id: string }).owner_id] ?? ''}
           onLost={(r) => op(() => supabase.rpc('mark_lost', { p_opportunity: cur.id, p_reason: r }))}

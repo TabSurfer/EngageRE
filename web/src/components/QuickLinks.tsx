@@ -11,7 +11,7 @@ export interface Drive { id: string; name: string; drive_date: string; driven_by
 export interface Doc { id: string; name: string; url: string; doc_type: string | null; note: string | null; created_at: string; opportunity_id?: string | null }
 
 type QL = '' | 'notes' | 'attach' | 'photos' | 'drives';
-export function QuickLinks({ notes, docs, drives, people, profileId, opps, onAdd }: { notes: Note[]; docs: Doc[]; drives: Drive[]; people: Record<string, string>; profileId: string | null; propertyId?: string; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void }) {
+export function QuickLinks({ notes, docs, drives, people, profileId, opps, onAdd, onAddNote, onAddDoc }: { notes: Note[]; docs: Doc[]; drives: Drive[]; people: Record<string, string>; profileId: string | null; propertyId?: string; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onAddNote?: (n: { body: string; note_type: string }) => void; onAddDoc?: (d: { name: string; url: string; doc_type: string }) => void }) {
   const [pin, setPin] = useState<QL>('');
   const [hov, setHov] = useState<QL>('');
   const open: QL = pin || hov;
@@ -22,6 +22,9 @@ export function QuickLinks({ notes, docs, drives, people, profileId, opps, onAdd
     <div className="row wrap"><b>Quick links</b>{tabs.map(([k, l, n]) => <button key={k} className={'chip' + (open === k ? ' on' : '')} onMouseEnter={() => setHov(k)} onClick={() => setPin(pin === k ? '' : k)}>{l} ({n})</button>)}
       {pin && <button className="link" onClick={() => { setPin(''); setHov(''); }}>× Close</button>}<span className="hint">{pin ? 'Pinned open' : 'Hover to preview, click to pin'}</span></div>
     {open && <div className="card pad stack" style={{ position: pin ? 'static' : 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, marginTop: 0, boxShadow: '0 12px 32px rgba(16,24,40,.18)', maxHeight: 460, overflow: 'auto' }}>
+    {open === 'notes' && onAddNote && <AddNote onAdd={onAddNote} />}
+    {open === 'attach' && onAddDoc && <AddLink kind="attach" onAdd={onAddDoc} />}
+    {open === 'photos' && onAddDoc && <AddLink kind="photos" onAdd={onAddDoc} />}
     {open === 'notes' && <table className="grid"><thead><tr><th>Date</th><th>Type</th><th>Note</th></tr></thead><tbody>{notes.map((n) => <tr key={n.id}><td>{when(n.created_at)}</td><td>{n.note_type}{n.pin !== 'None' ? ' · ' + n.pin : ''}</td><td>{n.body}</td></tr>)}{!notes.length && <tr><td colSpan={3} className="hint">No notes.</td></tr>}</tbody></table>}
     {open === 'attach' && <table className="grid"><thead><tr><th>Name</th><th>Type</th><th>Added</th></tr></thead><tbody>{attach.map((x) => <tr key={x.id}><td><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></td><td>{x.doc_type}</td><td>{when(x.created_at)}</td></tr>)}{!attach.length && <tr><td colSpan={3} className="hint">No attachments.</td></tr>}</tbody></table>}
     {open === 'photos' && <table className="grid"><thead><tr><th>Name</th><th>From</th></tr></thead><tbody>{photos.map((x) => <tr key={x.k}><td><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></td><td>{x.from}</td></tr>)}{!photos.length && <tr><td colSpan={2} className="hint">No photo links.</td></tr>}</tbody></table>}
@@ -77,5 +80,24 @@ export function QuickLinksBar({ propertyId, opportunityId }: { propertyId: strin
     setNotes(((n.data ?? []) as Note[]).filter(mine)); setDocs(((d.data ?? []) as Doc[]).filter(mine)); setDrives(((g.data ?? []) as Drive[]).filter(mine));
   }, [propertyId, opportunityId]);
   useEffect(() => { void load(); void supabase.from('profiles').select('id,email,full_name').then(({ data }) => { const m: Record<string, string> = {}; (data ?? []).forEach((x) => { m[x.id as string] = displayName(x); }); setPeople(m); }); }, [load]);
-  return <QuickLinks notes={notes} docs={docs} drives={drives} people={people} profileId={profile?.id ?? null} opps={[]} onAdd={async (x) => { await supabase.from('drive_logs').insert({ property_id: propertyId, ...x, opportunity_id: opportunityId }); await load(); }} />;
+  return <QuickLinks notes={notes} docs={docs} drives={drives} people={people} profileId={profile?.id ?? null} opps={[]} onAdd={async (x) => { await supabase.from('drive_logs').insert({ property_id: propertyId, ...x, opportunity_id: opportunityId }); await load(); }}
+    onAddNote={async (n) => { await supabase.from('notes').insert({ property_id: propertyId, opportunity_id: opportunityId, author_id: profile?.id, pin: 'None', ...n }); await load(); }}
+    onAddDoc={async (d) => { await supabase.from('documents').insert({ property_id: propertyId, opportunity_id: opportunityId, ...d }); await load(); }} />;
+}
+
+function AddNote({ onAdd }: { onAdd: (n: { body: string; note_type: string }) => void }) {
+  const [body, setBody] = useState(''); const [t, setT] = useState('Other');
+  const go = () => { if (!body.trim()) return; onAdd({ body: body.trim(), note_type: t }); setBody(''); };
+  return <div className="row"><select value={t} onChange={(e) => setT(e.target.value)}>{['Drive', 'Inspection', 'Walked', 'Other'].map((x) => <option key={x}>{x}</option>)}</select>
+    <input style={{ flex: 1 }} placeholder="Add a note" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go(); }} /><button className="btn pri" disabled={!body.trim()} onClick={go}>+ Add note</button></div>;
+}
+const DOC_TYPES = ['Contract', 'Inspection', 'Title', 'Disclosure', 'Estimate', 'Other'];
+function AddLink({ kind, onAdd }: { kind: 'attach' | 'photos'; onAdd: (d: { name: string; url: string; doc_type: string }) => void }) {
+  const [name, setName] = useState(''); const [url, setUrl] = useState(''); const [t, setT] = useState('Other');
+  const ok = name.trim() && /^https?:\/\//i.test(url.trim());
+  const go = () => { if (!ok) return; onAdd({ name: name.trim(), url: url.trim(), doc_type: kind === 'photos' ? 'Photo link' : t }); setName(''); setUrl(''); };
+  return <div className="row wrap"><input placeholder={kind === 'photos' ? 'Photo album name' : 'Name'} value={name} onChange={(e) => setName(e.target.value)} />
+    <input style={{ flex: 1, minWidth: 200 }} placeholder="Link (https://… Drive, Dropbox, etc.)" value={url} onChange={(e) => setUrl(e.target.value)} />
+    {kind === 'attach' && <select value={t} onChange={(e) => setT(e.target.value)}>{DOC_TYPES.map((x) => <option key={x}>{x}</option>)}</select>}
+    <button className="btn pri" disabled={!ok} onClick={go}>{kind === 'photos' ? '+ Add photo link' : '+ Add attachment'}</button></div>;
 }
