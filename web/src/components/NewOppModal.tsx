@@ -4,7 +4,7 @@ import { TYPES, SITUATIONS } from '../pages/NewOpportunity';
 import CrmSelect from './CrmSelect';
 
 /** Popup on the property page: pick the opportunity type and create it for this property. */
-export default function NewOppModal({ propertyId, county, onClose, onCreated }: { propertyId: string; county: string | null; onClose: () => void; onCreated: (id: string) => void }) {
+export default function NewOppModal({ propertyId, address, county, onClose, onCreated }: { propertyId: string; address: string; county: string | null; onClose: () => void; onCreated: (id: string) => void }) {
   const [leads, setLeads] = useState<string[]>([]);
   const [type, setType] = useState(''); const [lead, setLead] = useState(''); const [detail, setDetail] = useState(''); const [sit, setSit] = useState('');
   const [cid, setCid] = useState(''); const [cname, setCname] = useState(''); const [ref, setRef] = useState({ name: '', fee: '' });
@@ -30,7 +30,7 @@ export default function NewOppModal({ propertyId, county, onClose, onCreated }: 
   return (
     <div className="modal" onClick={onClose}><div style={{ width: 'min(620px, 100%)', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
       <div className="card pad stack" style={{ background: '#fff' }}>
-        <div className="row"><b style={{ fontSize: 16 }}>Create opportunity</b><span className="grow" /><button className="btn" onClick={onClose}>✕</button></div>
+        <div className="row"><b style={{ fontSize: 16 }}>Create opportunity</b><span className="hint">for {address}</span><span className="grow" /><button className="btn" onClick={onClose}>✕</button></div>
         <label>Opportunity type<select value={type} onChange={(e) => onType(e.target.value)}><option value="">Select a type</option>{Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}</select></label>
         <div className="form5">
           <label>Lead source<select value={lead} onChange={(e) => setLead(e.target.value)}><option value="">Select</option>{leads.map((l) => <option key={l}>{l}</option>)}</select></label>

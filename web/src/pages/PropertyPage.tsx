@@ -297,7 +297,7 @@ export default function PropertyPage() {
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button className="bt" onClick={() => setValEdit(false)}>Cancel</button><button className="bt pri" onClick={() => void saveVal()}>Save</button></div>
         </div></div></div>}
 
-      {newOpp && <NewOppModal propertyId={p.id} county={null} onClose={() => setNewOpp(false)} onCreated={(id) => { setNewOpp(false); setSel(id); void load(); }} />}
+      {newOpp && <NewOppModal propertyId={p.id} address={`${p.street}, ${p.city}`} county={null} onClose={() => setNewOpp(false)} onCreated={(id) => { setNewOpp(false); setSel(id); void load(); }} />}
       {/* OPPORTUNITIES: one container for the deal being worked, sections 3 to 7 */}
       <div className="sec" style={{ background: '#EEF2FA', borderColor: '#C9D5EE' }}>
         <div className="sech" style={{ background: '#E3EAF8' }}><b style={{ fontSize: 15 }}>Opportunities</b>

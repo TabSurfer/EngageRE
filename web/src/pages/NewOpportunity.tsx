@@ -3,12 +3,13 @@ import { useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
+import CrmSelect from '../components/CrmSelect';
 import { displayName, type PropertyRow } from '../lib/types';
 
 // Offer types drive which contact fields and deal details show. Lead source is a separate fact.
 export const TYPES: Record<string, { label: string; db: string; prefix: string; lead: string; contactTitle: string; nameLabel: string; role: string; fields: [string, string, 't' | 's', string[]?][] }> = {
   mls: { label: 'MLS Offer', db: 'mls_offer', prefix: 'MLS Offer', lead: 'MLS listing', contactTitle: 'Listing agent', nameLabel: 'Agent name', role: 'Listing agent',
-    fields: [['mls_number', 'MLS #', 't'], ['listing_date', 'Listing date', 't']] },
+    fields: [] },
   agent: { label: 'Agent Direct', db: 'agent_direct', prefix: 'Agent Direct', lead: 'Agent direct', contactTitle: 'Agent contact', nameLabel: 'Agent name', role: 'Agent',
     fields: [['listing_status', 'Listing status', 's', ['Pocket listing', 'Off market', 'Expired listing', 'Other']]] },
   whole: { label: 'Wholesaler', db: 'wholesaler', prefix: 'Wholesaler', lead: 'Wholesaler', contactTitle: 'Wholesaler contact', nameLabel: 'Wholesaler name', role: 'Wholesaler',
@@ -53,6 +54,10 @@ export default function NewOpportunity() {
   const [done, setDone] = useState<{ label: string; addr: string } | null>(null);
 
   const loadProps = async () => { const { data } = await supabase.from('property_overview').select('*').order('street'); setProps((data ?? []) as PropertyRow[]); };
+  const loadCrm = async () => {
+    const [c, a] = await Promise.all([supabase.from('contacts').select('id,name,email,phone,account_id').order('name'), supabase.from('accounts').select('id,name').order('name')]);
+    const cl = (c.data ?? []) as Crm[]; setContacts(cl); setAccts((a.data ?? []) as Acct[]); return { cl, al: (a.data ?? []) as Acct[] };
+  };
   useEffect(() => {
     void loadProps();
     void supabase.from('list_items').select('kind,value').in('kind', ['county', 'lead_source']).order('sort').then(({ data }) => {
@@ -87,9 +92,9 @@ export default function NewOpportunity() {
 
   const T = TYPES[type];
   const onType = (v: string) => { setType(v); setX({}); setErr(''); if (v && !lead && TYPES[v].lead && leads.includes(TYPES[v].lead)) setLead(TYPES[v].lead); };
-  const pickCrm = (id: string) => {
-    setCcId(id); const c = contacts.find((k) => k.id === id); if (!c) return;
-    const a = accts.find((k) => k.id === c.account_id);
+  const pickCrm = (id: string, lists?: { cl: Crm[]; al: Acct[] }) => {
+    setCcId(id); const c = (lists?.cl ?? contacts).find((k) => k.id === id); if (!c) return;
+    const a = (lists?.al ?? accts).find((k) => k.id === c.account_id);
     setCt({ name: c.name, company: a?.name ?? ct.company, phone: c.phone ?? '', email: c.email ?? '' });
     if (a && !acct) setAcct(a.id);
   };
@@ -181,8 +186,8 @@ export default function NewOpportunity() {
           {!T && <span className="hint">Choose an offer type above to see its contact fields.</span>}
           {T && (<>
             <div className="form5">
-              <label>Account<select value={acct} onChange={(e) => { setAcct(e.target.value); setCcId(''); const a = accts.find((k) => k.id === e.target.value); if (a) setCt({ ...ct, company: a.name }); }}><option value="">—</option>{accts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-              <label>Contact from CRM<select value={ccId} onChange={(e) => pickCrm(e.target.value)}><option value="">Enter a new contact below</option>{contacts.filter((c) => !acct || c.account_id === acct).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+              <label>Account<CrmSelect kind="account" value={acct} onChange={(id, n) => { setAcct(id); setCcId(''); if (id) setCt({ ...ct, company: n ?? '' }); }} onCreated={() => void loadCrm()} /></label>
+              <label>Contact from CRM<CrmSelect kind="contact" value={ccId} onChange={(id) => { if (!id) { setCcId(''); return; } void loadCrm().then((lists) => pickCrm(id, lists)); }} onCreated={() => void loadCrm()} /></label>
             </div>
             <div className="form5">
               <label>{T.nameLabel}<input value={ct.name} onChange={(e) => { setCt({ ...ct, name: e.target.value }); setCcId(''); }} /></label>
