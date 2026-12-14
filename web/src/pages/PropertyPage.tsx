@@ -4,10 +4,11 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { displayName } from '../lib/types';
 
-interface Prop { id: string; street: string; unit: string | null; city: string; state: string; zip: string | null; apn: string | null; radar_id: string | null; county: string | null; owner_name: string | null; critical_note: string | null; data: Record<string, string> }
+interface Prop { flag: 'none' | 'green' | 'yellow' | 'red'; id: string; street: string; unit: string | null; city: string; state: string; zip: string | null; apn: string | null; radar_id: string | null; county: string | null; owner_name: string | null; critical_note: string | null; data: Record<string, string> }
 interface Opp { id: string; label: string; type: string; outcome: string; stage: string; lost_reason: string | null; purchase_price: number | null; purchase_date: string | null; lead_source: string | null; source_detail: string | null; property_situation: string | null; deal_details: Record<string, string>; referrer_name: string | null; referral_fee: number | null; created_at: string }
 interface OC { id: string; opportunity_id: string; role: string; name: string; company: string | null; phone: string | null; email: string | null; is_primary: boolean }
 interface Note { id: string; body: string; note_type: string | null; created_at: string; author_id: string | null; pin: 'None' | 'Alert' | 'Critical'; notify_profile: string | null; opportunity_id: string | null }
+interface Drive { id: string; name: string; drive_date: string; driven_by: string | null; crew_on_site: boolean; time_driven: string; notes: string | null; photos_url: string | null; doc_url: string | null; opportunity_id: string | null }
 interface Doc { id: string; name: string; url: string; doc_type: string | null; note: string | null; created_at: string }
 
 const STAGES = ['Comp-ARV', 'Verbal Negotiation', 'Inspection', 'Offer Submitted', 'Acquisition Escrow'];
@@ -24,6 +25,7 @@ export default function PropertyPage() {
   const [ocs, setOcs] = useState<OC[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
   const [docs, setDocs] = useState<Doc[]>([]);
+  const [drives, setDrives] = useState<Drive[]>([]);
   const [counties, setCounties] = useState<string[]>([]);
   const [lost, setLost] = useState<string[]>([]);
   const [docTypes, setDocTypes] = useState<string[]>([]);
@@ -34,13 +36,15 @@ export default function PropertyPage() {
 
   const load = useCallback(async () => {
     if (!id) return;
-    const [a, b, c, d] = await Promise.all([
+    const [a, b, c, d, g] = await Promise.all([
       supabase.from('properties').select('*').eq('id', id).maybeSingle(),
       supabase.from('opportunities').select('*').eq('property_id', id).order('created_at'),
       supabase.from('notes').select('*').eq('property_id', id).order('created_at', { ascending: false }),
-      supabase.from('documents').select('*').eq('property_id', id).order('created_at', { ascending: false })
+      supabase.from('documents').select('*').eq('property_id', id).order('created_at', { ascending: false }),
+      supabase.from('drive_logs').select('*').eq('property_id', id).order('drive_date', { ascending: false })
     ]);
-    const e = a.error ?? b.error ?? c.error ?? d.error; if (e) setErr(e.message);
+    const e = a.error ?? b.error ?? c.error ?? d.error ?? g.error; if (e) setErr(e.message);
+    setDrives((g.data ?? []) as Drive[]);
     setP((a.data as Prop | null) ?? null); setOpps((b.data ?? []) as Opp[]); setNotes((c.data ?? []) as Note[]); setDocs((d.data ?? []) as Doc[]);
     const ids = (b.data ?? []).map((o) => o.id as string);
     if (ids.length) { const r = await supabase.from('opportunity_contacts').select('*').in('opportunity_id', ids).order('sort'); setOcs((r.data ?? []) as OC[]); } else setOcs([]);
@@ -74,6 +78,8 @@ export default function PropertyPage() {
         {!edit ? <button className="btn" onClick={startEdit}>Edit</button> : <><button className="btn pri" onClick={() => void save()}>Save</button><button className="btn" onClick={() => setEdit(false)}>Cancel</button></>}
         <Link className="btn pri" to="/new-opportunity">+ New opportunity</Link></div>
       {err && <p className="err">{err}</p>}
+      <div className="row wrap"><span className="hint">Flag</span>{(['none', 'green', 'yellow', 'red'] as const).map((c) => <button key={c} aria-label={`Flag ${c}`} title={c === 'none' ? 'No flag' : c} onClick={() => op(() => supabase.from('properties').update({ flag: c }).eq('id', p.id))} style={{ width: 22, height: 22, borderRadius: 999, cursor: 'pointer', border: p.flag === c ? '3px solid #1E3A8A' : '1px solid #98A2B3', background: c === 'none' ? '#fff' : c === 'green' ? '#2E9E5B' : c === 'yellow' ? '#E8B931' : '#D92D20' }} />)}</div>
+      <QuickLinks notes={notes} docs={docs} drives={drives} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(d) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...d }))} />
       <PinnedBars notes={notes} people={people} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} />
 
       <div className="card pad stack">
@@ -173,4 +179,48 @@ function Docs({ docs, types, onAdd, onDel }: { docs: Doc[]; types: string[]; onA
       <select value={d.doc_type} onChange={(e) => setD({ ...d, doc_type: e.target.value })}>{types.map((t) => <option key={t}>{t}</option>)}</select>
       <button className="btn pri" disabled={!ok} onClick={() => { onAdd({ name: d.name.trim(), url: d.url.trim(), doc_type: d.doc_type }); setD({ ...d, name: '', url: '' }); }}>Add</button></div>
     {docs.map((x) => <div key={x.id} className="row wrap"><span className="tag">{x.doc_type}</span><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a><span className="grow" /><span className="hint">{when(x.created_at)}</span><button className="link" onClick={() => onDel(x.id)}>Remove</button></div>)}</div>);
+}
+
+type QL = '' | 'notes' | 'attach' | 'photos' | 'drives';
+function QuickLinks({ notes, docs, drives, people, profileId, opps, onAdd }: { notes: Note[]; docs: Doc[]; drives: Drive[]; people: Record<string, string>; profileId: string | null; propertyId: string; opps: Opp[]; onAdd: (d: Record<string, unknown>) => void }) {
+  const [open, setOpen] = useState<QL>('');
+  const [form, setForm] = useState(false);
+  const [d, setD] = useState({ drive_date: new Date().toISOString().slice(0, 10), driven_by: profileId ?? '', crew: '', time_driven: '', notes: '', photos_url: '', doc_url: '', opportunity_id: '' });
+  const [msg, setMsg] = useState('');
+  const attach = docs.filter((x) => x.doc_type !== 'Photo link');
+  const photos = [...docs.filter((x) => x.doc_type === 'Photo link').map((x) => ({ k: x.id, name: x.name, url: x.url, from: 'Document' })), ...drives.filter((x) => x.photos_url).map((x) => ({ k: x.id, name: x.name, url: x.photos_url as string, from: 'Drive Log' }))];
+  const tabs: [QL, string, number][] = [['notes', 'Notes', notes.length], ['attach', 'Attachments', attach.length], ['photos', 'Photo Links', photos.length], ['drives', 'Drive Log', drives.length]];
+  function save() {
+    if (!d.crew) { setMsg('Choose whether a crew was on site.'); return; }
+    if (!d.time_driven.trim()) { setMsg('Enter the time driven.'); return; }
+    if (d.photos_url && !/^https?:\/\//i.test(d.photos_url)) { setMsg('The photos link must start with http.'); return; }
+    onAdd({ drive_date: d.drive_date, driven_by: d.driven_by || null, crew_on_site: d.crew === 'yes', time_driven: d.time_driven.trim(), notes: d.notes || null, photos_url: d.photos_url || null, doc_url: d.doc_url || null, opportunity_id: d.opportunity_id || null });
+    setForm(false); setMsg(''); setD({ ...d, time_driven: '', notes: '', photos_url: '', doc_url: '', crew: '' });
+  }
+  return (<div className="card pad stack">
+    <div className="row wrap"><b>Quick links</b>{tabs.map(([k, l, n]) => <button key={k} className={'chip' + (open === k ? ' on' : '')} onClick={() => setOpen(open === k ? '' : k)}>{l} ({n})</button>)}</div>
+    {open === 'notes' && <table className="grid"><thead><tr><th>Date</th><th>Type</th><th>Note</th></tr></thead><tbody>{notes.map((n) => <tr key={n.id}><td>{when(n.created_at)}</td><td>{n.note_type}{n.pin !== 'None' ? ' · ' + n.pin : ''}</td><td>{n.body}</td></tr>)}{!notes.length && <tr><td colSpan={3} className="hint">No notes.</td></tr>}</tbody></table>}
+    {open === 'attach' && <table className="grid"><thead><tr><th>Name</th><th>Type</th><th>Added</th></tr></thead><tbody>{attach.map((x) => <tr key={x.id}><td><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></td><td>{x.doc_type}</td><td>{when(x.created_at)}</td></tr>)}{!attach.length && <tr><td colSpan={3} className="hint">No attachments.</td></tr>}</tbody></table>}
+    {open === 'photos' && <table className="grid"><thead><tr><th>Name</th><th>From</th></tr></thead><tbody>{photos.map((x) => <tr key={x.k}><td><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></td><td>{x.from}</td></tr>)}{!photos.length && <tr><td colSpan={2} className="hint">No photo links.</td></tr>}</tbody></table>}
+    {open === 'drives' && <div className="stack">
+      <div className="row"><span className="hint">Every drive-by, with who drove, how long, and links to photos or documents.</span><span className="grow" /><button className="btn pri" onClick={() => setForm(!form)}>New Drive Log</button></div>
+      {form && <div className="card pad stack">
+        <div className="form5">
+          <label>Date<input type="date" value={d.drive_date} onChange={(e) => setD({ ...d, drive_date: e.target.value })} /></label>
+          <label>Driven by<select value={d.driven_by} onChange={(e) => setD({ ...d, driven_by: e.target.value })}><option value="">—</option>{Object.entries(people).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
+          <label>Crew on site? (required)<select value={d.crew} onChange={(e) => setD({ ...d, crew: e.target.value })}><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+          <label>Time driven (required)<input placeholder="e.g. 20 min" value={d.time_driven} onChange={(e) => setD({ ...d, time_driven: e.target.value })} /></label>
+          {opps.length > 0 && <label>Opportunity<select value={d.opportunity_id} onChange={(e) => setD({ ...d, opportunity_id: e.target.value })}><option value="">Whole property</option>{opps.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>}
+          <label>Link to photos<input placeholder="https://…" value={d.photos_url} onChange={(e) => setD({ ...d, photos_url: e.target.value })} /></label>
+          <label>Link to document<input placeholder="https://…" value={d.doc_url} onChange={(e) => setD({ ...d, doc_url: e.target.value })} /></label>
+        </div>
+        <label>Notes<input value={d.notes} onChange={(e) => setD({ ...d, notes: e.target.value })} /></label>
+        {msg && <span className="err">{msg}</span>}
+        <div className="row"><button className="btn pri" onClick={save}>Save</button><button className="btn" onClick={() => setForm(false)}>Cancel</button></div>
+      </div>}
+      <table className="grid"><thead><tr><th>Drive</th><th>Date</th><th>Driven by</th><th>Crew</th><th>Time</th><th>Links</th><th>Notes</th></tr></thead><tbody>{drives.map((x) => (
+        <tr key={x.id}><td>{x.name}</td><td>{x.drive_date}</td><td>{x.driven_by ? people[x.driven_by] ?? '' : ''}</td><td>{x.crew_on_site ? 'Yes' : 'No'}</td><td>{x.time_driven}</td>
+          <td>{x.photos_url && <a href={x.photos_url} target="_blank" rel="noreferrer">Photos</a>} {x.doc_url && <a href={x.doc_url} target="_blank" rel="noreferrer">Document</a>}</td><td>{x.notes}</td></tr>))}
+        {!drives.length && <tr><td colSpan={7} className="hint">No drive logs yet.</td></tr>}</tbody></table></div>}
+  </div>);
 }

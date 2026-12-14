@@ -45,3 +45,18 @@ begin
   exception when check_violation then null; end;
   raise notice 'notes ok';
 end $$;
+
+do $$
+declare pid uuid; a text; b text;
+begin
+  select id into pid from properties limit 1;
+  insert into drive_logs (property_id, crew_on_site, time_driven) values (pid, true, '20 min') returning name into a;
+  insert into drive_logs (property_id, crew_on_site, time_driven) values (pid, false, '5 min') returning name into b;
+  assert a like 'Drive-%' and a <> b, 'drive names should be unique';
+  begin insert into drive_logs (property_id, time_driven) values (pid, '1 min'); assert false, 'crew required';
+  exception when not_null_violation then null; end;
+  begin update properties set flag = 'purple' where id = pid; assert false, 'bad flag';
+  exception when check_violation then null; end;
+  update properties set flag = 'red' where id = pid;
+  raise notice 'drive log ok';
+end $$;

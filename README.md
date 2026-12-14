@@ -16,7 +16,7 @@ Supabase (database, logins, permissions) plus a React web app. Release 1 covers 
 
 ## Deploy
 1. GitHub: create a private repository under your own login, upload this folder.
-2. Supabase: create two projects, `engagere-test` and `engagere-prod`. In each, open SQL Editor and run `0001_core_schema.sql`, `0002_views_functions_security.sql`, `0003_counties_lists_contacts.sql`, then `0004_api_grants.sql`, then `0005_opportunity_owner_stage.sql`, then `0006_user_names.sql`, then `0007_note_types_pins.sql`. In test only, run `seed.sql`. (Later: Supabase CLI `supabase db push`.)
+2. Supabase: create two projects, `engagere-test` and `engagere-prod`. In each, open SQL Editor and run `0001_core_schema.sql`, `0002_views_functions_security.sql`, `0003_counties_lists_contacts.sql`, then `0004_api_grants.sql`, then `0005_opportunity_owner_stage.sql`, then `0006_user_names.sql`, then `0007_note_types_pins.sql`, then `0008_flag_drive_log.sql`. In test only, run `seed.sql`. (Later: Supabase CLI `supabase db push`.)
 3. Supabase Authentication settings: turn email confirmation on or off as you prefer for testers; add your site URL under URL Configuration.
 4. Host (Vercel or Netlify, check current terms): import the GitHub repo, root directory `web`, build command `npm run build`, output `dist`. Add environment variables `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (Project Settings, API; use the anon key only, never the service_role key).
 5. Domain: add your domain in the host, then create the DNS record it shows.
