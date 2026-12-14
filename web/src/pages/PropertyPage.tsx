@@ -8,6 +8,7 @@ import { UW_DEFAULT, model, money as umoney, num, type UwInputs } from '../lib/u
 import DealStages from './DealStages';
 import { fmtDate, isIso } from '../lib/dates';
 import DealTracker, { type Tracker } from './DealTracker';
+import Messages from '../components/Messages';
 import TitleData, { type DdInfo, type TitleInfo } from './TitleData';
 import { stageIndex, type DsData } from '../lib/dealstages';
 import '../property.css';
@@ -315,6 +316,7 @@ export default function PropertyPage() {
             onUseBid={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, rehab: v.replace(/[^0-9.,]/g, '') } }).eq('id', p.id))} />
         </div></div>}
 
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 340px', gap: 14, alignItems: 'start' }}>
       {/* SECTION 6: activity and records */}
       <div className="sec">
         <div className="sech" style={{ paddingBottom: 0, borderBottom: 'none' }}><span className="no">6</span><b>Activity &amp; records</b></div>
@@ -325,6 +327,8 @@ export default function PropertyPage() {
           {tab === 'docs' && <Docs docs={docs} types={docTypes} onAdd={(x) => op(() => supabase.from('documents').insert({ property_id: p.id, ...x }))} onDel={(did) => op(() => supabase.from('documents').delete().eq('id', did))} />}
           {tab === 'drives' && <DriveLogPanel drives={drives} people={people} profileId={profile?.id ?? null} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x }))} />}
         </div>
+      </div>
+      <Messages propertyId={p.id} people={people} profileId={profile?.id ?? null} />
       </div>
 
       {/* SECTION 7: deal tracker */}

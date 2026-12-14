@@ -39,3 +39,24 @@ do $$ declare n int; begin
 end $$;
 reset role;
 select 'security ok' as result;
+
+-- messages: author is the caller, mentions are stored, seen records are private
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+do $$ declare pid uuid; mid uuid; begin
+  select id into pid from properties limit 1;
+  insert into messages (property_id, body, tag, mentions) values (pid, 'Rehab starts Monday @rehab', 'Rehab', array['00000000-0000-0000-0000-000000000003']::uuid[]) returning id into mid;
+  assert (select author_id from messages where id = mid) = '00000000-0000-0000-0000-000000000001', 'author not set to caller';
+  begin insert into messages (property_id, body, author_id) values (pid, 'spoof', '00000000-0000-0000-0000-000000000003'); assert false, 'spoofed author allowed'; exception when insufficient_privilege or check_violation then null; end;
+  update messages set pinned = true where id = mid;
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+do $$ declare mid uuid; begin
+  select id into mid from messages where mentions @> array['00000000-0000-0000-0000-000000000003']::uuid[];
+  assert mid is not null, 'mentioned user cannot see message';
+  insert into message_seen (message_id) values (mid);
+  assert (select count(*) from message_seen) = 1, 'seen not recorded';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+do $$ begin assert (select count(*) from message_seen) = 0, 'manager can see someone else''s seen records'; raise notice 'messages ok'; end $$;
+reset role;

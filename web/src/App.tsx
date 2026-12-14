@@ -14,6 +14,7 @@ import RehabPage from './pages/RehabPage';
 import Listings from './pages/Listings';
 import ListingPage from './pages/ListingPage';
 import Crm from './pages/Crm';
+import DriveLog from './pages/DriveLog';
 
 export default function App() {
   const { session, profile, loading, profileError, refresh, signOut } = useAuth();
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="/listings" element={<Listings />} />
         <Route path="/listings/:id" element={<ListingPage />} />
         <Route path="/crm" element={<Crm />} />
+        <Route path="/drive-log" element={<DriveLog />} />
         {['admin'].map((p) => (
           <Route key={p} path={`/${p}`} element={<Placeholder name={p} />} />
         ))}
