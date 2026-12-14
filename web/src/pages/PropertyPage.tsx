@@ -158,7 +158,7 @@ export default function PropertyPage() {
     <div className="pp">
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 18px' }}>
         <div className="hint" style={{ fontSize: 13 }}><Link to="/properties">Properties</Link> › <b style={{ color: '#0F172A' }}>{addr}</b></div>
-        <span style={{ flex: 1 }} /><Link className="btn pri" to="/new-opportunity" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>+ New opportunity</Link>
+        <span style={{ flex: 1 }} /><button className="btn pri" onClick={() => setNewOpp(true)}>+ New opportunity</button>
       </div>
       {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 384px', gap: 14, alignItems: 'start' }}>
@@ -265,7 +265,7 @@ export default function PropertyPage() {
               <div style={{ height: 150, overflow: 'auto', padding: '10px 12px', fontSize: 13, lineHeight: 1.55, whiteSpace: 'pre-wrap', color: '#1F2937', border: '1px solid #CBD3E1', borderRadius: 10, background: '#fff' }}>{d.compNotes || <span className="hint">No comp notes yet. Use Edit to add them.</span>}</div></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="lbl">Opportunities</span>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{opps.map((o) => <button key={o.id} className={'ochip' + (cur?.id === o.id ? ' on' : '')} onClick={() => setSel(o.id)}><b>{o.label}</b><span>{o.outcome === 'open' ? o.stage : o.outcome}</span></button>)}
-                {!opps.length && <span className="hint">None yet. Use + New opportunity.</span>}</div></div>
+                {!opps.length && <span className="hint">None yet. Use + Create Opportunity.</span>}</div></div>
             {cur && cur.outcome === 'open' && <div className="box">
               <div className="pk hlg"><span className="k">Max offer · {cur.label}</span><span className="v">{maxOk ? umoney(M.max) : 'Enter est. value'}</span></div>
               <span className="hint">{maxOk ? `Reaches ${num(uwIn.ret)}% on the offer after every cost, ${num(uwIn.months) || 0} month hold.` : 'Set est. value, rehab and months to hold in ARV & Underwriting below.'}</span>
