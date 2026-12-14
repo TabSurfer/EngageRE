@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
 import { LST } from './Listings';
+import QuickContact from '../components/QuickContact';
 
 const OSL: Record<string, string> = { new: 'New Offer', countered: 'Countered', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', withdrawn: 'Withdrawn' };
 const STAGES = ['coming_soon', 'active', 'pending', 'closed'] as const;
@@ -33,7 +34,7 @@ export default function ListingPage() {
   const [cts, setCts] = useState<Ct[]>([]); const [acs, setAcs] = useState<Ac[]>([]);
   const [crit, setCrit] = useState<string[]>([]); const [rehab, setRehab] = useState<{ id: string; t: string; done: string | null } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({}); const [edit, setEdit] = useState<string | null>(null); const [draft, setDraft] = useState<Record<string, string>>({});
-  const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null); const [added, setAdded] = useState<{ id: string; name: string } | null>(null);
+  const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null); const [qc, setQc] = useState(false);
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
@@ -143,7 +144,7 @@ export default function ListingPage() {
     if (!no?.name.trim() || !n(no.amount)) { setErr('Enter an offer name and an amount.'); return; }
     const { data, error } = await supabase.from('listing_offers').insert({ listing_id: l.id, buyer_name: no.name.trim(), buyer_agent_contact_id: no.agent || null, offer_date: no.date || today(), amount: n(no.amount), seller_credit: n(no.credit), emd: n(no.emd), loan_type: no.loan || null, escrow_days: no.days ? Math.round(n(no.days)) : null, data: { name: no.name.trim() } }).select('id').single();
     if (error) { setErr(error.message); return; }
-    setAdded({ id: (data as { id: string }).id, name: no.name.trim() }); setNo(null); setErr(''); await load();
+    setNo(null); setErr(''); nav(`/listings/${l.id}/offers/${(data as { id: string }).id}`);
   };
   const newOffer = () => setNo({ name: '', date: today(), amount: '', credit: '', emd: '', loan: '', days: '30', agent: '' });
   const agentList = cts.filter((c) => c.kinds.includes('Agent') || c.kinds.includes('Outside agent')); const agents = agentList.length ? agentList : cts;
@@ -174,18 +175,21 @@ export default function ListingPage() {
       <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, of: !(open.of ?? true) })}><b>{(open.of ?? true) ? '▾' : '▸'} Offers</b><span className="hint">{offers.length ? `${offers.length} ${offers.length === 1 ? 'offer' : 'offers'} · high ${money(high)}` : 'No offers yet'} · {acc ? 'Accepted: ' + acc.buyer_name : 'None accepted'}</span><span className="grow" />
         <button className="btn pri" onClick={(e) => { e.stopPropagation(); newOffer(); setOpen({ ...open, of: true }); }}>+ New offer</button></div>
       {(open.of ?? true) && <>
-        {added && <div className="card pad row" style={{ background: '#E6F6EC' }}><span><b>{added.name}</b> was added to this listing as a new offer. Add the full details on the Offer page whenever you are ready.</span><span className="grow" /><button className="btn pri" onClick={() => nav(`/listings/${l.id}/offers/${added.id}`)}>Open Offer page</button><button className="btn" onClick={() => setAdded(null)}>Dismiss</button></div>}
-        {no && <div className="card pad stack" style={{ border: '2px solid #1E3A8A' }}><b>New offer</b>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
-            <label>Buyer / offer name<input value={no.name} onChange={(e) => setNo({ ...no, name: e.target.value })} /></label>
-            <label>Offer date<input type="date" value={no.date} onChange={(e) => setNo({ ...no, date: e.target.value })} /></label>
-            <label>Offer amount<input value={no.amount} onChange={(e) => setNo({ ...no, amount: e.target.value })} /></label>
-            <label>Seller credit<input value={no.credit} onChange={(e) => setNo({ ...no, credit: e.target.value })} /></label>
-            <label>Deposit (EMD)<input value={no.emd} onChange={(e) => setNo({ ...no, emd: e.target.value })} /></label>
-            <label>Loan type<select value={no.loan} onChange={(e) => setNo({ ...no, loan: e.target.value })}><option value="" />{['Conventional', 'FHA', 'VA', 'Cash', 'Other'].map((x) => <option key={x}>{x}</option>)}</select></label>
-            <label>Escrow days<input value={no.days} onChange={(e) => setNo({ ...no, days: e.target.value })} /></label>
-            <label>Buyer agent (from CRM)<select value={no.agent} onChange={(e) => setNo({ ...no, agent: e.target.value })}><option value="">— none —</option>{agents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label></div>
-          <div className="row"><button className="btn pri" onClick={() => void saveOffer()}>Save</button><button className="btn" onClick={() => setNo(null)}>Cancel</button></div></div>}
+        {no && <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setNo(null)}>
+          <div className="card pad stack" style={{ width: 460, background: '#fff' }} onClick={(e) => e.stopPropagation()}><b>New offer</b><span className="hint">Enter the basics. You will go straight to the full Offer page to finish it.</span>
+            <label>Buyer / offer name<input autoFocus value={no.name} onChange={(e) => setNo({ ...no, name: e.target.value })} /></label>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <label>Offer date<input type="date" value={no.date} onChange={(e) => setNo({ ...no, date: e.target.value })} /></label>
+              <label>Offer amount<input value={no.amount} onChange={(e) => setNo({ ...no, amount: e.target.value })} /></label>
+              <label>Seller credit<input value={no.credit} onChange={(e) => setNo({ ...no, credit: e.target.value })} /></label>
+              <label>Deposit (EMD)<input value={no.emd} onChange={(e) => setNo({ ...no, emd: e.target.value })} /></label>
+              <label>Loan type<select value={no.loan} onChange={(e) => setNo({ ...no, loan: e.target.value })}><option value="" />{['Conventional', 'FHA', 'VA', 'Cash', 'Other'].map((x) => <option key={x}>{x}</option>)}</select></label>
+              <label>Escrow days<input value={no.days} onChange={(e) => setNo({ ...no, days: e.target.value })} /></label></div>
+            <label>Buyer agent (from CRM)<div className="row"><select style={{ flex: 1 }} value={no.agent} onChange={(e) => setNo({ ...no, agent: e.target.value })}><option value="">— none —</option>{agents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button className="btn" title="Add a new agent to the CRM" onClick={() => setQc(true)}>+</button></div></label>
+            {err && <p className="err">{err}</p>}
+            <div className="row"><button className="btn pri" onClick={() => void saveOffer()}>Save and open offer</button><button className="btn" onClick={() => setNo(null)}>Cancel</button></div></div>
+          {qc && <QuickContact kinds={['Agent']} title="Add buyer agent to CRM" onClose={() => setQc(false)} onCreated={(c) => { setCts([...cts, { id: c.id, name: c.name, phone: c.phone, email: c.email, kinds: ['Agent'], account_id: null }]); setNo({ ...no, agent: c.id }); setQc(false); }} />}
+        </div>}
         <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>% list</th><th>Concessions</th><th>Net offer</th><th>Loan</th><th>Buyer agent</th><th>Status</th><th /></tr></thead><tbody>
           {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link>{o.escrow_days ? <div className="hint">{o.escrow_days}-day escrow</div> : null}</td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{cur ? pct(o.amount / cur * 100) : DASH}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td>{ct(o.buyer_agent_contact_id ?? '')?.name ?? DASH}</td>
             <td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td>

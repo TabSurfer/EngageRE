@@ -20,3 +20,6 @@ begin
   end if;
 end $$;
 revoke all on function reopen_opportunity(uuid) from anon;
+
+-- make the API pick up the new columns and function right away
+notify pgrst, 'reload schema';

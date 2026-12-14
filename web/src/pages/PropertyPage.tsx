@@ -9,6 +9,7 @@ import DealStages from './DealStages';
 import { fmtDate, isIso } from '../lib/dates';
 import DealTracker, { type Tracker } from './DealTracker';
 import Messages from '../components/Messages';
+import QuickContact from '../components/QuickContact';
 import TitleData, { type DdInfo, type TitleInfo } from './TitleData';
 import { stageIndex, type DsData } from '../lib/dealstages';
 import '../property.css';
@@ -153,13 +154,14 @@ export default function PropertyPage() {
   const rowsR: [string, string | null | undefined][] = [['Owner of record', p.owner_name], ['Owner type', d.ownerType], ['Tax value', d.taxVal], ['Tax year', d.taxYr], ['Last transfer', isIso(d.lastXfer) ? fmtDate(d.lastXfer) : d.lastXfer], ['Transfer amount', d.xferAmt]];
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 320px', gap: 14, alignItems: 'start' }}>
     <div className="pp">
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 18px' }}>
         <div className="hint" style={{ fontSize: 13 }}><Link to="/properties">Properties</Link> › <b style={{ color: '#0F172A' }}>{addr}</b></div>
         <span style={{ flex: 1 }} /><Link className="btn pri" to="/new-opportunity" style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}>+ New opportunity</Link>
       </div>
       {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 384px', gap: 14, alignItems: 'start' }}>
+      <div className="pp">
 
       {/* SECTION 1: status flag, special notes, opportunity selector, summary bar */}
       <div className="sec" style={{ position: 'relative', zIndex: 8 }}>
@@ -297,9 +299,8 @@ export default function PropertyPage() {
 
       {/* SECTION 3: opportunity and contacts */}
       {cur ? <OppSection o={cur} contacts={ocs.filter((c) => c.opportunity_id === cur.id)} lost={lost} owner={people[(cur as unknown as { owner_id: string }).owner_id] ?? ''}
-          onStage={(s) => op(() => supabase.from('opportunities').update({ stage: s, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))}
           onLost={(r) => op(() => supabase.rpc('mark_lost', { p_opportunity: cur.id, p_reason: r }))}
-          onBought={(price, date) => { setSel(cur.id); void op(() => supabase.rpc('mark_purchased', { p_opportunity: cur.id, p_price: price, p_date: date })); }} />
+          onBought={(price, date) => { setSel(cur.id); void op(() => supabase.rpc('mark_purchased', { p_opportunity: cur.id, p_price: price, p_date: date })); }} reload={() => void load()} />
         : <div className="sec"><div className="sech"><span className="no">3</span><b>Opportunity &amp; contacts</b></div><div className="sbody"><span className="hint">No opportunities on this property yet. Use + New opportunity.</span></div></div>}
 
       {/* SECTION 4: title data (property) and deeds, insurance, utilities, HOA (this opportunity) */}
@@ -311,7 +312,8 @@ export default function PropertyPage() {
       {cur && cur.outcome !== 'lost' && <div className="sec" id="sec5">
         <div className="sech"><span className="no">5</span><b>ARV &amp; Underwriting</b><span className="tagx op">This opportunity</span><span className="tagx sh">{cur.label}</span></div>
         <div className="sbody">
-          {cur.outcome === 'open' && <Underwriting saved={cur.data?.uw} val={d.val ?? ''} rehab={d.rehab ?? ''}
+          <StageBar stage={cur.stage} outcome={cur.outcome} onStage={(st) => op(() => supabase.from('opportunities').update({ stage: st, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))} />
+          {<Underwriting saved={cur.data?.uw} val={d.val ?? ''} rehab={d.rehab ?? ''}
             onSaveOpp={(v) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), uw: v } }).eq('id', cur.id))}
             onSaveShared={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, val: v.val, rehab: v.rehab } }).eq('id', p.id))} />}
           <DealStages saved={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} cur={stageIndex(cur.stage, cur.outcome)}
@@ -335,43 +337,106 @@ export default function PropertyPage() {
       {/* SECTION 7: deal tracker */}
       {cur && cur.outcome !== 'lost' && <DealTracker label={cur.label} outcome={cur.outcome} price={cur.purchase_price} date={cur.purchase_date} county={p.county ?? ''} investors={investors} ds={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} saved={cur.data?.trk}
         onSave={(v, pr, dt) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), trk: v }, ...(cur.outcome === 'purchased' || cur.outcome === 'rental' ? { purchase_price: pr, purchase_date: dt } : {}) }).eq('id', cur.id))} />}
-    </div>
-    <div className="pp" style={{ position: 'sticky', top: 12 }}><Messages propertyId={p.id} people={people} profileId={profile?.id ?? null} /></div>
+      </div>
+      <div className="pp" style={{ position: 'sticky', top: 12 }}><Messages propertyId={p.id} people={people} profileId={profile?.id ?? null} /></div>
+      </div>
     </div>
   );
 }
 
-function OppSection({ o, contacts, lost, owner, onStage, onLost, onBought }: { o: Opp; contacts: OC[]; lost: string[]; owner: string; onStage: (s: string) => void; onLost: (r: string) => void; onBought: (price: number, date: string) => void }) {
+function StageBar({ stage, outcome, onStage }: { stage: string; outcome: string; onStage: (s: string) => void }) {
+  const idx = stageIndex(stage, outcome), open = outcome === 'open';
+  const steps = [...STAGES, outcome === 'rental' ? 'Purchased · Rental' : 'Purchased'];
+  return (<div className="row wrap" style={{ gap: 6 }}><span className="lbl">Stage</span>
+    {steps.map((t, i) => { const done = i < idx || (i === 5 && idx === 5), cur = i === idx && i < 5; return (
+      <button key={t} disabled={!open || i === 5} onClick={() => onStage(t)} className="chip" style={{ cursor: open && i < 5 ? 'pointer' : 'default', ...(done ? { background: '#E6F6EC', borderColor: '#AEDDC0', color: '#0B6B3A' } : cur ? { background: '#1D4ED8', borderColor: '#1D4ED8', color: '#fff' } : {}) }}>
+        {done ? '✓ ' : <span style={{ opacity: .7 }}>{i + 1} </span>}{t}</button>); })}</div>);
+}
+
+const ROLES = ['Listing agent', 'Agent', 'Brokerage / broker', 'Owner of record', 'Co-owner / spouse', 'Representative (POA / attorney)', 'Heir / executor', 'REO asset manager', 'Wholesaler', 'Referrer (fee payee)', 'Property manager', 'Tenant', 'Other'];
+type CD = { id?: string; role: string; name: string; company: string; phone: string; email: string; is_primary: boolean; contact_id?: string | null };
+function OppSection({ o, contacts, lost, owner, onLost, onBought, reload }: { o: Opp; contacts: OC[]; lost: string[]; owner: string; onLost: (r: string) => void; onBought: (price: number, date: string) => void; reload: () => void }) {
   const [mode, setMode] = useState<'' | 'lost' | 'bought'>('');
-  const [reason, setReason] = useState('');
-  const [price, setPrice] = useState('');
-  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [reason, setReason] = useState(''); const [price, setPrice] = useState(''); const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [openS, setOpenS] = useState(true); const [edit, setEdit] = useState(false); const [err, setErr] = useState('');
+  const [f, setF] = useState<Record<string, string>>({}); const [dd2, setDd2] = useState<Record<string, string>>({}); const [cs, setCs] = useState<CD[]>([]); const [crm, setCrm] = useState<{ id: string; name: string; phone: string | null; email: string | null; account_id: string | null; kinds: string[] }[]>([]);
+  const [accts, setAccts] = useState<Record<string, string>>({}); const [leads, setLeads] = useState<string[]>([]); const [qc, setQc] = useState<number | null>(null);
   const open = o.outcome === 'open';
   const det = Object.entries(o.deal_details ?? {});
+  const primary = contacts.find((c) => c.is_primary) ?? contacts[0];
+  useEffect(() => {
+    void supabase.from('contacts').select('id,name,phone,email,account_id,kinds').order('name').then(({ data }) => setCrm((data ?? []) as never));
+    void supabase.from('accounts').select('id,name').then(({ data }) => { const m: Record<string, string> = {}; (data ?? []).forEach((a) => { m[a.id as string] = a.name as string; }); setAccts(m); });
+    void supabase.from('list_items').select('value').eq('kind', 'lead_source').order('sort').then(({ data }) => setLeads((data ?? []).map((x) => x.value as string)));
+  }, []);
+  const startEdit = () => {
+    setF({ lead_source: o.lead_source ?? '', source_detail: o.source_detail ?? '', property_situation: o.property_situation ?? '', referrer_name: o.referrer_name ?? '', referral_fee: o.referral_fee ? String(o.referral_fee) : '' });
+    setDd2({ ...(o.deal_details ?? {}) }); setCs(contacts.map((c) => ({ id: c.id, role: c.role, name: c.name, company: c.company ?? '', phone: c.phone ?? '', email: c.email ?? '', is_primary: c.is_primary, contact_id: (c as unknown as { contact_id?: string | null }).contact_id ?? null }))); setErr(''); setEdit(true); setOpenS(true);
+  };
+  const save = async () => {
+    if (cs.some((c) => !c.name.trim())) { setErr('Every contact needs a name.'); return; }
+    const r1 = await supabase.from('opportunities').update({ lead_source: f.lead_source || null, source_detail: f.source_detail || null, property_situation: f.property_situation || null, referrer_name: f.referrer_name || null, referral_fee: f.referral_fee ? Number(f.referral_fee.replace(/[^0-9.]/g, '')) || null : null, deal_details: dd2 }).eq('id', o.id);
+    if (r1.error) { setErr(r1.error.message); return; }
+    const keep = new Set(cs.filter((c) => c.id).map((c) => c.id!));
+    for (const c of contacts) if (!keep.has(c.id)) await supabase.from('opportunity_contacts').delete().eq('id', c.id);
+    await supabase.from('opportunity_contacts').update({ is_primary: false }).eq('opportunity_id', o.id);
+    let i = 0;
+    for (const c of cs) {
+      const row = { opportunity_id: o.id, role: c.role, name: c.name.trim(), company: c.company || null, phone: c.phone || null, email: c.email || null, is_primary: c.is_primary, contact_id: c.contact_id ?? null, sort: i++ };
+      const r = c.id ? await supabase.from('opportunity_contacts').update(row).eq('id', c.id) : await supabase.from('opportunity_contacts').insert(row);
+      if (r.error) { setErr(r.error.message); return; }
+    }
+    setEdit(false); setErr(''); reload();
+  };
+  const upd = (i: number, patch: Partial<CD>) => setCs(cs.map((c, j) => (j === i ? { ...c, ...patch } : patch.is_primary ? { ...c, is_primary: false } : c)));
+  const pick = (i: number, cid: string) => { const c = crm.find((x) => x.id === cid); if (c) upd(i, { name: c.name, phone: c.phone ?? '', email: c.email ?? '', company: c.account_id ? accts[c.account_id] ?? '' : '', contact_id: c.id }); };
+  const sel = (k: string, label: string, opts?: string[]) => <label>{label}{opts ? <select value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })}><option value="">—</option>{opts.map((x) => <option key={x}>{x}</option>)}</select> : <input className="in" value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</label>;
   return (
     <div className="sec">
-      <div className="sech"><span className="no">3</span><b>Opportunity &amp; contacts</b><span className="tagx op">This opportunity</span><span className="tagx sh">{o.label}</span>
+      <div className="sech" style={{ padding: '7px 14px' }}><span className="no">3</span><b>Opportunity &amp; contacts</b><span className="tagx op">This opportunity</span><span className="tagx sh">{o.label}</span>
         <span className={'tagx'} style={o.outcome === 'lost' ? { background: '#FEECEB', color: '#7A1710' } : o.outcome === 'open' ? undefined : { background: '#E6F6EC', color: '#0B6B3A' }}>{o.outcome}</span>
-        {open && <select value={o.stage} onChange={(e) => onStage(e.target.value)}>{STAGES.map((s) => <option key={s}>{s}</option>)}</select>}
-        <span style={{ flex: 1 }} /><span className="hint">Created {when(o.created_at)}{owner ? ` by ${owner}` : ''}</span>
-        {open && mode === '' && <><button className="bt pri" onClick={() => setMode('bought')}>Mark purchased</button><button className="bt" onClick={() => setMode('lost')}>Mark lost</button></>}</div>
-      <div className="sbody">
+        {primary && <><span style={{ fontSize: 12 }}><span className="k">{primary.role}:</span> <b>{primary.name}</b></span>{primary.phone && <span style={{ fontSize: 12 }}><span className="k">Phone:</span> <b>{primary.phone}</b></span>}</>}
+        <span style={{ fontSize: 12 }}><span className="k">Status:</span> <b>{open ? o.stage : o.outcome}</b></span>
+        <span style={{ flex: 1 }} />
+        {open && !edit && mode === '' && <><button className="bt pri" onClick={() => setMode('bought')}>Mark purchased</button><button className="bt" onClick={() => setMode('lost')}>Mark lost</button></>}
+        {!edit ? <button className="bt" onClick={startEdit}>Edit</button> : <><button className="bt" onClick={() => setEdit(false)}>Cancel</button><button className="bt pri" onClick={() => void save()}>Save</button></>}
+        <button className="bt" aria-expanded={openS} aria-label="Expand or collapse Opportunity and contacts" style={{ width: 28, padding: 0 }} onClick={() => setOpenS(!openS)}>{openS ? '▾' : '▸'}</button></div>
+      {openS && <div className="sbody">
+        {err && <p className="err">{err}</p>}
         {mode === 'lost' && <div className="row wrap"><select value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Lost reason</option>{lost.map((r) => <option key={r}>{r}</option>)}</select>
           <button className="bt pri" disabled={!reason} onClick={() => { onLost(reason); setMode(''); }}>Save</button><button className="bt" onClick={() => setMode('')}>Cancel</button></div>}
         {mode === 'bought' && <div className="row wrap"><input className="in" style={{ maxWidth: 160 }} placeholder="Purchase price" value={price} onChange={(e) => setPrice(e.target.value)} /><input className="in" style={{ maxWidth: 160 }} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
           <button className="bt pri" disabled={!Number(price.replace(/[^0-9.]/g, ''))} onClick={() => { onBought(Number(price.replace(/[^0-9.]/g, '')), date); setMode(''); }}>Save</button><button className="bt" onClick={() => setMode('')}>Cancel</button></div>}
-        <div className="two"><div>
-          <div className="pk"><span className="k">Lead source</span><span className="v">{dash(o.lead_source)}{o.source_detail ? ` (${o.source_detail})` : ''}</span></div>
-          <div className="pk"><span className="k">Property situation</span><span className="v">{dash(o.property_situation)}</span></div>
-          <div className="pk"><span className="k">Referred by</span><span className="v">{o.referrer_name ? `${o.referrer_name}${o.referral_fee ? ' (' + money(o.referral_fee) + ' fee)' : ''}` : '—'}</span></div></div>
-          <div>{det.map(([k, v]) => <div key={k} className="pk"><span className="k">{k.replace(/_/g, ' ')}</span><span className="v">{v}</span></div>)}
-            {!det.length && <div className="pk"><span className="k">Deal details</span><span className="v">—</span></div>}
-            {o.outcome === 'lost' && <div className="pk"><span className="k">Lost reason</span><span className="v">{o.lost_reason}</span></div>}
-            {(o.outcome === 'purchased' || o.outcome === 'rental') && <div className="pk"><span className="k">Purchased</span><span className="v">{money(o.purchase_price)} on {fmtDate(o.purchase_date)}</span></div>}</div></div>
-        {contacts.length > 0 ? <table className="grid"><thead><tr><th>Role</th><th>Name</th><th>Company</th><th>Phone</th><th>Email</th></tr></thead><tbody>{contacts.map((c) => (
-          <tr key={c.id}><td>{c.role}{c.is_primary && <span className="tag"> primary</span>}</td><td>{c.name}</td><td>{c.company}</td><td>{c.phone}</td><td>{c.email}</td></tr>))}</tbody></table>
-          : <span className="hint">No contacts on this opportunity.</span>}
-      </div>
+        {!edit ? <>
+          <div className="two"><div>
+            <div className="pk"><span className="k">Opportunity owner</span><span className="v">{owner || '—'}</span></div>
+            <div className="pk"><span className="k">Lead source</span><span className="v">{dash(o.lead_source)}{o.source_detail ? ` (${o.source_detail})` : ''}</span></div>
+            <div className="pk"><span className="k">Property situation</span><span className="v">{dash(o.property_situation)}</span></div>
+            <div className="pk"><span className="k">Referred by</span><span className="v">{o.referrer_name ? `${o.referrer_name}${o.referral_fee ? ' (' + money(o.referral_fee) + ' fee)' : ''}` : '—'}</span></div>
+            <div className="hint">Created {when(o.created_at)}{owner ? ` by ${owner}` : ''}</div></div>
+            <div>{det.map(([k, v]) => <div key={k} className="pk"><span className="k">{k.replace(/_/g, ' ')}</span><span className="v">{v}</span></div>)}
+              {!det.length && <div className="pk"><span className="k">Deal details</span><span className="v">—</span></div>}
+              {o.outcome === 'lost' && <div className="pk"><span className="k">Lost reason</span><span className="v">{o.lost_reason}</span></div>}
+              {(o.outcome === 'purchased' || o.outcome === 'rental') && <div className="pk"><span className="k">Purchased</span><span className="v">{money(o.purchase_price)} on {fmtDate(o.purchase_date)}</span></div>}</div></div>
+          {contacts.length > 0 ? <table className="grid"><thead><tr><th>Role</th><th>Name</th><th>Company</th><th>Phone</th><th>Email</th></tr></thead><tbody>{contacts.map((c) => (
+            <tr key={c.id}><td>{c.role}{c.is_primary && <span className="tag"> primary</span>}</td><td>{c.name}</td><td>{c.company}</td><td>{c.phone}</td><td>{c.email}</td></tr>))}</tbody></table>
+            : <span className="hint">No contacts on this opportunity.</span>}
+        </> : <>
+          <div className="form5" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>
+            {sel('lead_source', 'Lead source', leads)}{sel('source_detail', 'Lead source detail')}{sel('property_situation', 'Property situation')}{sel('referrer_name', 'Referred by')}{sel('referral_fee', 'Referral fee')}
+            {Object.keys(dd2).map((k) => <label key={k}>{k.replace(/_/g, ' ')}<input className="in" value={dd2[k]} onChange={(e) => setDd2({ ...dd2, [k]: e.target.value })} /></label>)}</div>
+          <b style={{ fontSize: 13 }}>Contacts</b>
+          {cs.map((c, i) => <div key={i} className="row wrap" style={{ alignItems: 'flex-end', gap: 8 }}>
+            <label>Role<select value={c.role} onChange={(e) => upd(i, { role: e.target.value })}>{ROLES.map((r) => <option key={r}>{r}</option>)}</select></label>
+            <label>From CRM<span className="row" style={{ gap: 4 }}><select value={c.contact_id ?? ''} onChange={(e) => pick(i, e.target.value)}><option value="">Choose…</option>{crm.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select><button className="bt" title="Add a new contact to the CRM" onClick={() => setQc(i)}>+</button></span></label>
+            <label>Name<input className="in" value={c.name} onChange={(e) => upd(i, { name: e.target.value })} /></label><label>Company<input className="in" value={c.company} onChange={(e) => upd(i, { company: e.target.value })} /></label>
+            <label>Phone<input className="in" value={c.phone} onChange={(e) => upd(i, { phone: e.target.value })} /></label><label>Email<input className="in" value={c.email} onChange={(e) => upd(i, { email: e.target.value })} /></label>
+            <label className="row" style={{ gap: 4, flexDirection: 'row' }}><input type="radio" checked={c.is_primary} onChange={() => upd(i, { is_primary: true })} />Primary</label>
+            <button className="link" onClick={() => setCs(cs.filter((_, j) => j !== i))}>Remove</button></div>)}
+          <div><button className="bt" onClick={() => setCs([...cs, { role: cs.length ? 'Other' : 'Listing agent', name: '', company: '', phone: '', email: '', is_primary: !cs.length, contact_id: null }])}>+ Add contact</button></div>
+          {qc !== null && <QuickContact kinds={[cs[qc]?.role === 'Owner of record' ? 'Owner / Seller' : 'Agent']} onClose={() => setQc(null)} onCreated={(c) => { setCrm([...crm, { id: c.id, name: c.name, phone: c.phone, email: c.email, account_id: null, kinds: [] }]); upd(qc, { name: c.name, phone: c.phone ?? '', email: c.email ?? '', contact_id: c.id }); setQc(null); }} />}
+        </>}
+      </div>}
     </div>);
 }
 

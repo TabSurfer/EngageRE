@@ -37,12 +37,14 @@ export default function TitleData({ title, dd, ddLabel, onSaveTitle, onSaveDd }:
   const cell = (v: string, on: (e: React.ChangeEvent<HTMLInputElement>) => void, date = false) => <input className="in" style={{ height: 30 }} type={date ? 'date' : 'text'} value={v} onChange={on} />;
   return (
     <div className="sec">
-      <div className="sech"><span className="no">4</span><b>Title data</b>
-        <span className="hint">{t.f.status ? `${t.f.status}${t.f.rep ? ' · Rep ' + t.f.rep : ''}${t.f.date ? ' · ' + fmtDate(t.f.date) : ''}` : 'No title data yet'}</span>
-        <span style={{ flex: 1 }} /><button className="bt" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button></div>
+      <div className="sech" style={{ padding: '7px 14px' }}><span className="no">4</span><b>Title data</b>
+        {t.f.status ? <span className="tagx" style={{ background: '#E6F6EC', color: '#0B6B3A' }}>{t.f.status}</span> : <span className="hint">No title data yet</span>}
+        {t.liens[0] && <span className="tagx" style={{ background: '#E6F6EC', color: '#0B6B3A' }}>{[t.liens[0].type, t.liens[0].ts].filter(Boolean).join(' · ')}</span>}
+        {(t.f.rep || t.f.by || t.f.date) && <span style={{ fontSize: 12, color: '#556070' }}>{t.f.rep && <>Rep <b style={{ color: '#0F172A' }}>{t.f.rep}</b> &nbsp;</>}{t.f.by && <>Input by <b style={{ color: '#0F172A' }}>{t.f.by}</b> &nbsp;</>}{t.f.date && <>Date <b style={{ color: '#0F172A' }}>{fmtDate(t.f.date)}</b></>}</span>}
+        <span style={{ flex: 1 }} />
+        {!et ? <button className="bt" onClick={() => { setEt(true); setOpen(true); }}>Edit</button> : <><button className="bt" onClick={() => { setT(base); setEt(false); }}>Cancel</button><button className="bt pri" onClick={() => { onSaveTitle(t); setEt(false); }}>Save</button></>}
+        <button className="bt" aria-expanded={open} aria-label="Expand or collapse Title data" style={{ width: 28, padding: 0 }} onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</button></div>
       {open && <div className="sbody">
-        <div className="row wrap"><b style={{ fontSize: 13 }}>Title report</b><span style={{ flex: 1 }} />
-          {!et ? <button className="bt" onClick={() => setEt(true)}>Edit</button> : <><button className="bt" onClick={() => { setT(base); setEt(false); }}>Cancel</button><button className="bt pri" onClick={() => { onSaveTitle(t); setEt(false); }}>Save</button></>}</div>
         {!et ? <div className="two"><div>{TOP.slice(0, 7).map(([k, l]) => <div key={k} className="pk"><span className="k">{l}</span><span className="v">{show(DATE_TOP.has(k), t.f[k])}</span></div>)}</div>
           <div>{TOP.slice(7).map(([k, l]) => <div key={k} className="pk"><span className="k">{l}</span><span className="v">{show(DATE_TOP.has(k), t.f[k])}</span></div>)}</div></div>
           : <div className="form5" style={{ gridTemplateColumns: 'repeat(4,minmax(0,1fr))' }}>{TOP.map(([k, l]) => <label key={k}>{l}<input className="in" type={DATE_TOP.has(k) ? 'date' : 'text'} value={t.f[k] ?? ''} onChange={sf(k)} /></label>)}</div>}
