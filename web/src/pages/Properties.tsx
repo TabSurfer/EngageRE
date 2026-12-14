@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import type { AddPropertyResult, PropertyRow, PropertyStatus } from '../lib/types';
 
@@ -45,7 +46,7 @@ export default function Properties() {
         <thead><tr><th>Address</th><th>City</th><th>County</th><th>APN</th><th>Owner</th><th>Opportunities</th><th>Status</th></tr></thead>
         <tbody>
           {shown.map((r) => (
-            <tr key={r.id}><td><b>{r.street}{r.unit ? ` ${r.unit}` : ''}</b><div className="hint">{r.zip}</div></td><td>{r.city}</td><td>{r.county}</td><td>{r.apn}</td><td>{r.owner_name}</td>
+            <tr key={r.id}><td><Link to={`/properties/${r.id}`}><b>{r.street}{r.unit ? ` ${r.unit}` : ''}</b></Link><div className="hint">{r.zip}</div></td><td>{r.city}</td><td>{r.county}</td><td>{r.apn}</td><td>{r.owner_name}</td>
               <td>{r.opportunities.length ? r.opportunities.map((o, i) => <span key={i} className="tag">{o}</span>) : <span className="hint">None yet</span>}</td>
               <td><span className={'tag st-' + r.status}>{STATUS[r.status]}</span></td></tr>
           ))}
