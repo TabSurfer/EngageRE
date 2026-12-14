@@ -3,8 +3,8 @@ import { useAuth } from '../lib/auth';
 import { displayName } from '../lib/types';
 
 const ITEMS: [string, string][] = [
-  ['/open-offers', 'Open Offers'], ['/properties', 'Properties'], ['/new-opportunity', 'New opportunity'], ['/listings', 'Listings'], ['/rehabs', 'Rehabs'],
-  ['/crm', 'CRM'], ['/admin', 'Admin'], ['/settings', 'Settings']
+  ['/open-offers', 'ACQ Dash'], ['/properties', 'Properties'], ['/new-opportunity', 'New opportunity'], ['/listings', 'Listings'], ['/rehabs', 'Rehabs'],
+  ['/crm', 'CRM'], ['/admin', 'Admin Dash'], ['/settings', 'Settings']
 ];
 
 export default function Layout() {

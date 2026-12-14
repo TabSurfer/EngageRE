@@ -292,7 +292,7 @@ export default function PropertyPage() {
 
       {/* SECTION 3: opportunity and contacts */}
       {cur ? <OppSection o={cur} contacts={ocs.filter((c) => c.opportunity_id === cur.id)} lost={lost} owner={people[(cur as unknown as { owner_id: string }).owner_id] ?? ''}
-          onStage={(s) => op(() => supabase.from('opportunities').update({ stage: s }).eq('id', cur.id))}
+          onStage={(s) => op(() => supabase.from('opportunities').update({ stage: s, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))}
           onLost={(r) => op(() => supabase.rpc('mark_lost', { p_opportunity: cur.id, p_reason: r }))}
           onBought={(price, date) => op(() => supabase.rpc('mark_purchased', { p_opportunity: cur.id, p_price: price, p_date: date }))} />
         : <div className="sec"><div className="sech"><span className="no">3</span><b>Opportunity &amp; contacts</b></div><div className="sbody"><span className="hint">No opportunities on this property yet. Use + New opportunity.</span></div></div>}
