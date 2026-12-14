@@ -4,6 +4,7 @@ import { useAuth } from './lib/auth';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import Properties from './pages/Properties';
+import NewOpportunity from './pages/NewOpportunity';
 import Settings from './pages/Settings';
 import Placeholder from './pages/Placeholder';
 
@@ -22,6 +23,7 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<Navigate to="/properties" replace />} />
         <Route path="/properties" element={<Properties />} />
+        <Route path="/new-opportunity" element={<NewOpportunity />} />
         <Route path="/settings" element={<Settings />} />
         {['open-offers', 'listings', 'rehabs', 'crm', 'admin'].map((p) => (
           <Route key={p} path={`/${p}`} element={<Placeholder name={p} />} />

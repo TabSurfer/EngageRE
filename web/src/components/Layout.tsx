@@ -2,7 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 
 const ITEMS: [string, string][] = [
-  ['/open-offers', 'Open Offers'], ['/properties', 'Properties'], ['/listings', 'Listings'], ['/rehabs', 'Rehabs'],
+  ['/open-offers', 'Open Offers'], ['/properties', 'Properties'], ['/new-opportunity', 'New opportunity'], ['/listings', 'Listings'], ['/rehabs', 'Rehabs'],
   ['/crm', 'CRM'], ['/admin', 'Admin'], ['/settings', 'Settings']
 ];
 
