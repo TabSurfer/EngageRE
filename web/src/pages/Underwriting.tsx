@@ -22,7 +22,7 @@ export default function Underwriting({ saved, val, rehab, onSaveOpp, onSaveShare
   const head = !(ask > 0) ? 'Enter the seller ask' : !ok ? 'No offer price works' : gap > 0 ? `Ask is ${money(gap)} over the max offer` : `Ask is ${money(-gap)} under the max offer`;
   const tone = !ok || !(ask > 0) ? '#F8FAFD' : gap > 0 ? '#FFF3E0' : '#E6F6EC';
   return (
-    <div className="card pad stack">
+    <div className="stack">
       <div className="row wrap"><b>ARV and underwriting</b><span className="grow" /><button className="btn" onClick={() => setOpen(!open)}>{open ? 'Hide assumptions' : 'Show assumptions'}</button>
         <button className="btn pri" disabled={!dirty} onClick={() => { onSaveShared(sh); onSaveOpp(u); }}>Save</button></div>
       <div className="form5">

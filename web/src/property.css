@@ -1,0 +1,53 @@
+/* Property page containers, from the approved design. Scoped to .pp so the rest of the app is unaffected. */
+.pp{display:flex;flex-direction:column;gap:18px}
+.pp .lbl{font-size:10.5px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#556070}
+.pp .sec{border:1px solid #DDE3EE;border-radius:12px;background:#fff}
+.pp .sech{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:#F3F6FB;border-bottom:1px solid #E1E6F0;border-radius:12px 12px 0 0}
+.pp .no{width:24px;height:24px;border-radius:7px;background:#1E3A8A;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:none}
+.pp .sech b{font-size:13px;font-weight:600}
+.pp .sbody{padding:16px 18px 18px;display:flex;flex-direction:column;gap:14px}
+.pp .tagx{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap;background:#EEF1F6;color:#344054}
+.pp .tagx.op{background:#EEF1F6;color:#344054}.pp .tagx.sh{background:#E6ECFA;color:#1E3A8A}
+.pp .bt{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid #CBD3E1;background:#fff;border-radius:9px;font:inherit;font-size:12px;font-weight:600;color:#1F2937;cursor:pointer}
+.pp .bt:hover{background:#F3F6FC}.pp .bt.pri{background:#1D4ED8;border-color:#1D4ED8;color:#fff}.pp .bt[disabled]{opacity:.5;cursor:default}
+.pp .sumbar{display:flex;align-items:stretch;overflow-x:auto;background:#E4E9F2;border-radius:0 0 12px 12px}
+.pp .sc{display:flex;flex:1 1 auto;flex-direction:column;justify-content:center;gap:2px;padding:8px 12px;border-left:1px solid #C5CEDD}
+.pp .sc:first-child{border-left:none}
+.pp .sc span:first-child{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#475467}
+.pp .sc span:last-child{font-size:13px;font-weight:600;color:#0F172A;white-space:nowrap}
+.pp .seg{display:inline-flex;border:1px solid #CBD3E1;border-radius:9px;overflow:hidden;background:#fff}
+.pp .seg button{border:none;border-left:1px solid #E1E6F0;background:#fff;padding:0 12px;height:28px;font:inherit;font-size:12px;font-weight:600;color:#344054;cursor:pointer}
+.pp .seg button:first-child{border-left:none}.pp .seg button.on{background:#1F2937;color:#fff}
+.pp .tile{display:flex;flex-direction:column;gap:2px;padding:10px 14px;border:1px solid #E1E6F0;border-radius:10px;background:#fff;min-width:0;flex:1 1 0;align-items:center;text-align:center}
+.pp .tile b{font-size:13px;font-weight:600}
+.pp .kv{flex:0 0 auto;min-width:96px;display:flex;flex-direction:column;padding:5px 10px;border:1px solid #E1E6F0;border-radius:8px;background:#fff}
+.pp .kv b{font-size:13px;font-weight:600;white-space:nowrap}.pp .kv .s{font-size:12px;color:#556070}
+.pp .kv.g{background:#E8F7EE;border-color:#AEDDC0}.pp .kv.g .lbl,.pp .kv.g b{color:#0B5A31}
+.pp .kv.a{background:#FFF3E0;border-color:#F4C98A}.pp .kv.a .lbl,.pp .kv.a b{color:#8A4300}
+.pp .pk{display:flex;justify-content:space-between;gap:16px;padding:7px 0;border-bottom:1px solid #EEF1F6;font-size:13px}
+.pp .pk:last-child{border-bottom:none}.pp .pk .k{color:#556070}.pp .pk .v{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.pp .pk.hlg{background:#E8F7EE;border:1px solid #AEDDC0;border-radius:10px;padding:10px 12px;align-items:center}
+.pp .pk.hlg .k{color:#0B5A31;font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.04em}.pp .pk.hlg .v{color:#0B5A31}
+.pp .box{padding:12px 14px;border:1px solid #E1E6F0;border-radius:10px;background:#fff;display:flex;flex-direction:column;gap:6px}
+.pp .ochip{display:flex;flex-direction:column;gap:2px;text-align:left;padding:8px 12px;border:1px solid #CBD3E1;border-radius:9px;background:#fff;font:inherit;font-size:13px;cursor:pointer}
+.pp .ochip span{font-size:12px;color:#556070;font-weight:500}.pp .ochip.on{background:#1D4ED8;border-color:#1D4ED8;color:#fff}.pp .ochip.on span{color:#DCE6FF}
+.pp .stab{padding:10px 14px;border:none;border-bottom:2px solid transparent;margin-bottom:-1px;background:none;font:inherit;font-size:13px;font-weight:600;color:#475467;cursor:pointer}
+.pp .stab.on{color:#1D4ED8;border-bottom-color:#1D4ED8}
+.pp .split{display:flex;flex-wrap:wrap;align-items:stretch}
+.pp .split>.l{flex:1 1 560px;min-width:0;border-right:1px solid #E1E6F0;display:flex;flex-direction:column}
+.pp .split>.r{flex:1 1 560px;min-width:0;display:flex;flex-direction:column}
+.pp .photo{position:relative;height:300px;border-radius:10px;overflow:hidden;background:#E6ECFA;display:flex;align-items:center;justify-content:center;color:#6B7FA3}
+.pp .photo img{width:100%;height:100%;object-fit:cover;display:block}
+.pp .thumbs{display:flex;gap:8px;flex-wrap:wrap}.pp .thumbs button{padding:0;border:2px solid transparent;border-radius:8px;overflow:hidden;width:72px;height:50px;background:#E6ECFA;cursor:pointer}
+.pp .thumbs button.on{border-color:#1D4ED8}.pp .thumbs img{width:100%;height:100%;object-fit:cover;display:block}
+.pp .two{display:flex;flex-wrap:wrap;gap:0 28px}.pp .two>div{flex:1 1 240px;min-width:0}
+.pp .crit{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:9px 14px;border-radius:8px;font-size:13px}
+.pp .in{height:34px;border:1px solid #CBD3E1;border-radius:9px;padding:0 10px;font:inherit;font-size:13px;width:100%;background:#fff}
+.pp textarea.in{height:auto;padding:8px 10px}
+.pp .fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+.pp .popup{position:absolute;right:0;top:calc(100% + 8px);width:420px;max-width:100%;z-index:60;background:#fff;border:1px solid #CBD3E1;border-radius:14px;box-shadow:0 16px 40px rgba(16,24,40,.22);padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.pp .modal{position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:900;display:flex;align-items:center;justify-content:center;padding:20px}
+.pp .modal>div{width:70vw;min-width:min(760px,100%);max-width:1000px;max-height:92vh;display:flex;flex-direction:column;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 24px 60px rgba(16,24,40,.35)}
+.pp .modal .mh{display:flex;align-items:center;gap:10px;padding:14px 20px;background:#1D4ED8;color:#fff}
+.pp .modal .mb{padding:16px 20px;display:flex;flex-direction:column;gap:14px;overflow:auto}
+.pp .fld{display:flex;flex-direction:column;gap:4px;min-width:0}
