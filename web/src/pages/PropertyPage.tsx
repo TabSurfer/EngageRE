@@ -3,9 +3,11 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { displayName } from '../lib/types';
+import Underwriting from './Underwriting';
+import type { UwInputs } from '../lib/underwriting';
 
 interface Prop { flag: 'none' | 'green' | 'yellow' | 'red'; id: string; street: string; unit: string | null; city: string; state: string; zip: string | null; apn: string | null; radar_id: string | null; county: string | null; owner_name: string | null; critical_note: string | null; data: Record<string, string> }
-interface Opp { id: string; label: string; type: string; outcome: string; stage: string; lost_reason: string | null; purchase_price: number | null; purchase_date: string | null; lead_source: string | null; source_detail: string | null; property_situation: string | null; deal_details: Record<string, string>; referrer_name: string | null; referral_fee: number | null; created_at: string }
+interface Opp { data: { uw?: Partial<UwInputs> } | null; id: string; label: string; type: string; outcome: string; stage: string; lost_reason: string | null; purchase_price: number | null; purchase_date: string | null; lead_source: string | null; source_detail: string | null; property_situation: string | null; deal_details: Record<string, string>; referrer_name: string | null; referral_fee: number | null; created_at: string }
 interface OC { id: string; opportunity_id: string; role: string; name: string; company: string | null; phone: string | null; email: string | null; is_primary: boolean }
 interface Note { id: string; body: string; note_type: string | null; created_at: string; author_id: string | null; pin: 'None' | 'Alert' | 'Critical'; notify_profile: string | null; opportunity_id: string | null }
 interface Drive { id: string; name: string; drive_date: string; driven_by: string | null; crew_on_site: boolean; time_driven: string; notes: string | null; photos_url: string | null; doc_url: string | null; opportunity_id: string | null }
@@ -102,7 +104,9 @@ export default function PropertyPage() {
       <div className="stack">
         <b>Opportunities ({opps.length})</b>
         {!opps.length && <p className="hint">No opportunities yet. Use New opportunity to add one.</p>}
-        {opps.map((o) => <OppCard key={o.id} o={o} contacts={ocs.filter((c) => c.opportunity_id === o.id)} lost={lost} owner={people[(o as unknown as { owner_id: string }).owner_id] ?? ''}
+        {opps.map((o) => <OppCard key={o.id} o={o} contacts={ocs.filter((c) => c.opportunity_id === o.id)} lost={lost} owner={people[(o as unknown as { owner_id: string }).owner_id] ?? ''} shared={{ val: p.data?.val ?? '', rehab: p.data?.rehab ?? '' }}
+          onUw={(v) => op(() => supabase.from('opportunities').update({ data: { ...(o.data ?? {}), uw: v } }).eq('id', o.id))}
+          onShared={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, val: v.val, rehab: v.rehab } }).eq('id', p.id))}
           onStage={(s) => op(() => supabase.from('opportunities').update({ stage: s }).eq('id', o.id))}
           onLost={(r) => op(() => supabase.rpc('mark_lost', { p_opportunity: o.id, p_reason: r }))}
           onBought={(price, date) => op(() => supabase.rpc('mark_purchased', { p_opportunity: o.id, p_price: price, p_date: date }))} />)}
@@ -114,7 +118,7 @@ export default function PropertyPage() {
   );
 }
 
-function OppCard({ o, contacts, lost, owner, onStage, onLost, onBought }: { o: Opp; contacts: OC[]; lost: string[]; owner: string; onStage: (s: string) => void; onLost: (r: string) => void; onBought: (price: number, date: string) => void }) {
+function OppCard({ o, contacts, lost, owner, shared, onStage, onLost, onBought, onUw, onShared }: { shared: { val: string; rehab: string }; onUw: (v: UwInputs) => void; onShared: (v: { val: string; rehab: string }) => void; o: Opp; contacts: OC[]; lost: string[]; owner: string; onStage: (s: string) => void; onLost: (r: string) => void; onBought: (price: number, date: string) => void }) {
   const [mode, setMode] = useState<'' | 'lost' | 'bought'>('');
   const [reason, setReason] = useState('');
   const [price, setPrice] = useState('');
@@ -131,6 +135,7 @@ function OppCard({ o, contacts, lost, owner, onStage, onLost, onBought }: { o: O
       {det.length > 0 && <div className="row wrap hint">{det.map(([k, v]) => <span key={k}>{k.replace(/_/g, ' ')}: <b>{v}</b></span>)}</div>}
       {contacts.length > 0 && <table className="grid"><thead><tr><th>Role</th><th>Name</th><th>Company</th><th>Phone</th><th>Email</th></tr></thead><tbody>{contacts.map((c) => (
         <tr key={c.id}><td>{c.role}{c.is_primary && <span className="tag"> primary</span>}</td><td>{c.name}</td><td>{c.company}</td><td>{c.phone}</td><td>{c.email}</td></tr>))}</tbody></table>}
+      {open && <Underwriting saved={o.data?.uw} val={shared.val} rehab={shared.rehab} onSaveOpp={onUw} onSaveShared={onShared} />}
       {o.outcome === 'lost' && <span className="hint">Lost reason: <b>{o.lost_reason}</b></span>}
       {(o.outcome === 'purchased' || o.outcome === 'rental') && <span className="hint">Purchased {money(o.purchase_price)} on {o.purchase_date}</span>}
       {open && mode === '' && <div className="row"><button className="btn pri" onClick={() => setMode('bought')}>Mark purchased</button><button className="btn" onClick={() => setMode('lost')}>Mark lost</button></div>}
