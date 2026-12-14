@@ -1,0 +1,23 @@
+import { NavLink, Outlet } from 'react-router-dom';
+import { useAuth } from '../lib/auth';
+
+const ITEMS: [string, string][] = [
+  ['/open-offers', 'Open Offers'], ['/properties', 'Properties'], ['/listings', 'Listings'], ['/rehabs', 'Rehabs'],
+  ['/crm', 'CRM'], ['/admin', 'Admin'], ['/settings', 'Settings']
+];
+
+export default function Layout() {
+  const { profile, signOut } = useAuth();
+  return (
+    <>
+      <header className="bar">
+        <b className="logo">engage</b>
+        <nav>{ITEMS.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'on' : '')}>{label}</NavLink>)}</nav>
+        <span className="grow" />
+        <span className="who">{profile?.email} · {profile?.role.replace('_', ' ')}</span>
+        <button className="btn" onClick={signOut}>Sign out</button>
+      </header>
+      <main className="page"><Outlet /></main>
+    </>
+  );
+}

@@ -1,0 +1,41 @@
+-- Row-level security tests. Needs the migrations and seed applied.
+delete from auth.users;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000001', 'boss@example.com');
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000002', 'agent@example.com');
+insert into invites (email, role) values ('rehab@example.com', 'rehab_manager');
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-000000000003', 'rehab@example.com');
+do $$ begin
+  assert (select role from profiles where email = 'boss@example.com') = 'manager' and (select status from profiles where email = 'boss@example.com') = 'active', 'first login should be the manager';
+  assert (select status from profiles where email = 'agent@example.com') = 'invited', 'uninvited login must wait for a manager';
+  assert (select role from profiles where email = 'rehab@example.com') = 'rehab_manager' and (select status from profiles where email = 'rehab@example.com') = 'active', 'invite not applied';
+end $$;
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant execute on all functions in schema public to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
+set role authenticated;
+-- not yet approved: sees nothing
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+do $$ begin assert (select count(*) from properties) = 0, 'invited user can read properties'; end $$;
+-- testing mode on: an active rehab manager can edit a listing
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+do $$ begin assert (select count(*) from properties) > 0, 'active user cannot read'; update listings set mls_number = 'X1'; end $$;
+-- planned permissions after testing: rehab manager cannot edit listings, but can edit rehabs; cannot self-promote
+reset role;
+update app_settings set value = 'false'::jsonb where key = 'testing_mode';
+set role authenticated;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000003';
+do $$ declare n int; begin
+  update listings set mls_number = 'X2'; get diagnostics n = row_count; assert n = 0, 'rehab manager edited a listing after testing';
+  update rehabs set start_date = '2026-07-21'; get diagnostics n = row_count; assert n > 0, 'rehab manager cannot edit rehabs';
+  update profiles set role = 'manager' where id = auth.uid(); get diagnostics n = row_count; assert n = 0, 'user promoted themselves';
+  assert (select count(*) from admin_tracking) > 0, 'rehab manager should view admin';
+end $$;
+set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+do $$ declare n int; begin
+  update profiles set role = 'listing_agent', status = 'active' where email = 'agent@example.com'; get diagnostics n = row_count; assert n = 1, 'manager cannot change roles';
+  update listings set mls_number = 'X3'; get diagnostics n = row_count; assert n > 0, 'manager cannot edit listings';
+end $$;
+reset role;
+select 'security ok' as result;
