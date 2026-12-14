@@ -136,11 +136,7 @@ export default function PropertyPage() {
             {pins.map((n) => <span key={n.id} className="tagx" style={n.pin === 'Critical' ? { background: '#FEECEB', color: '#7A1710', border: '1px solid #F6B8B3' } : { background: '#FFF8E6', color: '#7A5200', border: '1px solid #F4D58A' }}>⚠ {n.body.length > 60 ? n.body.slice(0, 59) + '…' : n.body}</span>)}
             {!pins.length && <span style={{ fontSize: 13, color: '#667085' }}>None pinned</span>}</div>
           {opps.length > 0 && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="lbl">Showing</span><div className="seg">{opps.map((o) => <button key={o.id} className={cur?.id === o.id ? 'on' : ''} onClick={() => setSel(o.id)}>{shortLabel(o)}</button>)}</div></div>}
-          <div style={{ position: 'relative' }}><button className="bt" onClick={() => setPop(!pop)}>Edit</button>
-            {pop && <div className="popup"><b style={{ fontSize: 13 }}>{addr}</b>
-              <div className="fld"><span className="lbl">Status flag</span><div className="seg" style={{ alignSelf: 'flex-start' }}>{(['none', 'green', 'yellow', 'red'] as const).map((c) => <button key={c} className={p.flag === c ? 'on' : ''} onClick={() => op(() => supabase.from('properties').update({ flag: c }).eq('id', p.id))}><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: FLAGS[c][2], marginRight: 6 }} />{FLAGS[c][0]}</button>)}</div></div>
-              {cur && cur.outcome === 'open' && <div className="fld"><span className="lbl">Property status · {cur.label}</span><select value={cur.stage} onChange={(e) => op(() => supabase.from('opportunities').update({ stage: e.target.value }).eq('id', cur.id))}>{STAGES.map((s) => <option key={s}>{s}</option>)}</select></div>}
-              <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="bt" onClick={() => setPop(false)}>Done</button></div></div>}</div>
+          <button className="bt" onClick={() => setPop(true)}>Edit</button>
         </div>
         <div className="sumbar" role="group" aria-label="Property summary">
           <div className="sc" style={{ background: '#D5E1FA' }}><span>Max offer</span><span style={{ color: '#1E3A8A' }}>{maxOk ? umoney(M.max) : '—'}</span></div>
@@ -157,6 +153,16 @@ export default function PropertyPage() {
         </div>
         {pins.filter((n) => n.pin === 'Critical' || n.pin === 'Alert').length > 0 && <div style={{ padding: '10px 16px' }}><PinnedBars notes={notes} people={people} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} /></div>}
       </div>
+
+      {pop && <div className="modal" onClick={() => setPop(false)}><div style={{ width: 'min(560px, 100%)', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
+        <div className="mh"><b style={{ fontSize: 15 }}>{addr}</b><span style={{ fontSize: 12, opacity: 0.85 }}>Status</span><span style={{ flex: 1 }} /><button onClick={() => setPop(false)} aria-label="Close" style={{ border: 'none', background: 'none', color: '#fff', fontSize: 20, cursor: 'pointer' }}>×</button></div>
+        <div className="mb">
+          <div className="fld"><span className="lbl">Status flag</span><div className="seg" style={{ alignSelf: 'flex-start' }}>{(['none', 'green', 'yellow', 'red'] as const).map((c) => <button key={c} className={p.flag === c ? 'on' : ''} onClick={() => op(() => supabase.from('properties').update({ flag: c }).eq('id', p.id))}><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: FLAGS[c][2], marginRight: 6 }} />{FLAGS[c][0]}</button>)}</div></div>
+          {cur && cur.outcome === 'open' ? <div className="fld"><span className="lbl">Property status · {cur.label}</span><select className="in" value={cur.stage} onChange={(e) => op(() => supabase.from('opportunities').update({ stage: e.target.value }).eq('id', cur.id))}>{STAGES.map((s) => <option key={s}>{s}</option>)}</select>
+            <span className="hint">Changing the status moves this opportunity to that stage.</span></div> : <span className="hint">Pick an open opportunity in Showing to change its status.</span>}
+          <span className="hint">Critical and Alert notes are added in Section 6 · Notes. They show in the Special notes area and the bars under the summary.</span>
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="bt pri" onClick={() => setPop(false)}>Done</button></div>
+        </div></div></div>}
 
       <QuickLinks notes={notes} docs={docs} drives={drives} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x }))} />
 
