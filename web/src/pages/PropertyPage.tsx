@@ -45,6 +45,7 @@ export default function PropertyPage() {
   const [lost, setLost] = useState<string[]>([]);
   const [docTypes, setDocTypes] = useState<string[]>([]);
   const [people, setPeople] = useState<Record<string, string>>({});
+  const [mgrs, setMgrs] = useState<string[]>([]);
   const [vendors, setVendors] = useState<{ name: string; types: string[] }[]>([]);
   const [investors, setInvestors] = useState<string[]>([]);
   const [err, setErr] = useState('');
@@ -82,13 +83,15 @@ export default function PropertyPage() {
     });
     void supabase.from('accounts').select('name,types').order('name').then(({ data }) => setVendors((data ?? []) as { name: string; types: string[] }[]));
     void supabase.from('investors').select('name').order('name').then(({ data }) => setInvestors((data ?? []).map((x) => x.name as string)));
-    void supabase.from('profiles').select('id,email,full_name').then(({ data }) => { const m: Record<string, string> = {}; (data ?? []).forEach((x) => { m[x.id as string] = displayName(x); }); setPeople(m); });
+    void supabase.from('profiles').select('id,email,full_name,role,status').then(({ data }) => { const m: Record<string, string> = {}; (data ?? []).forEach((x) => { m[x.id as string] = displayName(x); }); setPeople(m); setMgrs((data ?? []).filter((x) => x.role === 'manager' && x.status === 'active').map((x) => x.id as string)); });
   }, []);
 
   if (!p) return <div className="stack"><Link to="/properties">← Properties</Link><p>{err || 'Loading…'}</p></div>;
 
   const d = p.data ?? {};
-  const cur = opps.find((o) => o.id === sel) ?? opps.find((o) => o.outcome === 'purchased' || o.outcome === 'rental') ?? opps.find((o) => o.outcome === 'open') ?? opps[opps.length - 1] ?? null;
+  const isArch = (o: Opp) => !!(o.data as { archived?: boolean } | null)?.archived;
+  const vis = opps.filter((o) => !isArch(o)), arch = opps.filter(isArch);
+  const cur = opps.find((o) => o.id === sel) ?? vis.find((o) => o.outcome === 'purchased' || o.outcome === 'rental') ?? vis.find((o) => o.outcome === 'open') ?? vis[vis.length - 1] ?? opps[opps.length - 1] ?? null;
   const mine = (x: { opportunity_id?: string | null }) => !x.opportunity_id || x.opportunity_id === cur?.id;
   const notesO = notes.filter(mine), docsO = docs.filter(mine), drivesO = drives.filter(mine);
   const uwIn = { ...UW_DEFAULT, ...(cur?.data?.uw ?? {}) };
@@ -218,9 +221,9 @@ export default function PropertyPage() {
           <div className="sech" style={{ borderRadius: '12px 0 0 0' }}><span className="no">2</span><b>Property profile</b><span style={{ flex: 1 }} />
             {!edit ? <button className="bt" onClick={startEdit}>Edit</button> : <><button className="bt" onClick={() => setEdit(false)}>Cancel</button><button className="bt pri" onClick={() => void save()}>Save</button></>}</div>
           <div className="sbody">
-            <div style={{ fontSize: 13, fontWeight: 600 }}>{addr}</div>
+            {edit && <div style={{ fontSize: 13, fontWeight: 600 }}>{addr}</div>}
             {!edit ? <>
-              <Photos propertyId={p.id} links={photoLinks.map((x) => ({ id: x.id, name: x.name, url: x.url }))} />
+              <Photos propertyId={p.id} addr={addr} links={photoLinks.map((x) => ({ id: x.id, name: x.name, url: x.url }))} />
               <div style={{ display: 'flex', gap: 10 }}>{[['Built', d.built], ['Beds', d.beds], ['Baths', d.baths], ['Sq Ft', d.sqft], ['Lot Sq', d.lot], ['Parking', d.garage]].map(([l, v]) => <div key={l} className="tile"><span className="lbl">{l}</span><b>{dash(v)}</b></div>)}</div>
               <div className="two"><div>{rowsL.map(([k, v]) => <div key={k} className="pk"><span className="k">{k}</span><span className="v">{dash(v)}</span></div>)}</div>
                 <div>{rowsR.map(([k, v]) => <div key={k} className="pk"><span className="k">{k}</span><span className="v">{dash(v)}</span></div>)}</div></div>
@@ -293,11 +296,18 @@ export default function PropertyPage() {
       {/* OPPORTUNITIES: one container for the deal being worked, sections 3 to 7 */}
       <div className="sec" style={{ background: '#EEF2FA', borderColor: '#C9D5EE' }}>
         <div className="sech" style={{ background: '#E3EAF8' }}><b style={{ fontSize: 15 }}>Opportunities</b>
-          <div className="row wrap" style={{ gap: 6 }}>{opps.map((o) => <button key={o.id} className={'ochip' + (cur?.id === o.id ? ' on' : '')} onClick={() => setSel(o.id)}><b>{shortLabel(o)}</b><span>{o.outcome === 'open' ? o.stage : STATUS_LABEL[o.outcome] ?? o.outcome}</span></button>)}</div>
+          <div className="row wrap" style={{ gap: 6 }}>{vis.map((o) => <button key={o.id} className={'ochip' + (cur?.id === o.id ? ' on' : '')} style={o.outcome === 'lost' && cur?.id !== o.id ? { opacity: .5, background: '#EEF1F6', color: '#667085' } : o.outcome === 'lost' ? { opacity: .75, background: '#667085', borderColor: '#667085' } : undefined} onClick={() => setSel(o.id)}><b>{shortLabel(o)}</b><span>{o.outcome === 'open' ? o.stage : STATUS_LABEL[o.outcome] ?? o.outcome}</span></button>)}
+            {arch.length > 0 && <select aria-label="Archived opportunities" value={cur && isArch(cur) ? cur.id : ''} onChange={(e) => e.target.value && setSel(e.target.value)} style={{ height: 38 }}><option value="">Archived ({arch.length}) ▾</option>{arch.map((o) => <option key={o.id} value={o.id}>{o.label} · {STATUS_LABEL[o.outcome] ?? o.outcome}</option>)}</select>}
+            {cur && (cur.outcome === 'lost' || isArch(cur)) && <button className="bt" onClick={() => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), archived: !isArch(cur) } }).eq('id', cur.id))}>{isArch(cur) ? 'Unarchive' : 'Archive'}</button>}</div>
           <span style={{ flex: 1 }} /><button className="bt pri" onClick={() => setNewOpp(true)}>+ Create Opportunity</button></div>
         <div className="sbody" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {cur ? <>
-          <StageBar stage={cur.stage} outcome={cur.outcome} onStage={(st) => op(() => supabase.from('opportunities').update({ stage: st, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))} />
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' }}>
+            <div style={{ flex: 1, minWidth: 0 }}><StageBar stage={cur.stage} outcome={cur.outcome} onStage={(st) => op(() => supabase.from('opportunities').update({ stage: st, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))} /></div>
+            <label className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><span className="lbl">Opportunity owner</span>
+              <select value={(cur as unknown as { owner_id: string | null }).owner_id ?? ''} onChange={(e) => op(() => supabase.from('opportunities').update({ owner_id: e.target.value || null }).eq('id', cur.id))}>
+                <option value="">Unassigned</option>{Array.from(new Set([...mgrs, (cur as unknown as { owner_id: string | null }).owner_id ?? ''])).filter(Boolean).map((id) => <option key={id} value={id}>{people[id] ?? 'Unknown'}</option>)}</select></label>
+          </div>
       <QuickLinks notes={notesO} docs={docsO} drives={drivesO} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...x }))}
         onAddNote={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, author_id: profile?.id, pin: 'None', ...n }))}
         onAddDoc={(d) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...d }))} />

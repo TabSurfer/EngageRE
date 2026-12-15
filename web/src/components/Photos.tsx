@@ -18,7 +18,8 @@ async function shrink(f: File): Promise<{ blob: Blob; ext: string }> {
 }
 
 /** Section 2 photo area: uploaded photos (private storage) plus any photo links, as one gallery. */
-export default function Photos({ propertyId, links, canEdit = true }: { propertyId: string; links: { id: string; name: string; url: string }[]; canEdit?: boolean }) {
+const MAX = 10;
+export default function Photos({ propertyId, addr, links, canEdit = true }: { propertyId: string; addr: string; links: { id: string; name: string; url: string }[]; canEdit?: boolean }) {
   const [rows, setRows] = useState<Row[]>([]); const [urls, setUrls] = useState<Record<string, string>>({});
   const [ix, setIx] = useState(0); const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [bad, setBad] = useState<Record<string, boolean>>({});
   const file = useRef<HTMLInputElement>(null);
@@ -35,8 +36,10 @@ export default function Photos({ propertyId, links, canEdit = true }: { property
 
   async function add(files: FileList | null) {
     if (!files?.length) return; setErr('');
-    for (const [i, f] of Array.from(files).entries()) {
-      setBusy(`Uploading ${i + 1} of ${files.length}…`);
+    const room = MAX - rows.length; if (room <= 0) { setErr(`A property can have up to ${MAX} uploaded photos. Remove one first.`); return; }
+    if (files.length > room) setErr(`Only ${room} more photo${room === 1 ? '' : 's'} fit (limit ${MAX}). The rest were skipped.`);
+    for (const [i, f] of Array.from(files).slice(0, room).entries()) {
+      setBusy(`Uploading ${i + 1} of ${Math.min(files.length, room)}…`);
       if (!f.type.startsWith('image/')) { setErr(`${f.name} is not an image.`); continue; }
       const { blob, ext } = await shrink(f);
       const path = `${propertyId}/${crypto.randomUUID()}.${ext}`;
@@ -54,17 +57,15 @@ export default function Photos({ propertyId, links, canEdit = true }: { property
   }
 
   return (<>
+    <div className="row" style={{ gap: 8 }}><div style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{addr}</div>
+      {canEdit && <><input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => void add(e.target.files)} /><button className="bt" disabled={!!busy || rows.length >= MAX} title={`${rows.length} of ${MAX} uploaded`} onClick={() => file.current?.click()}>{busy || `+ Add photos (${rows.length}/${MAX})`}</button></>}</div>
     <div className="photo" style={{ position: 'relative' }}>
       {cur ? (bad[cur.key] ? <a href={cur.url} target="_blank" rel="noreferrer" style={{ textAlign: 'center' }}>Open photo link ↗<br /><span className="hint">This link is a folder or page, not an image file</span></a>
         : <img src={cur.url} alt={cur.name || 'Property'} onError={() => setBad({ ...bad, [cur.key]: true })} />) : <div style={{ textAlign: 'center' }}>No photos yet<br /><span className="hint">Use Add photos, or add photo links in Section 6 · Documents</span></div>}
       {cur?.row && canEdit && <button className="btn" style={{ position: 'absolute', top: 8, right: 8 }} onClick={() => void remove(cur.row!)}>Remove</button>}
       {pics.length > 1 && <span className="hint" style={{ position: 'absolute', bottom: 6, right: 10, background: 'rgba(255,255,255,.85)', borderRadius: 6, padding: '0 6px' }}>{Math.min(ix, pics.length - 1) + 1} / {pics.length}</span>}
     </div>
-    <div className="row wrap">
-      {pics.length > 1 && <div className="thumbs" style={{ flex: 1 }}>{pics.map((x, i) => <button key={x.key} className={i === ix ? 'on' : ''} onClick={() => setIx(i)} aria-label={x.name}><img src={x.url} alt={x.name} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /></button>)}</div>}
-      <span className="grow" />
-      {canEdit && <><input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => void add(e.target.files)} /><button className="bt" disabled={!!busy} onClick={() => file.current?.click()}>{busy || '+ Add photos'}</button></>}
-    </div>
+    {pics.length > 1 && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 8 }}>{pics.slice(0, 10).map((x, i) => <button key={x.key} onClick={() => setIx(i)} aria-label={x.name} style={{ padding: 0, border: `2px solid ${i === ix ? '#1D4ED8' : 'transparent'}`, borderRadius: 8, overflow: 'hidden', height: 58, background: '#E6ECFA', cursor: 'pointer' }}><img src={x.url} alt={x.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }} /></button>)}</div>}
     {err && <span className="err" style={{ fontSize: 12 }}>{err}</span>}
   </>);
 }

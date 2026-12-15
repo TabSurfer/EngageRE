@@ -5,7 +5,7 @@ import Bell from './Bell';
 
 const ITEMS: [string, string][] = [
   ['/today', 'Today'], ['/open-offers', 'ACQ Dash'], ['/properties', 'Properties'], ['/new-opportunity', 'New opportunity'], ['/listings', 'Listings'], ['/rehabs', 'Rehabs'],
-  ['/drive-log', 'Drive Log'], ['/crm', 'CRM'], ['/admin', 'Admin Dash'], ['/settings', 'Settings']
+  ['/drive-log', 'Drive Log'], ['/crm', 'CRM'], ['/admin', 'Admin Dash'], ['/import', 'Import'], ['/settings', 'Settings']
 ];
 
 export default function Layout() {

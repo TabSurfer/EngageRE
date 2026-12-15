@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { useAuth } from '../lib/auth';
+import { displayName } from '../lib/types';
 
-interface Acct { id: string; name: string; types: string[]; phone: string | null; email: string | null; notes: string | null; counties: string[]; created_at: string }
-interface Con { id: string; name: string; kinds: string[]; phone: string | null; email: string | null; notes: string | null; counties: string[]; account_id: string | null; created_at: string }
+interface Acct { id: string; name: string; types: string[]; phone: string | null; email: string | null; notes: string | null; counties: string[]; created_at: string; created_by: string | null }
+interface Con { id: string; name: string; kinds: string[]; phone: string | null; email: string | null; notes: string | null; counties: string[]; account_id: string | null; created_at: string; created_by: string | null }
 interface Link2 { role: string; prop: { id: string; street: string; city: string } | null; label: string; status: string; contact_id: string | null }
 type Rec = { kind: 'account'; r: Acct } | { kind: 'contact'; r: Con };
 const blank = (kind: 'account' | 'contact') => ({ id: '', name: '', types: [] as string[], kinds: [] as string[], phone: '', email: '', notes: '', counties: [] as string[], account_id: '', kind });
 type Draft = ReturnType<typeof blank>;
 
 export default function Crm() {
+  const { profile } = useAuth();
   const [tab, setTab] = useState<'account' | 'contact'>('account');
+  const [people, setPeople] = useState<Record<string, string>>({}); const [fo, setFo] = useState('me');
   const [accts, setAccts] = useState<Acct[]>([]); const [cons, setCons] = useState<Con[]>([]);
   const [types, setTypes] = useState<string[]>([]); const [counties, setCounties] = useState<string[]>([]);
   const [q, setQ] = useState(''); const [ft, setFt] = useState(''); const [fc, setFc] = useState('');
@@ -23,6 +27,7 @@ export default function Crm() {
     const [a, c, t, k] = await Promise.all([
       supabase.from('accounts').select('*').order('name'), supabase.from('contacts').select('*').order('name'),
       supabase.from('list_items').select('value').eq('kind', 'account_type').order('sort'), supabase.from('list_items').select('value').eq('kind', 'county').order('sort')]);
+    void supabase.from('profiles').select('id,email,full_name').then(({ data }) => { const m: Record<string, string> = {}; (data ?? []).forEach((x) => { m[x.id as string] = displayName(x); }); setPeople(m); });
     setAccts((a.data ?? []) as Acct[]); setCons((c.data ?? []) as Con[]);
     setTypes((t.data ?? []).map((x) => x.value as string)); setCounties((k.data ?? []).map((x) => x.value as string));
   }, []);
@@ -33,9 +38,10 @@ export default function Crm() {
     const rows: Rec[] = tab === 'account' ? accts.map((r) => ({ kind: 'account' as const, r })) : cons.map((r) => ({ kind: 'contact' as const, r }));
     return rows.filter((x) => {
       const tt = x.kind === 'account' ? x.r.types : x.r.kinds;
-      return (!ft || tt.includes(ft)) && (!fc || x.r.counties.includes(fc)) && (!term || `${x.r.name} ${x.r.phone ?? ''} ${x.r.email ?? ''}`.toLowerCase().includes(term));
+      const ow = fo === 'all' || (fo === 'me' ? x.r.created_by === profile?.id : fo === 'none' ? !x.r.created_by : x.r.created_by === fo);
+      return ow && (!ft || tt.includes(ft)) && (!fc || x.r.counties.includes(fc)) && (!term || `${x.r.name} ${x.r.phone ?? ''} ${x.r.email ?? ''}`.toLowerCase().includes(term));
     });
-  }, [tab, accts, cons, q, ft, fc]);
+  }, [tab, accts, cons, q, ft, fc, fo, profile?.id]);
   const cur: Rec | null = sel ? (tab === 'account' ? (accts.find((x) => x.id === sel) ? { kind: 'account', r: accts.find((x) => x.id === sel)! } : null) : (cons.find((x) => x.id === sel) ? { kind: 'contact', r: cons.find((x) => x.id === sel)! } : null)) : null;
 
   useEffect(() => {
@@ -100,6 +106,7 @@ export default function Crm() {
           <input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone or email" />
           <div className="row"><select value={ft} onChange={(e) => setFt(e.target.value)}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
             <select value={fc} onChange={(e) => setFc(e.target.value)}><option value="">All counties</option>{counties.map((t) => <option key={t}>{t}</option>)}</select></div>
+          <div className="row"><span className="hint">Owner</span><select value={fo} onChange={(e) => setFo(e.target.value)}><option value="me">My {tab === 'account' ? 'accounts' : 'contacts'}</option><option value="all">Everyone</option>{Object.entries(people).filter(([id]) => id !== profile?.id).map(([id, n]) => <option key={id} value={id}>{n}</option>)}<option value="none">No owner (added before owners)</option></select></div>
           <span className="hint">{list.length} {tab === 'account' ? 'accounts' : 'contacts'}</span>
           <div style={{ maxHeight: 620, overflowY: 'auto' }}>
             {list.map((x) => <div key={x.r.id} onClick={() => { setSel(x.r.id); setDraft(null); setErr(''); }} style={{ padding: '8px 10px', borderRadius: 8, cursor: 'pointer', background: sel === x.r.id ? '#E8EEFB' : undefined }}>
@@ -128,7 +135,7 @@ export default function Crm() {
               <div><div className="hint">{cur.kind === 'account' ? 'Counties served' : 'County'}</div><b>{cur.r.counties.join(', ') || '—'}</b></div>
               {cur.kind === 'contact' && <div><div className="hint">Account</div><b>{acctName(cur.r.account_id) || '—'}</b></div>}</div>
             {cur.r.notes && <div><div className="hint">Quick note</div><p style={{ margin: '4px 0' }}>{cur.r.notes}</p></div>}
-            <span className="hint">Created {new Date(cur.r.created_at).toLocaleDateString()}</span>
+            <span className="hint">Owner: {cur.r.created_by ? people[cur.r.created_by] ?? 'Unknown' : 'None'} · Created {new Date(cur.r.created_at).toLocaleDateString()}</span>
             {cur.kind === 'account' && <div className="stack"><div className="row"><b>Contacts</b><span className="tag">{cons.filter((c) => c.account_id === cur.r.id).length}</span></div>
               {cons.filter((c) => c.account_id === cur.r.id).map((c) => <div key={c.id} className="row" style={{ cursor: 'pointer' }} onClick={() => { setTab('contact'); setSel(c.id); }}><b>{c.name}</b><span className="hint">{c.kinds.join(', ')}</span><span className="grow" /><span>{c.phone}</span><span>{c.email}</span></div>)}
               {!cons.some((c) => c.account_id === cur.r.id) && <span className="hint">No contacts linked yet. Add a contact and choose this account.</span>}</div>}

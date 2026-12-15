@@ -9,6 +9,7 @@ import PropertyPage from './pages/PropertyPage';
 import Settings from './pages/Settings';
 import Placeholder from './pages/Placeholder';
 import Today from './pages/Today';
+import Import from './pages/Import';
 import OpenOffers from './pages/OpenOffers';
 import Rehabs from './pages/Rehabs';
 import RehabPage from './pages/RehabPage';
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/listings" element={<Listings />} />
         <Route path="/listings/:id" element={<ListingPage />} />
         <Route path="/listings/:lid/offers/:id" element={<OfferPage />} />
+        <Route path="/import" element={<Import />} />
         <Route path="/crm" element={<Crm />} />
         <Route path="/drive-log" element={<DriveLog />} />
         {['admin'].map((p) => (
