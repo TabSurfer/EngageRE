@@ -1,19 +1,41 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
 import { QuickLinksBar } from '../components/QuickLinks';
 import CrmSelect from '../components/CrmSelect';
 
-const RS = ['requested', 'approved', 'in_progress', 'complete', 'complete_paid'] as const;
-const RSL: Record<string, string> = { requested: 'Requested', approved: 'Approved', in_progress: 'In progress', complete: 'Complete', complete_paid: 'Complete – Inv. sent to Acc' };
+import '../rehab.css';
+
+type Status = 'requested' | 'complete' | 'complete_paid';
+const RS: Status[] = ['requested', 'complete', 'complete_paid'];
+const RSL: Record<Status, string> = { requested: 'Open', complete: 'Complete', complete_paid: 'Complete - Inv Sent to Accounting' };
+const norm = (s: string): Status => (s === 'complete' || s === 'complete_paid' ? s : 'requested');
+const STAG: Record<Status, string> = { requested: 'wait', complete: 'bid', complete_paid: 'ok' };
+const SCOL: Record<Status, string> = { requested: '#F59E0B', complete: '#1D4ED8', complete_paid: '#12A150' };
 interface Rehab { id: string; property_id: string; opportunity_id: string; manager_contact_id: string | null; crew_contact_id: string | null; start_date: string | null; orig_end_date: string | null; ext_end_date: string | null; actual_end_date: string | null; notes_for_listing_agent: string | null }
-interface Repair { id: string; code: string; description: string; category: string | null; vendor_contact_id: string | null; status: string; approved_amount: number; from_plan: boolean }
-interface Adj { id: string; repair_id: string; amount: number; note: string | null; adj_date: string | null }
-interface Pay { id: string; repair_id: string; amount: number; paid_date: string; note: string | null }
+interface Repair { id: string; code: string; description: string; vendor_contact_id: string | null; status: string; approved_amount: number; from_plan: boolean; ongoing: boolean; initial_request_date: string | null; notes: string | null; invoice_sent_at: string | null }
+interface Adj { id: string; repair_id: string; amount: number; note: string | null; description: string | null; adj_date: string | null; adj_no: number }
+interface Pay { id: string; repair_id: string; amount: number; paid_date: string; note: string | null; description: string | null; pay_no: number }
 interface Contact { id: string; name: string; kinds: string[] }
 const n = (v: unknown) => Number(v) || 0;
+const m2 = (v: number) => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fd = (d: string | null | undefined) => (d ? `${d.slice(5, 7)}/${d.slice(8, 10)}/${d.slice(0, 4)}` : '—');
+const fts = (s: string | null) => (s ? new Date(s).toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' }) + ' ' + new Date(s).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '—');
+const dd = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const folder = (id: string, desc: string) => (id + ' ' + desc).replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+const aId = (x: Adj) => 'A-' + String(x.adj_no).padStart(4, '0'), pId = (x: Pay) => 'P-' + String(x.pay_no).padStart(4, '0');
+
+function Copy({ text }: { text: string }) {
+  const [ok, setOk] = useState(false);
+  const go = (e: React.MouseEvent) => { e.stopPropagation(); void navigator.clipboard?.writeText(text).catch(() => undefined); setOk(true); setTimeout(() => setOk(false), 1300); };
+  return <button className={'cp' + (ok ? ' ok' : '')} title="Copy folder name" onClick={go}>{ok ? 'Copied ✓' : 'Copy'}</button>;
+}
+type Dlg = null
+  | { kind: 'repair'; r: Repair | null }
+  | { kind: 'adj'; r: Repair; x: Adj | null }
+  | { kind: 'pay'; r: Repair; x: Pay | null };
 
 export default function RehabPage() {
   const { id } = useParams();
@@ -24,7 +46,7 @@ export default function RehabPage() {
   const [people, setPeople] = useState<Contact[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const [edit, setEdit] = useState(false); const [f, setF] = useState<Record<string, string>>({});
-  const [nr, setNr] = useState<{ desc: string; cat: string; vendor: string; amt: string } | null>(null);
+  const [dlg, setDlg] = useState<Dlg>(null); const [df, setDf] = useState<Record<string, string | boolean>>({}); const [dwarn, setDwarn] = useState('');
   const [err, setErr] = useState('');
 
   const load = useCallback(async () => {
@@ -39,24 +61,32 @@ export default function RehabPage() {
     setProp(p.data as never); setOpp(o.data as never); const reps2 = (rr.data ?? []) as Repair[]; setReps(reps2); setPeople((c.data ?? []) as Contact[]);
     const ids = reps2.map((x) => x.id);
     if (ids.length) {
-      const [a, pa] = await Promise.all([supabase.from('repair_adjustments').select('*').in('repair_id', ids), supabase.from('rehab_payments').select('*').in('repair_id', ids)]);
+      const [a, pa] = await Promise.all([supabase.from('repair_adjustments').select('*').in('repair_id', ids).order('adj_no'), supabase.from('rehab_payments').select('*').in('repair_id', ids).order('pay_no')]);
       setAdjs((a.data ?? []) as Adj[]); setPays((pa.data ?? []) as Pay[]);
     } else { setAdjs([]); setPays([]); }
   }, [id]);
   useEffect(() => { void load(); }, [load]);
-  const run = async (p: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await p; setErr(error?.message ?? ''); await load(); };
+  const run = async (p: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await p; setErr(error?.message ?? ''); await load(); return !error; };
 
   if (!rh) return <div className="card pad">{err || 'Loading…'}</div>;
-  const nm = (cid: string | null) => people.find((p) => p.id === cid)?.name ?? '—';
+  const nm = (cid: string | null) => people.find((p) => p.id === cid)?.name ?? '';
   const adjOf = (rid: string) => adjs.filter((a) => a.repair_id === rid), payOf = (rid: string) => pays.filter((a) => a.repair_id === rid);
-  const apr = (x: Repair) => n(x.approved_amount) + adjOf(x.id).reduce((a, b) => a + n(b.amount), 0), paid = (x: Repair) => payOf(x.id).reduce((a, b) => a + n(b.amount), 0);
-  const tA = reps.reduce((a, x) => a + apr(x), 0), tP = reps.reduce((a, x) => a + paid(x), 0);
-  const today = new Date().toISOString().slice(0, 10);
+  const adjSum = (x: Repair) => adjOf(x.id).reduce((a, b) => a + n(b.amount), 0);
+  const apr = (x: Repair) => n(x.approved_amount) + adjSum(x), paid = (x: Repair) => payOf(x.id).reduce((a, b) => a + n(b.amount), 0);
+  const tA = reps.reduce((a, x) => a + apr(x), 0);
   const end = rh.ext_end_date ?? rh.orig_end_date;
-  const status = rh.actual_end_date ? 'Complete' : !rh.start_date ? 'Not started' : end && end < today ? 'Late' : 'In progress';
-  const since = rh.start_date ? Math.round((Date.parse(rh.actual_end_date ?? today) - Date.parse(rh.start_date)) / 86400000) : null;
+  const status = rh.actual_end_date ? 'Completed' : !rh.start_date || rh.start_date > today() ? 'Not started' : end && end < today() ? 'Late' : 'In progress';
+  const since = rh.start_date && rh.start_date <= today() ? dd(rh.start_date, today()) : null;
+  const total = rh.start_date && rh.actual_end_date ? dd(rh.start_date, rh.actual_end_date) : null;
   const addr = prop ? `${prop.street}, ${prop.city}, ${prop.state} ${prop.zip}` : '';
+  const stepNote = (i: number) => {
+    if (i === 1) return 'Date promised at approval';
+    if (i === 2) { if (!rh.ext_end_date || !rh.orig_end_date) return ''; const d = dd(rh.orig_end_date, rh.ext_end_date); return d === 0 ? 'Same as original · adjust if needed' : (d > 0 ? '+' : '') + d + ' days vs original'; }
+    if (i === 3 && rh.actual_end_date && rh.start_date) { const d = rh.orig_end_date ? dd(rh.orig_end_date, rh.actual_end_date) : 0; return dd(rh.start_date, rh.actual_end_date) + ' days from start' + (d > 0 ? ' · ' + d + ' days past original' : ''); }
+    return '';
+  };
   const startEdit = () => { setF({ mgr: rh.manager_contact_id ?? '', crew: rh.crew_contact_id ?? '', start: rh.start_date ?? '', orig: rh.orig_end_date ?? '', ext: rh.ext_end_date ?? '', act: rh.actual_end_date ?? '', codes: prop?.access_codes ?? '', lnotes: rh.notes_for_listing_agent ?? '' }); setEdit(true); };
+  const setOrig = (v: string) => setF((o) => ({ ...o, orig: v, ext: !o.ext || o.ext === o.orig ? v : o.ext }));
   const saveEdit = async () => {
     const d = (v: string) => v || null;
     await run(supabase.from('rehabs').update({ manager_contact_id: d(f.mgr), crew_contact_id: d(f.crew), start_date: d(f.start), orig_end_date: d(f.orig), ext_end_date: d(f.ext) ?? d(f.orig), actual_end_date: d(f.act), notes_for_listing_agent: d(f.lnotes) }).eq('id', rh.id));
@@ -64,83 +94,146 @@ export default function RehabPage() {
     setEdit(false);
   };
   const nextCode = () => 'RR-' + String(Math.max(0, ...reps.map((x) => Number(x.code.replace(/\D/g, '')) || 0)) + 1).padStart(4, '0');
-  const addRepair = async () => {
-    if (!nr?.desc.trim()) return;
-    await run(supabase.from('repair_requests').insert({ rehab_id: rh.id, code: nextCode(), description: nr.desc.trim(), category: nr.cat || null, vendor_contact_id: nr.vendor || null, approved_amount: n(nr.amt), status: n(nr.amt) > 0 ? 'approved' : 'requested' }));
-    setNr(null);
-  };
-  const addAdj = async (rid: string) => { const a = window.prompt('Adjustment amount (negative to reduce)'); if (a === null || !n(a)) return; await run(supabase.from('repair_adjustments').insert({ repair_id: rid, amount: n(a), note: window.prompt('Note (optional)') || null })); };
-  const addPay = async (x: Repair) => {
-    const a = window.prompt(`Payment / draw amount (balance ${money(apr(x) - paid(x))})`); if (a === null || n(a) <= 0) return;
-    await run(supabase.from('rehab_payments').insert({ repair_id: x.id, amount: n(a), note: window.prompt('Note (optional)') || null }));
-  };
   const fld = (k: string, label: string, type = 'text') => <label>{label}<input type={type} value={f[k] ?? ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>;
   const sel = (k: string, label: string, tags: string[]) => <label>{label}<CrmSelect kind="contact" tags={tags} value={f[k] ?? ''} onChange={(x) => setF({ ...f, [k]: x })} onCreated={() => void load()} /></label>;
-  const kv = (l: string, v: string, sub?: string) => <div><div className="hint">{l}</div><b>{v}</b>{sub && <div className="hint">{sub}</div>}</div>;
+
+  // ---- dialogs
+  const openRepair = (r: Repair | null) => { setDf({ desc: r?.description ?? '', vendor: r?.vendor_contact_id ?? '', status: r ? norm(r.status) : 'requested', amt: r ? String(r.approved_amount) : '0', initial: r?.initial_request_date ?? today(), ongoing: r?.ongoing ?? false, notes: r?.notes ?? '' }); setDwarn(''); setDlg({ kind: 'repair', r }); };
+  const openAdj = (r: Repair, x: Adj | null) => { setDf({ date: x?.adj_date ?? today(), desc: x?.description ?? 'Change Order - ', amt: x ? String(x.amount) : '', notes: x?.note ?? '', createPay: false }); setDwarn(''); setDlg({ kind: 'adj', r, x }); };
+  const openPay = (r: Repair, x: Pay | null) => { setDf({ desc: x?.description ?? '', amt: x ? String(x.amount) : '', date: x?.paid_date ?? today(), notes: x?.note ?? '' }); setDwarn(''); setDlg({ kind: 'pay', r, x }); };
+  const setD = (k: string, v: string | boolean) => { const nx = { ...df, [k]: v }; setDf(nx); if (dlg?.kind === 'pay' && k === 'amt') { const over = paid(dlg.r) - (dlg.x ? n(dlg.x.amount) : 0) + n(nx.amt) - apr(dlg.r); setDwarn(over > 0.005 ? `Warning: total paid would be ${m2(paid(dlg.r) - (dlg.x ? n(dlg.x.amount) : 0) + n(nx.amt))}, which is ${m2(over)} more than the approved amount of ${m2(apr(dlg.r))}.` : ''); } };
+  const statusProblem = (r: Repair | null, st: string, amt: string) => {
+    if (st !== 'complete_paid') return '';
+    const ap = n(amt) + (r ? adjSum(r) : 0), pd = r ? paid(r) : 0, b = Math.round((ap - pd) * 100) / 100;
+    return b !== 0 ? `Status can only be Complete - Inv Sent to Accounting when the balance is $0.00. Current balance: ${m2(b)} (approved ${m2(ap)} − paid ${m2(pd)}).` : '';
+  };
+  const saveDlg = async (andRepair = false) => {
+    if (!dlg) return;
+    if (dlg.kind === 'repair') {
+      if (!String(df.desc).trim()) { setDwarn('Enter a description.'); return; }
+      const prob = statusProblem(dlg.r, String(df.status), String(df.amt)); if (prob) { setDwarn(prob); return; }
+      const row = { description: String(df.desc).trim(), vendor_contact_id: df.vendor || null, status: df.status, approved_amount: n(df.amt), initial_request_date: df.initial || today(), ongoing: !!df.ongoing, notes: String(df.notes) || null };
+      const ok = dlg.r ? await run(supabase.from('repair_requests').update(row).eq('id', dlg.r.id)) : await run(supabase.from('repair_requests').insert({ ...row, rehab_id: rh.id, code: nextCode() }));
+      if (ok) setDlg(null);
+    } else if (dlg.kind === 'adj') {
+      const row = { repair_id: dlg.r.id, adj_date: df.date || today(), description: String(df.desc), amount: n(df.amt), note: String(df.notes) || null };
+      const ok = dlg.x ? await run(supabase.from('repair_adjustments').update(row).eq('id', dlg.x.id)) : await run(supabase.from('repair_adjustments').insert(row));
+      if (ok && !dlg.x && df.createPay && n(df.amt) > 0) await run(supabase.from('rehab_payments').insert({ repair_id: dlg.r.id, paid_date: df.date || today(), description: String(df.desc), amount: n(df.amt) }));
+      if (ok) setDlg(null);
+    } else {
+      if (n(df.amt) <= 0) { setDwarn('Enter a payment amount greater than zero.'); return; }
+      const row = { repair_id: dlg.r.id, paid_date: df.date || today(), description: String(df.desc), amount: n(df.amt), note: String(df.notes) || null };
+      const ok = dlg.x ? await run(supabase.from('rehab_payments').update(row).eq('id', dlg.x.id)) : await run(supabase.from('rehab_payments').insert(row));
+      if (ok) { const r = dlg.r; setDlg(null); if (andRepair) { const { data } = await supabase.from('repair_requests').select('*').eq('id', r.id).maybeSingle(); if (data) openRepair(data as Repair); } }
+    }
+  };
+  const delRepair = (r: Repair) => { if (window.confirm(`Delete ${r.code}? This permanently deletes the repair along with its ${adjOf(r.id).length} adjustment(s) and ${payOf(r.id).length} payment(s).`)) void run(supabase.from('repair_requests').delete().eq('id', r.id)); };
+  const inp = (k: string, label: string, type = 'text', cls = '') => <label className={cls}>{label}<input type={type} step={type === 'number' ? '0.01' : undefined} value={String(df[k] ?? '')} onChange={(e) => setD(k, e.target.value)} /></label>;
 
   return (
-    <div className="stack">
+    <div className="stack rp">
       <div className="hint"><Link to="/rehabs">← Rehabs</Link> / {prop && <Link to={`/properties/${prop.id}`}>{addr}</Link>} / Rehab</div>
-      <div className="row"><h1 style={{ margin: 0 }}>Rehab</h1><span className="tag">{opp?.label}</span><span className={'tag' + (status === 'Late' ? ' st-lost' : '')}>{status}</span><span className="grow" /><button className="btn" onClick={startEdit}>Edit rehab</button></div>
+      <div className="head2"><h1 style={{ margin: 0 }}>Rehab</h1><span className="rtag">{opp?.label}</span><span className={'rtag ' + (status === 'Completed' ? 'ok' : status === 'Late' ? 'bad' : status === 'In progress' ? 'wait' : '')}>{status}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={startEdit}>Edit rehab</button></div>
       {err && <p className="err">{err}</p>}
       <QuickLinksBar propertyId={rh.property_id} opportunityId={rh.opportunity_id} />
-      <div className="card pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 14 }}>
-        {kv('Est. rehab', opp?.est_rehab ? money(opp.est_rehab) : '—', 'From Section 5 on the property')}
-        {kv('Rehab crew', nm(rh.crew_contact_id), 'Shows on the Admin Dashboard')}
-        {kv('Start', fmtDate(rh.start_date ?? ''))}
-        {kv('Actual cost', money(tA), `Paid ${money(tP)} · balance ${money(tA - tP)}`)}
-        {kv('Completion', fmtDate(rh.actual_end_date ?? rh.ext_end_date ?? rh.orig_end_date ?? ''), 'Actual completion starts the Listing day count')}
-        {kv('Rehab manager', nm(rh.manager_contact_id))}
-      </div>
-      <div className="card pad" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18 }}>
-        <div className="stack"><b>Team and access</b>
-          {kv('Access codes', prop?.access_codes || '—', 'Same field as the Admin Dashboard')}
-          {kv('Access notes', prop?.access_notes || '—', 'From the property page')}</div>
-        <div className="stack"><b>Schedule</b>
-          {kv('Original completion', fmtDate(rh.orig_end_date ?? ''))}
-          {kv('Original completion extended to', fmtDate(rh.ext_end_date ?? ''))}
-          {kv('Actual completion', fmtDate(rh.actual_end_date ?? ''))}
-          {kv('Days since start date', since === null ? '—' : String(since))}
-          <span className="hint">Original completion never changes, so you can see how much longer the job took than we were told. Days are counted from the start date.</span></div>
-      </div>
-      <div className="card pad"><b>Rehab notes for listing agent</b><p>{rh.notes_for_listing_agent || <span className="hint">None yet. Add them with Edit rehab; they show on the Listing page.</span>}</p></div>
 
       {edit && <div className="card pad stack" style={{ border: '2px solid #1E3A8A' }}><b>Edit rehab</b>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
-          {sel('mgr', 'Rehab manager', ['Staff'])}{sel('crew', 'Rehab crew', ['Contractor'])}{fld('codes', 'Access codes')}
-          {fld('start', 'Start date', 'date')}{fld('orig', 'Original completion', 'date')}{fld('ext', 'Extended completion', 'date')}{fld('act', 'Actual completion', 'date')}</div>
+          {sel('mgr', 'Rehab manager', ['Staff'])}{sel('crew', 'Rehab crew', ['Contractor'])}{fld('codes', 'Notes / access codes')}
+          {fld('start', 'Start date', 'date')}
+          <label>Original completion<input type="date" value={f.orig ?? ''} onChange={(e) => setOrig(e.target.value)} /></label>
+          {fld('ext', 'Original completion extended to', 'date')}{fld('act', 'Actual completion', 'date')}</div>
+        {f.act && f.act > today() && <div className="warn amb">⚠ Future date. Enter only once completion is verified.</div>}
+        <span className="hint">Original completion extended to starts out the same as Original completion. If the repair runs past it, change only the extended date.</span>
         <label>Rehab notes for listing agent<textarea rows={3} value={f.lnotes ?? ''} onChange={(e) => setF({ ...f, lnotes: e.target.value })} /></label>
         <div className="row"><button className="btn pri" onClick={() => void saveEdit()}>Save</button><button className="btn" onClick={() => setEdit(false)}>Cancel</button></div></div>}
 
-      <div className="row"><h2 style={{ margin: 0 }}>Repairs in progress / Tasks</h2><span className="tag">{reps.filter((x) => x.status !== 'complete_paid').length}</span><span className="grow" /><button className="btn pri" onClick={() => setNr({ desc: '', cat: '', vendor: '', amt: '' })}>+ New repair</button></div>
-      {nr && <div className="card pad row wrap" style={{ gap: 10, alignItems: 'flex-end' }}>
-        <label className="grow">Description<input value={nr.desc} onChange={(e) => setNr({ ...nr, desc: e.target.value })} /></label>
-        <label>Category<input value={nr.cat} onChange={(e) => setNr({ ...nr, cat: e.target.value })} /></label>
-        <label>Vendor<CrmSelect kind="contact" tags={['Contractor', 'Vendor']} value={nr.vendor} onChange={(x) => setNr({ ...nr, vendor: x })} onCreated={() => void load()} /></label>
-        <label>Approved amount<input value={nr.amt} onChange={(e) => setNr({ ...nr, amt: e.target.value })} /></label>
-        <button className="btn pri" onClick={() => void addRepair()}>Add</button><button className="btn" onClick={() => setNr(null)}>Cancel</button></div>}
-      <table className="grid">
-        <thead><tr><th /><th>Repair · description · vendor</th><th>Status</th><th>Approved</th><th>Paid</th><th>Balance</th></tr></thead>
-        <tbody>
-          {reps.map((x) => [
-            <tr key={x.id} onClick={() => setOpen(open === x.id ? null : x.id)} style={{ cursor: 'pointer' }}>
-              <td>{open === x.id ? '▾' : '▸'}</td><td><b>{x.code}</b> {x.description}<div className="hint">{x.category ?? ''} {nm(x.vendor_contact_id) !== '—' ? '· ' + nm(x.vendor_contact_id) : ''} {x.from_plan ? '· From Section 6 plan' : ''}</div></td>
-              <td><span className="tag">{RSL[x.status]}</span></td><td>{money(apr(x))}</td><td>{money(paid(x))}</td><td style={apr(x) - paid(x) > 0 ? { color: '#B42318', fontWeight: 700 } : undefined}>{money(apr(x) - paid(x))}</td></tr>,
-            open === x.id && <tr key={x.id + 'd'}><td /><td colSpan={5}><div className="stack">
-              <div className="row wrap" style={{ gap: 12 }}>
-                <label>Status<select value={x.status} onChange={(e) => void run(supabase.from('repair_requests').update({ status: e.target.value }).eq('id', x.id))}>{RS.map((s) => <option key={s} value={s}>{RSL[s]}</option>)}</select></label>
-                <label>Vendor<CrmSelect kind="contact" tags={['Contractor', 'Vendor']} value={x.vendor_contact_id ?? ''} onChange={(v) => void run(supabase.from('repair_requests').update({ vendor_contact_id: v || null }).eq('id', x.id))} onCreated={() => void load()} /></label>
-                <label>Approved amount<input defaultValue={x.approved_amount} onBlur={(e) => { if (n(e.target.value) !== n(x.approved_amount)) void run(supabase.from('repair_requests').update({ approved_amount: n(e.target.value) }).eq('id', x.id)); }} /></label>
-                <span className="grow" /><button className="btn" onClick={() => { if (window.confirm('Delete this repair and its adjustments and payments?')) void run(supabase.from('repair_requests').delete().eq('id', x.id)); }}>Delete</button></div>
-              <div className="row"><b>Adjustments</b><span className="tag">{adjOf(x.id).length}</span><span className="grow" /><button className="btn" onClick={() => void addAdj(x.id)}>+ New adjustment</button></div>
-              {adjOf(x.id).map((a) => <div key={a.id} className="row"><span>{fmtDate(a.adj_date ?? '')}</span><span className="grow">{a.note}</span><b>{money(n(a.amount))}</b><button className="btn" onClick={() => void run(supabase.from('repair_adjustments').delete().eq('id', a.id))}>Del</button></div>)}
-              <div className="row"><b>Payments / draws</b><span className="tag">{payOf(x.id).length}</span><span className="grow" /><button className="btn" onClick={() => void addPay(x)}>+ New payment / draw</button></div>
-              {payOf(x.id).map((a) => <div key={a.id} className="row"><span>{fmtDate(a.paid_date)}</span><span className="grow">{a.note}</span><b>{money(n(a.amount))}</b><button className="btn" onClick={() => void run(supabase.from('rehab_payments').delete().eq('id', a.id))}>Del</button></div>)}
-              <div className="row"><span className="grow" /><span>Total paid <b>{money(paid(x))}</b></span></div>
-            </div></td></tr>])}
-          {!reps.length && <tr><td colSpan={6} className="hint">No repairs yet.</td></tr>}
-        </tbody>
-      </table>
+      <div className="tg">
+        <div className={'tile' + (opp?.est_rehab ? '' : ' e')}><span className="lbl">Est. rehab</span><span className="tv">{opp?.est_rehab ? money(opp.est_rehab) : '—'}</span></div>
+        <div className={'tile' + (rh.crew_contact_id ? '' : ' e')}><span className="lbl">Rehab crew</span><span className="tv">{nm(rh.crew_contact_id) || '—'}</span></div>
+        <div className={'tile' + (rh.start_date ? '' : ' e')}><span className="lbl">Start</span><span className="tv">{fd(rh.start_date)}</span></div>
+        <div className={'tile' + (tA ? '' : ' e')}><span className="lbl">Actual cost</span><span className="tv">{tA ? m2(tA) : '—'}</span><span className="tsub">Total approved · all repairs</span></div>
+        <div className={'tile' + (end ? '' : ' e')}><span className="lbl">Completion</span><span className="tv">{fd(end)}</span></div>
+      </div>
+      <div className="cols">
+        <div className="col"><span className="lbl">Team</span>
+          <div className="pair"><span className="k">Rehab manager</span><b style={{ fontSize: 15 }}>{nm(rh.manager_contact_id) || '—'}</b></div>
+          <div className="nbox"><span className="lbl" style={{ color: 'var(--ambt)' }}>Notes</span><div>{prop?.access_codes || '—'}</div></div></div>
+        <div className="col" style={{ flex: '1.4 1 420px' }}><span className="lbl">Schedule</span>
+          <div className="tl">{([['Start date', rh.start_date], ['Original completion', rh.orig_end_date], ['Original completion extended to', rh.ext_end_date], ['Actual completion', rh.actual_end_date]] as [string, string | null][]).map((st, k) =>
+            <div key={st[0]} className={'st ' + (st[1] ? 'f' : 'e')}><span className="k">{st[0]}</span><b>{fd(st[1])}</b><span className="tsub" style={k === 2 && rh.ext_end_date && rh.ext_end_date !== rh.orig_end_date ? { color: 'var(--ambt)' } : undefined}>{stepNote(k)}</span></div>)}</div>
+          <div className="row wrap" style={{ gap: 10 }}>
+            <div className="tile" style={{ flex: '1 1 200px', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><span className="lbl">Days since start date</span><span className="tv">{since ?? '—'}</span></div>
+            <div className={'tile' + (total !== null ? ' g' : '')} style={{ flex: '1 1 200px', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}><span className="lbl">Total days to complete</span><span className="tv">{total ?? '—'}</span></div></div>
+          <p className="note"><b>Original completion extended to</b> starts out the same as Original completion and can be moved if the repair runs late. Original completion never changes, so you can see how much longer the job took than we were told. <b>Actual completion</b> is when the repair really finished; the days are counted from Start date.</p></div>
+      </div>
+      <div className="card pad"><b>Rehab notes for listing agent</b><p>{rh.notes_for_listing_agent || <span className="hint">None yet. Add them with Edit rehab; they show on the Listing page.</span>}</p></div>
+
+      <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>Repairs in progress / Tasks</h3><span className="rtag bid">{reps.length}</span><span style={{ flex: 1 }} /><button className="rbtn pri sm" onClick={() => openRepair(null)}>+ New repair</button></div>
+      {reps.length > 0 && <div className="subh hd lbl"><span /><span>Repair</span><span>Description · vendor</span><span>Status</span><span className="num">Approved</span><span className="num">Paid</span><span className="num">Balance</span><span /></div>}
+      {reps.map((x) => {
+        const st = norm(x.status), ap = apr(x), pd = paid(x), b = Math.round((ap - pd) * 100) / 100, isOpen = open === x.id;
+        return (<div key={x.id} className={'sub' + (isOpen ? ' op' : '')} style={{ ['--ac' as string]: SCOL[st] }}>
+          <div className="subh" role="button" tabIndex={0} onClick={() => setOpen(isOpen ? null : x.id)}>
+            <span style={{ color: 'var(--mut)' }}>{isOpen ? '▾' : '▸'}</span><b>{x.code}</b>
+            <span className="rd"><b>{x.description}</b><span className="k">{nm(x.vendor_contact_id)}</span><Copy text={folder(x.code, x.description)} /></span>
+            <span><span className={'rtag ' + STAG[st]}>{RSL[st]}</span></span>
+            <span className="num">{m2(ap)}</span><span className="num clr">{m2(pd)}</span>
+            <span className={'num bl ' + (b < 0 ? 'over' : b > 0 ? 'due' : 'clr')}>{b < 0 ? '⚠ ' : ''}{m2(b)}</span>
+            <span className="ra" onClick={(e) => e.stopPropagation()}><button className="rbtn sm" onClick={() => openRepair(x)}>✎ Edit</button><button className="rbtn sm dng" onClick={() => delRepair(x)}>Delete</button></span></div>
+          {isOpen && <div className="subb">
+            {b < 0 && <div className="warn">⚠ Paid total {m2(pd)} is {m2(-b)} more than the approved amount ({m2(ap)}).</div>}
+            <div className="dgrid">
+              <div className="dspan"><span className="lbl">Description</span><b>{x.description}</b></div>
+              <div><span className="lbl">Status</span><span><span className={'rtag ' + STAG[st]}>{RSL[st]}</span></span></div>
+              <div><span className="lbl">Vendor</span><b>{nm(x.vendor_contact_id) || '—'}</b></div>
+              <div><span className="lbl">Initial request date</span><b>{fd(x.initial_request_date)}</b></div>
+              <div><span className="lbl">Approved Amount</span><b>{m2(n(x.approved_amount))}</b></div>
+              <div><span className="lbl">Complete - Inv. Sent to Acc</span><b>{fts(x.invoice_sent_at)}</b></div>
+              <div><span className="lbl">Ongoing Repair</span><b>{x.ongoing ? '✓ Yes' : 'No'}</b></div>
+              <div><span className="lbl">Adjustments</span><b>{m2(adjSum(x))}</b></div>
+              <div className="hi"><span className="lbl">Adj. approved</span><b>{m2(ap)}</b></div>
+              <div className="upd"><span className="lbl">Repairs Requested / Updates</span><b>{x.notes || ''}</b></div></div>
+            <div className="blk"><div className="head2"><span className="lbl">Adjustments</span><span className="rtag">{adjOf(x.id).length}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={() => openAdj(x, null)}>+ New adjustment</button></div>
+              <table><thead><tr><th>Adjustment</th><th>Date</th><th>Description</th><th className="num">Amount</th><th>Notes</th><th /></tr></thead><tbody>
+                {adjOf(x.id).map((a) => <tr key={a.id}><td><b>{aId(a)}</b></td><td>{fd(a.adj_date)}</td><td>{a.description} <Copy text={folder(aId(a), a.description ?? '')} /></td><td className="num"><b>{m2(n(a.amount))}</b></td><td className="e">{a.note}</td>
+                  <td className="num"><a onClick={() => openAdj(x, a)}>Edit</a> · <a style={{ color: 'var(--redt)' }} onClick={() => void run(supabase.from('repair_adjustments').delete().eq('id', a.id))}>Del</a></td></tr>)}
+                {!adjOf(x.id).length && <tr><td colSpan={6} className="e">No adjustments</td></tr>}</tbody></table></div>
+            <div className="blk"><div className="head2"><span className="lbl">Payments / draws</span><span className="rtag">{payOf(x.id).length}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={() => openPay(x, null)}>+ New payment / draw</button></div>
+              <table><thead><tr><th>Payment</th><th>Description</th><th className="num">Amount</th><th>Notes</th><th>Est. payment date</th><th /></tr></thead><tbody>
+                {payOf(x.id).map((a) => <tr key={a.id}><td><b>{pId(a)}</b></td><td>{a.description} <Copy text={folder(pId(a), a.description ?? '')} /></td><td className="num"><b>{m2(n(a.amount))}</b></td><td className="e">{a.note}</td><td>{fd(a.paid_date)}</td>
+                  <td className="num"><a onClick={() => openPay(x, a)}>Edit</a> · <a style={{ color: 'var(--redt)' }} onClick={() => void run(supabase.from('rehab_payments').delete().eq('id', a.id))}>Del</a></td></tr>)}
+                {!payOf(x.id).length && <tr><td colSpan={6} className="e">No payments</td></tr>}
+                {payOf(x.id).length > 0 && <tr><td colSpan={2} className="num lbl">Total paid</td><td className="num"><b>{m2(pd)}</b></td><td colSpan={3} /></tr>}</tbody></table></div>
+          </div>}
+        </div>);
+      })}
+      {!reps.length && <div className="e" style={{ padding: '14px 0' }}>No repairs yet.</div>}
       <p className="hint">Scope planned in Section 6 is copied in at purchase. Payments here are not yet posted to Accounting; that arrives with the Accounting release.</p>
+
+      {dlg && <div className="rp-modal" onClick={() => setDlg(null)}><div className="box" onClick={(e) => e.stopPropagation()}>
+        <div className="dh">{dlg.kind === 'repair' ? (dlg.r ? 'Edit ' + dlg.r.code : 'New repair in progress') : dlg.kind === 'adj' ? (dlg.x ? 'Edit ' + aId(dlg.x) : 'New adjustment – ' + dlg.r.code) : (dlg.x ? 'Edit ' + pId(dlg.x) : 'New payment / draw – ' + dlg.r.code)}</div>
+        <div className="db">
+          {dlg.kind === 'repair' && <>
+            {inp('desc', 'Description', 'text', 'full')}
+            <label>Vendor<CrmSelect kind="contact" tags={['Contractor', 'Vendor']} value={String(df.vendor ?? '')} onChange={(v) => setD('vendor', v)} onCreated={() => void load()} /></label>
+            <label>Status<select value={String(df.status)} onChange={(e) => { setD('status', e.target.value); setDwarn(statusProblem(dlg.r, e.target.value, String(df.amt))); }}>{RS.map((s) => <option key={s} value={s}>{RSL[s]}</option>)}</select></label>
+            <label>Approved Amount<input type="number" step="0.01" value={String(df.amt)} onChange={(e) => { setD('amt', e.target.value); setDwarn(statusProblem(dlg.r, String(df.status), e.target.value)); }} /></label>
+            <label>Complete - Inv. Sent to Acc<div style={{ height: 38, display: 'flex', alignItems: 'center', color: '#556070', textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>{dlg.r?.invoice_sent_at ? fts(dlg.r.invoice_sent_at) : 'Set automatically'}</div></label>
+            {inp('initial', 'Initial request date', 'date')}
+            <label>Ongoing Repair<input type="checkbox" checked={!!df.ongoing} onChange={(e) => setD('ongoing', e.target.checked)} /></label>
+            <label className="full upd">Repairs Requested / Updates<textarea value={String(df.notes)} onChange={(e) => setD('notes', e.target.value)} /></label></>}
+          {dlg.kind === 'adj' && <>{inp('date', 'Date', 'date', 'full')}{inp('desc', 'Description', 'text', 'full')}{inp('amt', 'Amount', 'number', 'full')}
+            <label className="full">Notes<textarea value={String(df.notes)} onChange={(e) => setD('notes', e.target.value)} /></label>
+            {!dlg.x && <label className="full">Create payment<input type="checkbox" checked={!!df.createPay} onChange={(e) => setD('createPay', e.target.checked)} /></label>}</>}
+          {dlg.kind === 'pay' && <><div className="full note" style={{ margin: 0 }}>Balance due on {dlg.r.code}: <b>{m2(apr(dlg.r) - paid(dlg.r))}</b></div>
+            {inp('desc', 'Description (Draw 1, Final Payment…)', 'text', 'full')}{inp('amt', 'Payment amount', 'number')}{inp('date', 'Estimated payment date', 'date')}
+            <label className="full">Notes<textarea value={String(df.notes)} onChange={(e) => setD('notes', e.target.value)} /></label></>}
+          {dwarn && <div className={'full warn' + (dlg.kind === 'pay' ? ' amb' : '')}>⚠ {dwarn}</div>}
+        </div>
+        <div className="df"><button className="rbtn sm" onClick={() => setDlg(null)}>Cancel</button>
+          {dlg.kind === 'pay' && <button className="rbtn sm" onClick={() => void saveDlg(true)}>Save &amp; edit repair</button>}
+          <button className="rbtn sm pri" onClick={() => void saveDlg()}>Save</button></div>
+      </div></div>}
     </div>);
 }
