@@ -45,8 +45,7 @@ export function DriveEmailButtons({ drive, propertyId, drivenByName }: { drive: 
     try {
       const m = await buildDriveEmail(drive, propertyId, drivenByName);
       if (kind === 'gmail' && w) w.location.href = gmailUrl(m); else if (kind === 'mail') window.location.href = mailtoUrl(m);
-      if (!m.to.length) setMsg('No recipient emails found — add them in the draft.');
-      else if (m.missingEmails.length) setMsg('No email on file for ' + m.missingEmails.join(', ') + '.');
+      setMsg((m.toNames.length ? 'To: ' + m.toNames.join(', ') + '. ' : 'No recipients found — add them in the draft. ') + (m.missingEmails.length ? 'No email on file for ' + m.missingEmails.join(', ') + '.' : ''));
     } catch { w?.close(); setMsg('Could not build the email.'); }
     setBusy(false);
   }
