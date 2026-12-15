@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
-import { fmtDate } from '../lib/dates';
+import { fmtDate, fmtTime } from '../lib/dates';
 import { displayName } from '../lib/types';
 import { useAuth } from '../lib/auth';
 import { DriveEmailButtons } from '../components/QuickLinks';
@@ -44,7 +44,7 @@ export default function DriveLog() {
           {f('date', 'Driven date', 'date')}
           <label>Driven by<select value={form.by} onChange={(e) => setForm({ ...form, by: e.target.value })}><option value="">—</option>{Object.entries(people).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
           <label>Crew on site?<select value={form.crew} onChange={(e) => setForm({ ...form, crew: e.target.value })}><option value="">— none —</option><option>Yes</option><option>No</option></select></label>
-          {f('time', 'Time driven')}{f('photos', 'Link to photos')}{f('doc', 'Link to document')}</div>
+          {f('time', 'Time driven', 'time')}{f('photos', 'Link to photos')}{f('doc', 'Link to document')}</div>
         <label>Drive notes<textarea rows={3} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></label>
         <div className="row"><button className="btn pri" onClick={() => void save()}>Save</button><button className="btn" onClick={() => setForm(null)}>Cancel</button></div></div>}
       <div className="card pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
@@ -55,7 +55,7 @@ export default function DriveLog() {
       <span className="hint">{shown.length} drives</span>
       <table className="grid"><thead><tr><th>Drive</th><th>Date</th><th>Property</th><th>Driven by</th><th>Crew</th><th>Time</th><th>Notes</th><th>Links</th><th>Send update</th></tr></thead><tbody>
         {shown.map((r) => <tr key={r.id}><td>{r.name}</td><td>{fmtDate(r.drive_date)}</td><td>{r.properties ? <Link to={`/properties/${r.properties.id}`}><b>{r.properties.street}</b>, {r.properties.city}</Link> : '—'}</td>
-          <td>{r.driven_by ? people[r.driven_by] ?? '' : '—'}</td><td>{r.crew_on_site ? 'Yes' : 'No'}</td><td>{r.time_driven}</td><td>{r.notes}</td>
+          <td>{r.driven_by ? people[r.driven_by] ?? '' : '—'}</td><td>{r.crew_on_site ? 'Yes' : 'No'}</td><td>{fmtTime(r.time_driven)}</td><td>{r.notes}</td>
           <td>{r.photos_url && <a href={r.photos_url} target="_blank" rel="noreferrer">Photos</a>}{r.photos_url && r.doc_url ? ' · ' : ''}{r.doc_url && <a href={r.doc_url} target="_blank" rel="noreferrer">Doc</a>}</td>
           <td><DriveEmailButtons drive={r} propertyId={r.properties?.id} drivenByName={r.driven_by ? people[r.driven_by] ?? '' : ''} /></td></tr>)}
         {!shown.length && <tr><td colSpan={9} className="hint">No drives match.</td></tr>}

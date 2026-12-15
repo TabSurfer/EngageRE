@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { fmtTime } from './dates';
 
 /** A drive log row, as much as the email needs. */
 export interface DriveForEmail { name: string; drive_date: string; driven_by: string | null; crew_on_site: boolean; time_driven: string; notes: string | null; photos_url: string | null; doc_url: string | null; opportunity_id: string | null }
@@ -56,14 +57,16 @@ export async function buildDriveEmail(drive: DriveForEmail, propertyId: string, 
   const crewTxt = drive.crew_on_site ? 'YES' + (crew ? ` (${crew.name})` : '') : 'NO';
   const link = typeof window !== 'undefined' ? `${window.location.origin}/properties/${propertyId}` : '';
   const dayNo = rh?.start_date && local(rh.start_date) <= local(drive.drive_date) ? ` (Day ${daysBetween(rh.start_date, local(drive.drive_date)) + 1})` : '';
+  const left = end ? daysBetween(drive.drive_date, local(end)) : null;
+  const leftTxt = left === null ? '' : left > 0 ? ` • ${left} day${left === 1 ? '' : 's'} remaining` : left === 0 ? ' • due that day' : ` • ${-left} day${left === -1 ? '' : 's'} past due`;
   const orig = rh?.orig_end_date && rh.orig_end_date !== end ? ` (Original: ${shortDate(rh.orig_end_date)})` : '';
   const lines = [
     address || '—',
-    `Driven: ${shortDate(drive.drive_date)} • ${drive.time_driven} • By: ${first} • Crew On-Site: ${crewTxt}`,
+    `Driven: ${shortDate(drive.drive_date)} at ${fmtTime(drive.time_driven)} • By: ${first} • Crew On-Site: ${crewTxt}`,
     ...(drive.photos_url ? ['', `📸 Site photos: ${drive.photos_url}`] : []),
     ...(drive.doc_url ? [`📄 Document: ${drive.doc_url}`] : []),
     '', 'FIELD NOTES', drive.notes?.trim() || '—',
-    ...(rh ? ['', 'SCHEDULE SNAPSHOT', `- Rehab Start: ${shortDate(rh.start_date)}${dayNo}`, `- Est. Completion: ${shortDate(end)}${orig}`] : []),
+    ...(rh ? ['', 'SCHEDULE SNAPSHOT', `- Rehab Start: ${shortDate(rh.start_date)}${dayNo}`, `- Est. Completion: ${shortDate(end)}${orig}${leftTxt}`] : []),
     ...(link ? ['', `Open the property (login required): ${link}`] : []),
   ];
   return { to, toNames, subject: `Drive Update: ${shortAddr || 'property'} | ${when}${drive.crew_on_site ? ' (Crew On-Site)' : ''}`, body: lines.join('\n'), missingEmails };

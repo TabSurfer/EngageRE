@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { displayName } from '../lib/types';
-import { fmtDate } from '../lib/dates';
+import { fmtDate, fmtTime } from '../lib/dates';
 import { buildDriveEmail, mailtoUrl, gmailUrl } from '../lib/driveEmail';
 
 export interface OppRef { id: string; label: string }
@@ -58,7 +58,7 @@ export function DriveLogPanel({ drives, people, profileId, opps, onAdd, onNew, d
   const [msg, setMsg] = useState('');
   function save() {
     if (!d.crew) { setMsg('Choose whether a crew was on site.'); return; }
-    if (!d.time_driven.trim()) { setMsg('Enter the time driven.'); return; }
+    if (!d.time_driven.trim()) { setMsg('Enter the time of day you drove the property.'); return; }
     if (d.photos_url && !/^https?:\/\//i.test(d.photos_url)) { setMsg('The photos link must start with http.'); return; }
     onAdd({ drive_date: d.drive_date, driven_by: d.driven_by || null, crew_on_site: d.crew === 'yes', time_driven: d.time_driven.trim(), notes: d.notes || null, photos_url: d.photos_url || null, doc_url: d.doc_url || null, opportunity_id: d.opportunity_id || null });
     setForm(false); setMsg(''); setD({ ...d, time_driven: '', notes: '', photos_url: '', doc_url: '', crew: '' });
@@ -71,7 +71,7 @@ export function DriveLogPanel({ drives, people, profileId, opps, onAdd, onNew, d
           <label>Date<input type="date" value={d.drive_date} onChange={(e) => setD({ ...d, drive_date: e.target.value })} /></label>
           <label>Driven by<select value={d.driven_by} onChange={(e) => setD({ ...d, driven_by: e.target.value })}><option value="">—</option>{Object.entries(people).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
           <label>Crew on site? (required)<select value={d.crew} onChange={(e) => setD({ ...d, crew: e.target.value })}><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label>
-          <label>Time driven (required)<input placeholder="e.g. 20 min" value={d.time_driven} onChange={(e) => setD({ ...d, time_driven: e.target.value })} /></label>
+          <label>Time driven (required)<input type="time" value={d.time_driven} onChange={(e) => setD({ ...d, time_driven: e.target.value })} /></label>
           {opps.length > 0 && <label>Opportunity<select value={d.opportunity_id} onChange={(e) => setD({ ...d, opportunity_id: e.target.value })}><option value="">Whole property</option>{opps.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>}
           <label>Link to photos<input placeholder="https://…" value={d.photos_url} onChange={(e) => setD({ ...d, photos_url: e.target.value })} /></label>
           <label>Link to document<input placeholder="https://…" value={d.doc_url} onChange={(e) => setD({ ...d, doc_url: e.target.value })} /></label>
@@ -81,7 +81,7 @@ export function DriveLogPanel({ drives, people, profileId, opps, onAdd, onNew, d
         <div className="row"><button className="btn pri" onClick={save}>Save</button><button className="btn" onClick={() => setForm(false)}>Cancel</button></div>
       </div>}
       <table className="grid"><thead><tr><th>Drive</th><th>Date</th><th>Driven by</th><th>Crew</th><th>Time</th><th>Links</th><th>Notes</th><th>Send update</th></tr></thead><tbody>{drives.map((x) => (
-        <tr key={x.id}><td>{x.name}</td><td>{fmtDate(x.drive_date)}</td><td>{x.driven_by ? people[x.driven_by] ?? '' : ''}</td><td>{x.crew_on_site ? 'Yes' : 'No'}</td><td>{x.time_driven}</td>
+        <tr key={x.id}><td>{x.name}</td><td>{fmtDate(x.drive_date)}</td><td>{x.driven_by ? people[x.driven_by] ?? '' : ''}</td><td>{x.crew_on_site ? 'Yes' : 'No'}</td><td>{fmtTime(x.time_driven)}</td>
           <td>{x.photos_url && <a href={x.photos_url} target="_blank" rel="noreferrer">Photos</a>} {x.doc_url && <a href={x.doc_url} target="_blank" rel="noreferrer">Document</a>}</td><td>{x.notes}</td><td><DriveEmailButtons drive={x} propertyId={x.property_id ?? propertyId} drivenByName={x.driven_by ? people[x.driven_by] ?? '' : ''} /></td></tr>))}
         {!drives.length && <tr><td colSpan={8} className="hint">No drive logs yet.</td></tr>}</tbody></table></div>
   );
