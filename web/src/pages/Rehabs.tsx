@@ -8,7 +8,7 @@ type St = 'Not started' | 'In progress' | 'Late' | 'Complete';
 interface Raw { id: string; start_date: string | null; orig_end_date: string | null; ext_end_date: string | null; actual_end_date: string | null;
   manager: { name: string } | null; crew: { name: string } | null;
   opportunities: { label: string; est_rehab: number | null } | null;
-  properties: { id: string; street: string; unit: string | null; city: string; county: string | null } | null }
+  properties: { id: string; street: string; unit: string | null; city: string; county: string | null; data: Record<string, string> | null } | null }
 interface Tot { rehab_id: string; approved: number; paid: number; balance: number; open_repairs: number }
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const today = () => new Date().toISOString().slice(0, 10);
@@ -22,7 +22,7 @@ export default function Rehabs() {
   const [county, setCounty] = useState(''); const [mgr, setMgr] = useState(''); const [crew, setCrew] = useState('');
   const [attn, setAttn] = useState(false); const [q, setQ] = useState(''); const [st, setSt] = useState<'' | St>(''); const [group, setGroup] = useState(true);
   useEffect(() => {
-    void supabase.from('rehabs').select('id,start_date,orig_end_date,ext_end_date,actual_end_date,manager:manager_contact_id(name),crew:crew_contact_id(name),opportunities(label,est_rehab),properties(id,street,unit,city,county)')
+    void supabase.from('rehabs').select('id,start_date,orig_end_date,ext_end_date,actual_end_date,manager:manager_contact_id(name),crew:crew_contact_id(name),opportunities(label,est_rehab),properties(id,street,unit,city,county,data)')
       .then(({ data, error: e }) => { if (e) setError(e.message); else setRaw((data ?? []) as unknown as Raw[]); });
     void supabase.from('rehab_totals').select('*').then(({ data }) => { const x: Record<string, Tot> = {}; (data ?? []).forEach((t) => { x[(t as Tot).rehab_id] = t as Tot; }); setTot(x); });
   }, []);
@@ -44,7 +44,7 @@ export default function Rehabs() {
       <td>{fmtDate(x.r.start_date ?? '')}</td><td>{fmtDate(x.r.orig_end_date ?? '')}</td>
       <td style={x.r.ext_end_date && x.r.orig_end_date && x.r.ext_end_date > x.r.orig_end_date ? { color: '#B45309', fontWeight: 700 } : undefined}>{fmtDate(x.r.ext_end_date ?? '')}</td>
       <td>{fmtDate(x.r.actual_end_date ?? '')}</td><td>{x.days ?? '—'}</td>
-      <td>{x.r.opportunities?.est_rehab ? money(x.r.opportunities.est_rehab) : '—'}</td><td>{money(x.t.approved)}</td><td>{money(x.t.paid)}</td>
+      <td>{(() => { const v = Number(String(x.r.properties?.data?.rehab ?? '').replace(/[^0-9.]/g, '')) || x.r.opportunities?.est_rehab || 0; return v ? money(v) : '—'; })()}</td><td>{money(x.t.approved)}</td><td>{money(x.t.paid)}</td>
       <td style={x.t.balance > 0 ? { color: '#B42318', fontWeight: 700 } : undefined}>{money(x.t.balance)}</td><td>{x.t.open_repairs}</td></tr>);
   const cols = 17;
   return (

@@ -51,3 +51,8 @@
 .pp .modal .mh{display:flex;align-items:center;gap:10px;padding:14px 20px;background:#1D4ED8;color:#fff}
 .pp .modal .mb{padding:16px 20px;display:flex;flex-direction:column;gap:14px;overflow:auto}
 .pp .fld{display:flex;flex-direction:column;gap:4px;min-width:0}
+
+.pp .tbl{border:1px solid #E1E6F0;border-radius:10px;overflow:hidden}
+.pp .tbl .th{display:flex;gap:10px;padding:8px 14px;background:#F3F5F9}
+.pp .tbl .tr{display:flex;gap:10px;padding:9px 14px;font-size:13px;border-top:1px solid #EEF1F6;align-items:center}
+.pp .sub{border:1px solid #E1E6F0;border-radius:10px;background:#fff}

@@ -342,7 +342,7 @@ export default function PropertyPage() {
         <div style={{ display: 'flex', gap: 2, borderBottom: '1px solid #DDE3EE', padding: '0 12px' }}>
           {([['rehab', 'Rehab'], ['sales', 'Sales'], ['notes', `Notes (${notesO.length})`], ['docs', `Documents & photo links (${docsO.length})`], ['drives', `Drive Log (${drivesO.length})`]] as const).map(([k, l]) => <button key={k} className={'stab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>
         <div className="sbody">
-          {tab === 'rehab' && (cur ? <RehabTab key={cur.id} opp={cur} /> : <span className="hint">Create an opportunity to see its rehab.</span>)}
+          {tab === 'rehab' && (cur ? <RehabTab key={cur.id} opp={cur} propertyId={p.id} /> : <span className="hint">Create an opportunity to see its rehab.</span>)}
           {tab === 'sales' && (cur ? <SalesTab key={cur.id} opp={cur} /> : <span className="hint">Create an opportunity to see its listing.</span>)}
           {tab === 'notes' && <Notes key={cur?.id} defaultOpp={cur?.id ?? ''} notes={notesO} people={people} opps={opps} onAdd={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, author_id: profile?.id, ...n }))} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} />}
           {tab === 'docs' && <Docs docs={docsO} types={docTypes} onAdd={(x) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...x }))} onDel={(did) => op(() => supabase.from('documents').delete().eq('id', did))} />}
@@ -378,7 +378,7 @@ type CD = { id?: string; role: string; name: string; company: string; phone: str
 function OppSection({ o, contacts, lost, owner, onLost, onBought, reload }: { o: Opp; contacts: OC[]; lost: string[]; owner: string; onLost: (r: string) => void; onBought: (price: number, date: string) => void; reload: () => void }) {
   const [mode, setMode] = useState<'' | 'lost' | 'bought'>('');
   const [reason, setReason] = useState(''); const [price, setPrice] = useState(''); const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [openS, setOpenS] = useState(true); const [edit, setEdit] = useState(false); const [err, setErr] = useState('');
+  const [openS, setOpenS] = useState(false); const [edit, setEdit] = useState(false); const [err, setErr] = useState('');
   const [f, setF] = useState<Record<string, string>>({}); const [dd2, setDd2] = useState<Record<string, string>>({}); const [cs, setCs] = useState<CD[]>([]); const [crm, setCrm] = useState<{ id: string; name: string; phone: string | null; email: string | null; account_id: string | null; kinds: string[] }[]>([]);
   const [accts, setAccts] = useState<Record<string, string>>({}); const [leads, setLeads] = useState<string[]>([]); const [qc, setQc] = useState<number | null>(null);
   const open = o.outcome === 'open';
@@ -418,8 +418,8 @@ function OppSection({ o, contacts, lost, owner, onLost, onBought, reload }: { o:
         {primary && <><span style={{ fontSize: 12 }}><span className="k">{primary.role}:</span> <b>{primary.name}</b></span>{primary.phone && <span style={{ fontSize: 12 }}><span className="k">Phone:</span> <b>{primary.phone}</b></span>}</>}
         <span style={{ fontSize: 12 }}><span className="k">Status:</span> <b>{open ? o.stage : o.outcome}</b></span>
         <span style={{ flex: 1 }} />
-        {open && !edit && mode === '' && <><button className="bt pri" onClick={() => setMode('bought')}>Mark purchased</button><button className="bt" onClick={() => setMode('lost')}>Mark lost</button></>}
-        {!edit ? <button className="bt" onClick={startEdit}>Edit</button> : <><button className="bt" onClick={() => setEdit(false)}>Cancel</button><button className="bt pri" onClick={() => void save()}>Save</button></>}
+        {open && !edit && mode === '' && <><button className="bt pri" onClick={() => { setOpenS(true); setMode('bought'); }}>Mark purchased</button><button className="bt" onClick={() => { setOpenS(true); setMode('lost'); }}>Mark lost</button></>}
+        {!edit ? <button className="bt" onClick={() => { setOpenS(true); startEdit(); }}>Edit</button> : <><button className="bt" onClick={() => setEdit(false)}>Cancel</button><button className="bt pri" onClick={() => void save()}>Save</button></>}
         <button className="bt" aria-expanded={openS} aria-label="Expand or collapse Opportunity and contacts" style={{ width: 28, padding: 0 }} onClick={() => setOpenS(!openS)}>{openS ? '▾' : '▸'}</button></div>
       {openS && <div className="sbody">
         {err && <p className="err">{err}</p>}

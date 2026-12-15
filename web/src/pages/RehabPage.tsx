@@ -149,7 +149,8 @@ export default function RehabPage() {
         <div className="row"><button className="btn pri" onClick={() => void saveEdit()}>Save</button><button className="btn" onClick={() => setEdit(false)}>Cancel</button></div></div>}
 
       <div className="tg">
-        <div className={'tile' + (opp?.est_rehab ? '' : ' e')}><span className="lbl">Est. rehab</span><span className="tv">{opp?.est_rehab ? money(opp.est_rehab) : '—'}</span></div>
+        {(() => { const s5 = Number(String((prop as { data?: Record<string, string> | null } | null)?.data?.rehab ?? '').replace(/[^0-9.]/g, '')) || opp?.est_rehab || 0; // Est. rehab from Section 5 of the property page
+          return <div className={'tile' + (s5 ? '' : ' e')}><span className="lbl">Est. rehab</span><span className="tv">{s5 ? money(s5) : '—'}</span></div>; })()}
         <div className={'tile' + (rh.crew_contact_id ? '' : ' e')}><span className="lbl">Rehab crew</span><span className="tv">{nm(rh.crew_contact_id) || '—'}</span></div>
         <div className={'tile' + (rh.start_date ? '' : ' e')}><span className="lbl">Start</span><span className="tv">{fd(rh.start_date)}</span></div>
         <div className={'tile' + (tA ? '' : ' e')}><span className="lbl">Actual cost</span><span className="tv">{tA ? m2(tA) : '—'}</span><span className="tsub">Total approved · all repairs</span></div>

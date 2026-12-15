@@ -29,7 +29,7 @@ export default function TitleData({ title, dd, ddLabel, onSaveTitle, onSaveDd }:
   const [d, setD] = useState<DdInfo>({ f: dd?.f ?? {} });
   const [et, setEt] = useState(false);
   const [ed, setEd] = useState(false);
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false); // Section 4 starts collapsed
   useEffect(() => { setT({ ...titleEmpty(), ...(title ?? {}) } as TitleInfo); }, [title]);
   useEffect(() => { setD({ f: dd?.f ?? {} }); }, [dd]);
   const sf = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setT({ ...t, f: { ...t.f, [k]: e.target.value } });
