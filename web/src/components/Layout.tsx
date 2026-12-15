@@ -13,7 +13,7 @@ export default function Layout() {
   return (
     <>
       <header className="bar">
-        <b className="logo">engage</b>
+        <img className="logoimg" src="/pacificon-logo.png" alt="Pacificon Realty" /><span className="beta" title="Test version">Beta</span>
         <nav>{ITEMS.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => (isActive ? 'on' : '')}>{label}</NavLink>)}</nav>
         <span className="grow" />
         {profile && <Bell profileId={profile.id} />}
