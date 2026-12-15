@@ -7,7 +7,7 @@ export interface DriveForEmail { name: string; drive_date: string; driven_by: st
 const local = (d: string) => new Date(d.length === 10 ? d + 'T00:00:00' : d);
 const daysBetween = (a: string, b: Date) => Math.round((b.getTime() - local(a).getTime()) / 86400000);
 
-export interface DriveEmail { to: string[]; toNames: string[]; subject: string; body: string; missingEmails: string[] }
+export interface DriveEmail { to: string[]; toNames: string[]; subject: string; body: string; missingEmails: string[]; notes: string[] }
 
 /** Builds the plain-text drive update plus its recipients: the rehab manager, the opportunity owner and the
  *  investors linked to the opportunity. Nothing is stored. */
@@ -50,6 +50,14 @@ export async function buildDriveEmail(drive: DriveForEmail, propertyId: string, 
   const toNames = Array.from(new Set(all.filter((x) => (x.email ?? '').includes('@')).map((x) => x.name)));
   const missingEmails = Array.from(new Set(all.filter((x) => !(x.email ?? '').includes('@')).map((x) => x.name)));
 
+  const notes: string[] = [];
+  if (missingEmails.length) notes.push('No email on file for ' + missingEmails.join(', ') + '.');
+  if (!rh) notes.push('No rehab found, so no rehab manager.');
+  else if (!mgr) notes.push('The rehab has no rehab manager set.');
+  if (!oppId) notes.push('No opportunity found, so no owner or investors.');
+  else if (!o?.owner_id) notes.push('The opportunity has no owner set.');
+  if (oppId && !o?.investor_id) notes.push('No investor is linked to the opportunity.');
+
   const first = (drivenByName || '').trim().split(/\s+/)[0] || 'Unknown';
   const end = rh ? rh.ext_end_date ?? rh.orig_end_date : null;
   const shortDate = (d: string | null | undefined) => (d ? local(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
@@ -62,16 +70,17 @@ export async function buildDriveEmail(drive: DriveForEmail, propertyId: string, 
   const orig = rh?.orig_end_date && rh.orig_end_date !== end ? ` (Original: ${shortDate(rh.orig_end_date)})` : '';
   const lines = [
     address || '—',
-    `Driven: ${shortDate(drive.drive_date)} at ${fmtTime(drive.time_driven)} • By: ${first} • Crew On-Site: ${crewTxt}`,
+    `Driven: ${shortDate(drive.drive_date)}${drive.time_driven?.trim() ? ' at ' + fmtTime(drive.time_driven) : ''} • By: ${first} • Crew On-Site: ${crewTxt}`,
     ...(drive.photos_url ? ['', `📸 Site photos: ${drive.photos_url}`] : []),
     ...(drive.doc_url ? [`📄 Document: ${drive.doc_url}`] : []),
     '', 'FIELD NOTES', drive.notes?.trim() || '—',
     ...(rh ? ['', 'SCHEDULE SNAPSHOT', `- Rehab Start: ${shortDate(rh.start_date)}${dayNo}`, `- Est. Completion: ${shortDate(end)}${orig}${leftTxt}`] : []),
     ...(link ? ['', `Open the property (login required): ${link}`] : []),
   ];
-  return { to, toNames, subject: `Drive Update: ${shortAddr || 'property'} | ${when}${drive.crew_on_site ? ' (Crew On-Site)' : ''}`, body: lines.join('\n'), missingEmails };
+  return { to, toNames, subject: `Drive Update: ${shortAddr || 'property'} | ${when}${drive.crew_on_site ? ' (Crew On-Site)' : ''}`, body: lines.join('\n'), missingEmails, notes };
 }
 
 const enc = encodeURIComponent;
 export const mailtoUrl = (m: DriveEmail) => `mailto:${m.to.map(enc).join(',')}?subject=${enc(m.subject)}&body=${enc(m.body)}`;
 export const gmailUrl = (m: DriveEmail) => `https://mail.google.com/mail/?view=cm&fs=1&to=${enc(m.to.join(','))}&su=${enc(m.subject)}&body=${enc(m.body)}`;
+export const outlookUrl = (m: DriveEmail) => `https://outlook.office.com/mail/deeplink/compose?to=${enc(m.to.join(';'))}&subject=${enc(m.subject)}&body=${enc(m.body)}`;

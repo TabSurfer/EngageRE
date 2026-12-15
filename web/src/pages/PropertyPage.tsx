@@ -93,7 +93,7 @@ export default function PropertyPage() {
   const vis = opps.filter((o) => !isArch(o)), arch = opps.filter(isArch);
   const cur = opps.find((o) => o.id === sel) ?? vis.find((o) => o.outcome === 'purchased' || o.outcome === 'rental') ?? vis.find((o) => o.outcome === 'open') ?? vis[vis.length - 1] ?? opps[opps.length - 1] ?? null;
   const mine = (x: { opportunity_id?: string | null }) => !x.opportunity_id || x.opportunity_id === cur?.id;
-  const notesO = notes.filter(mine), docsO = docs.filter(mine), drivesO = drives.filter(mine);
+  const notesO = notes.filter(mine), docsO = docs.filter(mine), drivesO = drives; // drive logs belong to the whole property
   const uwIn = { ...UW_DEFAULT, ...(cur?.data?.uw ?? {}) };
   const M = model({ ...uwIn, val: d.val ?? '', rehab: d.rehab ?? '' });
   const maxOk = num(d.val) > 0 && Number.isFinite(M.max) && M.max > 0;
@@ -308,7 +308,7 @@ export default function PropertyPage() {
               <select value={(cur as unknown as { owner_id: string | null }).owner_id ?? ''} onChange={(e) => op(() => supabase.from('opportunities').update({ owner_id: e.target.value || null }).eq('id', cur.id))}>
                 <option value="">Unassigned</option>{Array.from(new Set([...mgrs, (cur as unknown as { owner_id: string | null }).owner_id ?? ''])).filter(Boolean).map((id) => <option key={id} value={id}>{people[id] ?? 'Unknown'}</option>)}</select></label>
           </div>
-      <QuickLinks notes={notesO} docs={docsO} drives={drivesO} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...x }))}
+      <QuickLinks notes={notesO} docs={docsO} drives={drivesO} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x, opportunity_id: (x.opportunity_id as string | null) ?? cur?.id ?? null }))}
         onAddNote={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, author_id: profile?.id, pin: 'None', ...n }))}
         onAddDoc={(d) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...d }))} />
       {/* SECTION 3: opportunity and contacts */}

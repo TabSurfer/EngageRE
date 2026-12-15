@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { displayName } from '../lib/types';
 import { fmtDate, fmtTime } from '../lib/dates';
-import { buildDriveEmail, mailtoUrl, gmailUrl } from '../lib/driveEmail';
+import { buildDriveEmail, mailtoUrl, gmailUrl, outlookUrl } from '../lib/driveEmail';
 
 export interface OppRef { id: string; label: string }
 export const when = (s: string) => new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
@@ -37,30 +37,31 @@ export function QuickLinks({ notes, docs, drives, people, profileId, propertyId,
 
 /** "Email" and "Gmail" buttons on a drive log: opens a drafted plain-text update (rehab manager, record owner, investors). Nothing is stored. */
 export function DriveEmailButtons({ drive, propertyId, drivenByName }: { drive: Drive; propertyId: string | undefined; drivenByName: string }) {
-  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
-  async function go(kind: 'mail' | 'gmail') {
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState(''); const [link, setLink] = useState<{ url: string; label: string } | null>(null);
+  async function go(kind: 'mail' | 'gmail' | 'outlook') {
     if (!propertyId) return;
-    setBusy(true); setMsg('');
-    const w = kind === 'gmail' ? window.open('', '_blank') : null; // opened first so the browser does not block it
+    setBusy(true); setMsg(''); setLink(null);
     try {
       const m = await buildDriveEmail(drive, propertyId, drivenByName);
-      if (kind === 'gmail' && w) w.location.href = gmailUrl(m); else if (kind === 'mail') window.location.href = mailtoUrl(m);
-      setMsg((m.toNames.length ? 'To: ' + m.toNames.join(', ') + '. ' : 'No recipients found — add them in the draft. ') + (m.missingEmails.length ? 'No email on file for ' + m.missingEmails.join(', ') + '.' : ''));
-    } catch { w?.close(); setMsg('Could not build the email.'); }
+      const url = kind === 'gmail' ? gmailUrl(m) : kind === 'outlook' ? outlookUrl(m) : mailtoUrl(m);
+      const w = window.open(url, '_blank', 'noopener'); // new tab, so the app stays open
+      if (!w && kind !== 'mail') setLink({ url, label: 'Open the ' + (kind === 'gmail' ? 'Gmail' : 'Outlook') + ' draft' }); // pop-up blocked: let them click it
+      setMsg((m.toNames.length ? 'To: ' + m.toNames.join(', ') + '. ' : 'No recipients found — add them in the draft. ') + (m.notes.length ? m.notes.join(' ') : ''));
+    } catch { setMsg('Could not build the email.'); }
     setBusy(false);
   }
-  return <span style={{ whiteSpace: 'nowrap' }}><button className="btn sm" disabled={busy || !propertyId} onClick={() => go('mail')} title="Opens a draft in your email app">Email</button> <button className="btn sm" disabled={busy || !propertyId} onClick={() => go('gmail')} title="Opens a draft in Gmail">Gmail</button>{msg && <span className="hint" style={{ display: 'block' }}>{msg}</span>}</span>;
+  const b = (k: 'mail' | 'gmail' | 'outlook', l: string, t: string) => <button className="btn sm" disabled={busy || !propertyId} onClick={() => go(k)} title={t}>{l}</button>;
+  return <span style={{ display: 'inline-block', maxWidth: 260 }}><span style={{ whiteSpace: 'nowrap' }}>{b('gmail', 'Gmail', 'Opens a draft in Gmail (new tab)')} {b('outlook', 'Outlook', 'Opens a draft in Outlook on the web (new tab)')} {b('mail', 'Mail app', 'Opens a draft in your computer\'s default email app')}</span>{link && <a style={{ display: 'block' }} href={link.url} target="_blank" rel="noreferrer">{link.label}</a>}{msg && <span className="hint" style={{ display: 'block', whiteSpace: 'normal' }}>{msg}</span>}</span>;
 }
 
-export function DriveLogPanel({ drives, people, profileId, opps, onAdd, onNew, defaultOpp, propertyId }: { propertyId?: string; defaultOpp?: string; drives: Drive[]; people: Record<string, string>; profileId: string | null; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onNew?: () => void }) {
+export function DriveLogPanel({ drives, people, profileId, onAdd, onNew, defaultOpp, propertyId }: { propertyId?: string; defaultOpp?: string; drives: Drive[]; people: Record<string, string>; profileId: string | null; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onNew?: () => void }) {
   const [form, setForm] = useState(false);
   const [d, setD] = useState({ drive_date: new Date().toISOString().slice(0, 10), driven_by: profileId ?? '', crew: '', time_driven: '', notes: '', photos_url: '', doc_url: '', opportunity_id: defaultOpp ?? '' });
   const [msg, setMsg] = useState('');
   function save() {
     if (!d.crew) { setMsg('Choose whether a crew was on site.'); return; }
-    if (!d.time_driven.trim()) { setMsg('Enter the time of day you drove the property.'); return; }
     if (d.photos_url && !/^https?:\/\//i.test(d.photos_url)) { setMsg('The photos link must start with http.'); return; }
-    onAdd({ drive_date: d.drive_date, driven_by: d.driven_by || null, crew_on_site: d.crew === 'yes', time_driven: d.time_driven.trim(), notes: d.notes || null, photos_url: d.photos_url || null, doc_url: d.doc_url || null, opportunity_id: d.opportunity_id || null });
+    onAdd({ drive_date: d.drive_date, driven_by: d.driven_by || null, crew_on_site: d.crew === 'yes', time_driven: d.time_driven.trim(), notes: d.notes || null, photos_url: d.photos_url || null, doc_url: d.doc_url || null, opportunity_id: defaultOpp || null });
     setForm(false); setMsg(''); setD({ ...d, time_driven: '', notes: '', photos_url: '', doc_url: '', crew: '' });
   }
   return (
@@ -71,8 +72,7 @@ export function DriveLogPanel({ drives, people, profileId, opps, onAdd, onNew, d
           <label>Date<input type="date" value={d.drive_date} onChange={(e) => setD({ ...d, drive_date: e.target.value })} /></label>
           <label>Driven by<select value={d.driven_by} onChange={(e) => setD({ ...d, driven_by: e.target.value })}><option value="">—</option>{Object.entries(people).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
           <label>Crew on site? (required)<select value={d.crew} onChange={(e) => setD({ ...d, crew: e.target.value })}><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label>
-          <label>Time driven (required)<input type="time" value={d.time_driven} onChange={(e) => setD({ ...d, time_driven: e.target.value })} /></label>
-          {opps.length > 0 && <label>Opportunity<select value={d.opportunity_id} onChange={(e) => setD({ ...d, opportunity_id: e.target.value })}><option value="">Whole property</option>{opps.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select></label>}
+          <label>Time driven<input type="time" value={d.time_driven} onChange={(e) => setD({ ...d, time_driven: e.target.value })} /></label>
           <label>Link to photos<input placeholder="https://…" value={d.photos_url} onChange={(e) => setD({ ...d, photos_url: e.target.value })} /></label>
           <label>Link to document<input placeholder="https://…" value={d.doc_url} onChange={(e) => setD({ ...d, doc_url: e.target.value })} /></label>
         </div>
@@ -95,7 +95,7 @@ export function QuickLinksBar({ propertyId, opportunityId }: { propertyId: strin
   const load = useCallback(async () => {
     const [n, d, g] = await Promise.all([supabase.from('notes').select('*').eq('property_id', propertyId).order('created_at', { ascending: false }), supabase.from('documents').select('*').eq('property_id', propertyId).order('created_at', { ascending: false }), supabase.from('drive_logs').select('*').eq('property_id', propertyId).order('drive_date', { ascending: false })]);
     const mine = (x: { opportunity_id?: string | null }) => !x.opportunity_id || x.opportunity_id === opportunityId;
-    setNotes(((n.data ?? []) as Note[]).filter(mine)); setDocs(((d.data ?? []) as Doc[]).filter(mine)); setDrives(((g.data ?? []) as Drive[]).filter(mine));
+    setNotes(((n.data ?? []) as Note[]).filter(mine)); setDocs(((d.data ?? []) as Doc[]).filter(mine)); setDrives((g.data ?? []) as Drive[]);
   }, [propertyId, opportunityId]);
   useEffect(() => { void load(); void supabase.from('profiles').select('id,email,full_name').then(({ data }) => { const m: Record<string, string> = {}; (data ?? []).forEach((x) => { m[x.id as string] = displayName(x); }); setPeople(m); }); }, [load]);
   return <QuickLinks notes={notes} docs={docs} drives={drives} people={people} profileId={profile?.id ?? null} propertyId={propertyId} opps={[]} onAdd={async (x) => { await supabase.from('drive_logs').insert({ property_id: propertyId, ...x, opportunity_id: opportunityId }); await load(); }}

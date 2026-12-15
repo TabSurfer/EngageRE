@@ -27,7 +27,7 @@ export default function DriveLog() {
   const shown = useMemo(() => rows.filter((r) => (!who || r.driven_by === who) && (!from || r.drive_date >= from) &&
     (!q.trim() || `${r.properties?.street ?? ''} ${r.properties?.city ?? ''} ${r.notes ?? ''} ${r.name}`.toLowerCase().includes(q.trim().toLowerCase()))), [rows, who, from, q]);
   const save = async () => {
-    if (!form?.property || !form.time.trim() || !form.crew) { setErr('Choose a property, whether a crew was on site, and the time driven.'); return; }
+    if (!form?.property || !form.crew) { setErr('Choose a property and whether a crew was on site.'); return; }
     const { error } = await supabase.from('drive_logs').insert({ property_id: form.property, drive_date: form.date || today(), driven_by: form.by || profile?.id || null, crew_on_site: form.crew === 'Yes', time_driven: form.time.trim(), notes: form.notes || null, photos_url: form.photos || null, doc_url: form.doc || null });
     if (error) { setErr(error.message); return; }
     setForm(null); setErr(''); await load();
