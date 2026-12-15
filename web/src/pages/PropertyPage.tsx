@@ -250,9 +250,9 @@ export default function PropertyPage() {
                 <div className="kv g"><span className="lbl">Est. value</span><b>{mon(d.val)}</b></div>
                 <div className="kv a"><span className="lbl">Est. rehab</span><b>{mon(d.rehab)}</b></div>
                 <div className="kv"><span className="lbl">Occupancy</span><b>{dash(d.occ)}</b></div>
-                <div className="kv"><span className="lbl">Listed</span><b>{d.listed === 'Yes' ? <>{mon(d.listPrice)} <span className="s" style={{ fontWeight: 500 }}>DOM {dash(d.dom)}</span></> : 'No'}</b></div>
+                <div className="kv"><span className="lbl">Listed</span><b>{d.listed === 'Yes' ? <>{mon(d.listPrice)} <span className="s" style={{ fontWeight: 500 }}>DOM {isIso(d.listDate) ? Math.max(Math.floor((Date.now() - Date.parse(d.listDate + 'T00:00:00')) / 86400000), 0) : dash(d.dom)}</span></> : 'No'}</b></div>
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 18px', fontSize: 12, color: '#556070' }}><span>Zillow {mon(d.zillow)}</span><span>PR Est. value {mon(d.pr)}</span><span>CRR Est. value {mon(d.crr)}</span></div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 18px', fontSize: 12, color: '#556070' }}><span>Zillow {mon(d.zillow)} <a href={`https://www.zillow.com/homes/${encodeURIComponent([p.street, p.city, p.state, p.zip].filter(Boolean).join(' ').replace(/\s+/g, '-'))}_rb/`} target="_blank" rel="noreferrer">Open on Zillow ↗</a></span><span>PR Est. value {mon(d.pr)}</span><span>CRR Est. value {mon(d.crr)}</span></div>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span className="lbl">Drive notes · {latestDrive ? `${when(latestDrive.created_at)} · ${latestDrive.author_id ? people[latestDrive.author_id] ?? '' : ''}` : '—'}</span>
               <div style={{ fontSize: 13, lineHeight: 1.5, color: '#1F2937' }}>{latestDrive ? latestDrive.body : 'Add a drive note under Notes in Section 6.'}</div></div>

@@ -54,7 +54,7 @@ const normA = (a: string) => a.toUpperCase().replace(/[.,#]/g, ' ').replace(/\s+
 const normApn = (a: string) => a.toLowerCase().replace(/[^a-z0-9]/g, '');
 const iso = (v: string) => { const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : v; };
 
-interface Existing { id: string; street: string; city: string; apn: string | null; radar_id: string | null; data: Record<string, string> | null }
+interface Existing { id: string; street: string; city: string; zip: string | null; owner_name: string | null; apn: string | null; radar_id: string | null; data: Record<string, string> | null }
 type Kind = 'new' | 'upd' | 'dup' | 'review' | 'blocked';
 interface RowR { n: number; v: Partial<Record<FieldKey, string>>; kind: Kind; why: string; match?: Existing; inc: boolean }
 interface Hist { id: string; source: string; file_name: string | null; created_at: string; created_by: string | null; new_count: number; updated_count: number; skipped_count: number }
@@ -67,7 +67,7 @@ export default function Import() {
   const [grid, setGrid] = useState<string[][]>([]); const [map, setMap] = useState<Partial<Record<FieldKey, string>>>({}); 
   const [rows, setRows] = useState<RowR[]>([]); const [noAddr, setNoAddr] = useState(0);
   const [counties, setCounties] = useState<string[]>([]); const [existing, setExisting] = useState<Existing[]>([]);
-  const [tab, setTab] = useState<Kind | 'all'>('all'); const [busy, setBusy] = useState(''); const [done, setDone] = useState<{ added: string[]; updated: string[]; failed: string[] } | null>(null);
+  const [tab, setTab] = useState<Kind | 'all'>('all'); const [busy, setBusy] = useState(''); const [done, setDone] = useState<{ added: string[]; updated: string[]; unchanged: string[]; failed: string[] } | null>(null);
   const [hist, setHist] = useState<Hist[]>([]); const [people, setPeople] = useState<Record<string, string>>({});
   const file = useRef<HTMLInputElement>(null);
 
@@ -93,7 +93,7 @@ export default function Import() {
   async function review(g: string[][], m: Partial<Record<FieldKey, string>>) {
     setBusy('Checking against existing properties…'); setErr('');
     if (!m.street) { setBusy(''); setErr('Choose which column holds the street address.'); return; }
-    const ex = await supabase.from('properties').select('id,street,city,apn,radar_id,data');
+    const ex = await supabase.from('properties').select('id,street,city,zip,owner_name,apn,radar_id,data');
     if (ex.error) { setBusy(''); setErr(ex.error.message); return; }
     const E = (ex.data ?? []) as Existing[]; setExisting(E);
     const h = g[0].map((x) => x.trim()); const get = (r: string[], k: FieldKey) => { const col = m[k]; const i = col ? h.indexOf(col) : -1; return i >= 0 ? (r[i] ?? '').trim() : ''; };
@@ -108,9 +108,9 @@ export default function Import() {
       let kind: Kind = 'new', why = 'Not in the system yet'; let match: Existing | undefined;
       const key = rid || apn || ak;
       if (seen.has(key)) { kind = 'dup'; why = 'Same property appears earlier in this file'; }
-      else if (rid && byRadar.has(rid)) { kind = 'upd'; match = byRadar.get(rid); why = 'Already in the system (matched on Radar ID)'; }
-      else if (apn && byApn.has(apn)) { kind = 'upd'; match = byApn.get(apn); why = 'Already in the system (matched on APN)'; }
-      else if (byAddr.has(ak)) { kind = 'upd'; match = byAddr.get(ak); why = 'Already in the system (matched on address)'; }
+      else if (rid && byRadar.has(rid)) { kind = 'upd'; match = byRadar.get(rid); why = 'Already in the system (matched on Radar ID). Missing data will be filled in; existing data is kept.'; }
+      else if (apn && byApn.has(apn)) { kind = 'upd'; match = byApn.get(apn); why = 'Already in the system (matched on APN). Missing data will be filled in; existing data is kept.'; }
+      else if (byAddr.has(ak)) { kind = 'upd'; match = byAddr.get(ak); why = 'Already in the system (matched on address). Missing data will be filled in; existing data is kept.'; }
       else if (!v.city) { kind = 'blocked'; why = 'No city'; }
       else if (!v.county || !counties.includes(v.county)) { kind = 'blocked'; why = v.county ? `County "${v.county}" is not in the Settings county list` : 'No county in the file'; }
       else if (!rid && !apn) { kind = 'review'; why = 'No Radar ID or APN, so it cannot be matched. Include it to add it as new.'; }
@@ -125,11 +125,25 @@ export default function Import() {
   const toDo = rows.filter((r) => r.inc && r.kind !== 'dup' && r.kind !== 'blocked');
 
   async function run() {
-    setBusy('Importing…'); setErr(''); const added: string[] = [], updated: string[] = [], failed: string[] = [];
+    setBusy('Importing…'); setErr(''); const added: string[] = [], updated: string[] = [], unchanged: string[] = [], failed: string[] = [];
+    // Fills in what is missing. Anything already on the record is left alone.
     const patchFor = (r: RowR, cur: Existing | null) => {
-      const data: Record<string, string> = { ...(cur?.data ?? {}) };
-      FIELDS.forEach((f) => { if (!COLUMN_FIELDS.includes(f.k) && r.v[f.k]) data[f.k] = r.v[f.k]!; });
-      return { data, owner_name: r.v.owner_name || undefined, radar_id: r.v.radar_id && !cur?.radar_id ? r.v.radar_id : undefined, apn: r.v.apn && !cur?.apn ? r.v.apn : undefined, zip: r.v.zip || undefined };
+      const have: Record<string, string> = { ...(cur?.data ?? {}) }; const data: Record<string, string> = {}; let changed = false;
+      const put = (k: string, v: string | undefined) => { if (v && !(have[k] ?? '').toString().trim()) { data[k] = v; changed = true; } };
+      FIELDS.forEach((f) => { if (!COLUMN_FIELDS.includes(f.k)) put(f.k, r.v[f.k]); });
+      put('pr', r.v.radarVal);                                           // Section 5 "PR Est. value"
+      const listed = /^(1|y|yes|true)$/i.test((r.v.radarListed ?? '').trim());
+      if (listed && r.v.radarListPrice) {                                // Section 5 "Listed"
+        if (have.listed !== 'Yes') { data.listed = 'Yes'; changed = true; }
+        put('listPrice', r.v.radarListPrice); put('dom', r.v.radarDom);
+        const dom = Number(r.v.radarDom); if (Number.isFinite(dom) && dom >= 0) put('listDate', new Date(Date.now() - dom * 86400000).toISOString().slice(0, 10));
+      }
+      const col: Record<string, string> = {};
+      if (r.v.owner_name && !cur?.owner_name) col.owner_name = r.v.owner_name;
+      if (r.v.radar_id && !cur?.radar_id) col.radar_id = r.v.radar_id;
+      if (r.v.apn && !cur?.apn) col.apn = r.v.apn;
+      if (r.v.zip && !cur?.zip) col.zip = r.v.zip;
+      return { changed: changed || Object.keys(col).length > 0, patch: { ...col, ...(changed ? { data: { ...have, ...data } } : {}) } };
     };
     const clean = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined));
     let i = 0, finished = 0;
@@ -137,20 +151,22 @@ export default function Import() {
       const a = `${r.v.street}, ${r.v.city}`;
       try {
         if (r.match) {
-          const e = await supabase.from('properties').update(clean(patchFor(r, r.match))).eq('id', r.match.id); if (e.error) throw e.error; updated.push(a); return;
+          const pf = patchFor(r, r.match); if (!pf.changed) { unchanged.push(a); return; }
+          const e = await supabase.from('properties').update(clean(pf.patch)).eq('id', r.match.id); if (e.error) throw e.error; updated.push(a); return;
         }
         const res = await supabase.rpc('add_property', { p_street: r.v.street, p_city: r.v.city, p_state: r.v.state || 'CA', p_zip: r.v.zip || null, p_apn: r.v.apn || null, p_owner: r.v.owner_name || null, p_county: r.v.county });
         if (res.error) throw res.error;
         const out = res.data as { status: string; property_id: string };
         const cur = out.status === 'exists' ? existing.find((x) => x.id === out.property_id) ?? null : null;
-        const e = await supabase.from('properties').update(clean(patchFor(r, cur))).eq('id', out.property_id); if (e.error) throw e.error;
-        (out.status === 'exists' ? updated : added).push(a);
+        const pf = patchFor(r, cur);
+        if (pf.changed) { const e = await supabase.from('properties').update(clean(pf.patch)).eq('id', out.property_id); if (e.error) throw e.error; }
+        if (out.status === 'exists') (pf.changed ? updated : unchanged).push(a); else added.push(a);
       } catch (x) { failed.push(`${a}: ${(x as { message?: string }).message ?? 'failed'}`); }
     }
     const queue = toDo.slice(); const worker = async () => { while (i < queue.length) { const r = queue[i++]; await one(r); finished++; setBusy(`Importing ${finished} of ${queue.length}…`); } };
     await Promise.all([worker(), worker(), worker(), worker()]);
     await supabase.from('import_runs').insert({ source: source === 'radar' ? 'Property Radar' : 'CSV', file_name: fileName, new_count: added.length, updated_count: updated.length, skipped_count: rows.length - toDo.length + failed.length });
-    setDone({ added, updated, failed }); setStep(3); setBusy(''); void loadHist();
+    setDone({ added, updated, unchanged, failed }); setStep(3); setBusy(''); void loadHist();
   }
   const reset = () => { setStep(1); setGrid([]); setRows([]); setFileName(''); setDone(null); setErr(''); setMap({}); if (file.current) file.current.value = ''; };
 
@@ -196,9 +212,9 @@ export default function Import() {
 
       {step === 3 && done && <div className="card pad stack">
         <b style={{ fontSize: 16 }}>Import finished</b>
-        <span>{done.added.length} added · {done.updated.length} updated{done.failed.length ? ` · ${done.failed.length} failed` : ''}. Added properties have no opportunity; find them in <Link to="/properties">Properties</Link> and create one when you are ready.</span>
+        <span>{done.added.length} added · {done.updated.length} updated with missing data · {done.unchanged.length} already complete{done.failed.length ? ` · ${done.failed.length} failed` : ''}. Added properties have no opportunity; find them in <Link to="/properties">Properties</Link> and create one when you are ready.</span>
         {done.failed.length > 0 && <div className="err">{done.failed.map((f) => <div key={f}>{f}</div>)}</div>}
-        <div style={{ maxHeight: 300, overflow: 'auto' }}><table className="grid"><tbody>{done.added.map((a) => <tr key={'a' + a}><td>{a}</td><td><span className="tag" style={{ background: TAG.new[1] }}>Added</span></td></tr>)}{done.updated.map((a) => <tr key={'u' + a}><td>{a}</td><td><span className="tag" style={{ background: TAG.upd[1] }}>Updated</span></td></tr>)}</tbody></table></div>
+        <div style={{ maxHeight: 300, overflow: 'auto' }}><table className="grid"><tbody>{done.added.map((a) => <tr key={'a' + a}><td>{a}</td><td><span className="tag" style={{ background: TAG.new[1] }}>Added</span></td></tr>)}{done.updated.map((a) => <tr key={'u' + a}><td>{a}</td><td><span className="tag" style={{ background: TAG.upd[1] }}>Filled in</span></td></tr>)}{done.unchanged.map((a) => <tr key={'c' + a}><td>{a}</td><td><span className="tag">Already complete</span></td></tr>)}</tbody></table></div>
         <div className="row"><button className="btn pri" onClick={reset}>Import another file</button><Link className="btn" to="/properties" style={{ textDecoration: 'none' }}>Go to Properties</Link></div>
       </div>}
 
