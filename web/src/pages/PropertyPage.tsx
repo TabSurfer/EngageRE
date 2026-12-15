@@ -343,7 +343,7 @@ export default function PropertyPage() {
         <div className="sbody">
           {tab === 'notes' && <Notes key={cur?.id} defaultOpp={cur?.id ?? ''} notes={notesO} people={people} opps={opps} onAdd={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, author_id: profile?.id, ...n }))} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} />}
           {tab === 'docs' && <Docs docs={docsO} types={docTypes} onAdd={(x) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...x }))} onDel={(did) => op(() => supabase.from('documents').delete().eq('id', did))} />}
-          {tab === 'drives' && <DriveLogPanel key={cur?.id} defaultOpp={cur?.id ?? ''} drives={drivesO} people={people} profileId={profile?.id ?? null} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x }))} />}
+          {tab === 'drives' && <DriveLogPanel propertyId={p.id} key={cur?.id} defaultOpp={cur?.id ?? ''} drives={drivesO} people={people} profileId={profile?.id ?? null} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x }))} />}
         </div>
       </div>
 

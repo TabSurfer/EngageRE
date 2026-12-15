@@ -3,15 +3,16 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { displayName } from '../lib/types';
 import { fmtDate } from '../lib/dates';
+import { buildDriveEmail, mailtoUrl, gmailUrl } from '../lib/driveEmail';
 
 export interface OppRef { id: string; label: string }
 export const when = (s: string) => new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 export interface Note { id: string; body: string; note_type: string | null; created_at: string; author_id: string | null; pin: 'None' | 'Alert' | 'Critical'; notify_profile: string | null; opportunity_id: string | null }
-export interface Drive { id: string; name: string; drive_date: string; driven_by: string | null; crew_on_site: boolean; time_driven: string; notes: string | null; photos_url: string | null; doc_url: string | null; opportunity_id: string | null }
+export interface Drive { id: string; name: string; drive_date: string; driven_by: string | null; crew_on_site: boolean; time_driven: string; notes: string | null; photos_url: string | null; doc_url: string | null; opportunity_id: string | null; property_id?: string }
 export interface Doc { id: string; name: string; url: string; doc_type: string | null; note: string | null; created_at: string; opportunity_id?: string | null }
 
 type QL = '' | 'notes' | 'attach' | 'photos' | 'drives';
-export function QuickLinks({ notes, docs, drives, people, profileId, opps, onAdd, onAddNote, onAddDoc }: { notes: Note[]; docs: Doc[]; drives: Drive[]; people: Record<string, string>; profileId: string | null; propertyId?: string; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onAddNote?: (n: { body: string; note_type: string }) => void; onAddDoc?: (d: { name: string; url: string; doc_type: string }) => void }) {
+export function QuickLinks({ notes, docs, drives, people, profileId, propertyId, opps, onAdd, onAddNote, onAddDoc }: { notes: Note[]; docs: Doc[]; drives: Drive[]; people: Record<string, string>; profileId: string | null; propertyId?: string; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onAddNote?: (n: { body: string; note_type: string }) => void; onAddDoc?: (d: { name: string; url: string; doc_type: string }) => void }) {
   const [pin, setPin] = useState<QL>('');
   const [hov, setHov] = useState<QL>('');
   const open: QL = pin || hov;
@@ -28,13 +29,31 @@ export function QuickLinks({ notes, docs, drives, people, profileId, opps, onAdd
     {open === 'notes' && <table className="grid"><thead><tr><th>Date</th><th>Type</th><th>Note</th></tr></thead><tbody>{notes.map((n) => <tr key={n.id}><td>{when(n.created_at)}</td><td>{n.note_type}{n.pin !== 'None' ? ' · ' + n.pin : ''}</td><td>{n.body}</td></tr>)}{!notes.length && <tr><td colSpan={3} className="hint">No notes.</td></tr>}</tbody></table>}
     {open === 'attach' && <table className="grid"><thead><tr><th>Name</th><th>Type</th><th>Added</th></tr></thead><tbody>{attach.map((x) => <tr key={x.id}><td><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></td><td>{x.doc_type}</td><td>{when(x.created_at)}</td></tr>)}{!attach.length && <tr><td colSpan={3} className="hint">No attachments.</td></tr>}</tbody></table>}
     {open === 'photos' && <table className="grid"><thead><tr><th>Name</th><th>From</th></tr></thead><tbody>{photos.map((x) => <tr key={x.k}><td><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></td><td>{x.from}</td></tr>)}{!photos.length && <tr><td colSpan={2} className="hint">No photo links.</td></tr>}</tbody></table>}
-    {open === 'drives' && <DriveLogPanel drives={drives} people={people} profileId={profileId} opps={opps} onAdd={onAdd} onNew={() => setPin('drives')} />}
+    {open === 'drives' && <DriveLogPanel propertyId={propertyId} drives={drives} people={people} profileId={profileId} opps={opps} onAdd={onAdd} onNew={() => setPin('drives')} />}
   </div>}
   </div>);
 }
 
 
-export function DriveLogPanel({ drives, people, profileId, opps, onAdd, onNew, defaultOpp }: { defaultOpp?: string; drives: Drive[]; people: Record<string, string>; profileId: string | null; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onNew?: () => void }) {
+/** "Email" and "Gmail" buttons on a drive log: opens a drafted plain-text update (rehab manager, record owner, investors). Nothing is stored. */
+export function DriveEmailButtons({ drive, propertyId, drivenByName }: { drive: Drive; propertyId: string | undefined; drivenByName: string }) {
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  async function go(kind: 'mail' | 'gmail') {
+    if (!propertyId) return;
+    setBusy(true); setMsg('');
+    const w = kind === 'gmail' ? window.open('', '_blank') : null; // opened first so the browser does not block it
+    try {
+      const m = await buildDriveEmail(drive, propertyId, drivenByName);
+      if (kind === 'gmail' && w) w.location.href = gmailUrl(m); else if (kind === 'mail') window.location.href = mailtoUrl(m);
+      if (!m.to.length) setMsg('No recipient emails found — add them in the draft.');
+      else if (m.missingEmails.length) setMsg('No email on file for ' + m.missingEmails.join(', ') + '.');
+    } catch { w?.close(); setMsg('Could not build the email.'); }
+    setBusy(false);
+  }
+  return <span style={{ whiteSpace: 'nowrap' }}><button className="btn sm" disabled={busy || !propertyId} onClick={() => go('mail')} title="Opens a draft in your email app">Email</button> <button className="btn sm" disabled={busy || !propertyId} onClick={() => go('gmail')} title="Opens a draft in Gmail">Gmail</button>{msg && <span className="hint" style={{ display: 'block' }}>{msg}</span>}</span>;
+}
+
+export function DriveLogPanel({ drives, people, profileId, opps, onAdd, onNew, defaultOpp, propertyId }: { propertyId?: string; defaultOpp?: string; drives: Drive[]; people: Record<string, string>; profileId: string | null; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onNew?: () => void }) {
   const [form, setForm] = useState(false);
   const [d, setD] = useState({ drive_date: new Date().toISOString().slice(0, 10), driven_by: profileId ?? '', crew: '', time_driven: '', notes: '', photos_url: '', doc_url: '', opportunity_id: defaultOpp ?? '' });
   const [msg, setMsg] = useState('');
@@ -62,10 +81,10 @@ export function DriveLogPanel({ drives, people, profileId, opps, onAdd, onNew, d
         {msg && <span className="err">{msg}</span>}
         <div className="row"><button className="btn pri" onClick={save}>Save</button><button className="btn" onClick={() => setForm(false)}>Cancel</button></div>
       </div>}
-      <table className="grid"><thead><tr><th>Drive</th><th>Date</th><th>Driven by</th><th>Crew</th><th>Time</th><th>Links</th><th>Notes</th></tr></thead><tbody>{drives.map((x) => (
+      <table className="grid"><thead><tr><th>Drive</th><th>Date</th><th>Driven by</th><th>Crew</th><th>Time</th><th>Links</th><th>Notes</th><th>Send update</th></tr></thead><tbody>{drives.map((x) => (
         <tr key={x.id}><td>{x.name}</td><td>{fmtDate(x.drive_date)}</td><td>{x.driven_by ? people[x.driven_by] ?? '' : ''}</td><td>{x.crew_on_site ? 'Yes' : 'No'}</td><td>{x.time_driven}</td>
-          <td>{x.photos_url && <a href={x.photos_url} target="_blank" rel="noreferrer">Photos</a>} {x.doc_url && <a href={x.doc_url} target="_blank" rel="noreferrer">Document</a>}</td><td>{x.notes}</td></tr>))}
-        {!drives.length && <tr><td colSpan={7} className="hint">No drive logs yet.</td></tr>}</tbody></table></div>
+          <td>{x.photos_url && <a href={x.photos_url} target="_blank" rel="noreferrer">Photos</a>} {x.doc_url && <a href={x.doc_url} target="_blank" rel="noreferrer">Document</a>}</td><td>{x.notes}</td><td><DriveEmailButtons drive={x} propertyId={x.property_id ?? propertyId} drivenByName={x.driven_by ? people[x.driven_by] ?? '' : ''} /></td></tr>))}
+        {!drives.length && <tr><td colSpan={8} className="hint">No drive logs yet.</td></tr>}</tbody></table></div>
   );
 }
 
@@ -80,7 +99,7 @@ export function QuickLinksBar({ propertyId, opportunityId }: { propertyId: strin
     setNotes(((n.data ?? []) as Note[]).filter(mine)); setDocs(((d.data ?? []) as Doc[]).filter(mine)); setDrives(((g.data ?? []) as Drive[]).filter(mine));
   }, [propertyId, opportunityId]);
   useEffect(() => { void load(); void supabase.from('profiles').select('id,email,full_name').then(({ data }) => { const m: Record<string, string> = {}; (data ?? []).forEach((x) => { m[x.id as string] = displayName(x); }); setPeople(m); }); }, [load]);
-  return <QuickLinks notes={notes} docs={docs} drives={drives} people={people} profileId={profile?.id ?? null} opps={[]} onAdd={async (x) => { await supabase.from('drive_logs').insert({ property_id: propertyId, ...x, opportunity_id: opportunityId }); await load(); }}
+  return <QuickLinks notes={notes} docs={docs} drives={drives} people={people} profileId={profile?.id ?? null} propertyId={propertyId} opps={[]} onAdd={async (x) => { await supabase.from('drive_logs').insert({ property_id: propertyId, ...x, opportunity_id: opportunityId }); await load(); }}
     onAddNote={async (n) => { await supabase.from('notes').insert({ property_id: propertyId, opportunity_id: opportunityId, author_id: profile?.id, pin: 'None', ...n }); await load(); }}
     onAddDoc={async (d) => { await supabase.from('documents').insert({ property_id: propertyId, opportunity_id: opportunityId, ...d }); await load(); }} />;
 }

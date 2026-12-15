@@ -19,3 +19,5 @@ label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;
 .link{background:none;border:none;color:#1D4ED8;cursor:pointer;font:inherit}
 
 .listsgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(380px,1fr));gap:14px}.chip.on{background:#1E3A8A;color:#fff;border-color:#1E3A8A}select{height:34px;border:1px solid #CBD3E1;border-radius:9px;padding:0 8px;font:inherit;background:#fff}.wrap{flex-wrap:wrap}
+
+.btn.sm{height:26px;padding:0 9px;font-size:12px;border-radius:7px}

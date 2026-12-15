@@ -4,8 +4,9 @@ import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { displayName } from '../lib/types';
 import { useAuth } from '../lib/auth';
+import { DriveEmailButtons } from '../components/QuickLinks';
 
-interface D { id: string; name: string; drive_date: string; driven_by: string | null; crew_on_site: boolean; time_driven: string; notes: string | null; photos_url: string | null; doc_url: string | null; properties: { id: string; street: string; city: string; county: string | null } | null }
+interface D { id: string; name: string; drive_date: string; driven_by: string | null; crew_on_site: boolean; time_driven: string; notes: string | null; photos_url: string | null; doc_url: string | null; opportunity_id: string | null; properties: { id: string; street: string; city: string; county: string | null } | null }
 const today = () => new Date().toISOString().slice(0, 10);
 
 export default function DriveLog() {
@@ -15,7 +16,7 @@ export default function DriveLog() {
   const [who, setWho] = useState(''); const [from, setFrom] = useState(''); const [q, setQ] = useState('');
   const [form, setForm] = useState<Record<string, string> | null>(null); const [err, setErr] = useState('');
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('drive_logs').select('id,name,drive_date,driven_by,crew_on_site,time_driven,notes,photos_url,doc_url,properties(id,street,city,county)').order('drive_date', { ascending: false }).order('created_at', { ascending: false }).limit(500);
+    const { data, error } = await supabase.from('drive_logs').select('id,name,drive_date,driven_by,crew_on_site,time_driven,notes,photos_url,doc_url,opportunity_id,properties(id,street,city,county)').order('drive_date', { ascending: false }).order('created_at', { ascending: false }).limit(500);
     if (error) setErr(error.message); else setRows((data ?? []) as unknown as D[]);
   }, []);
   useEffect(() => {
@@ -52,11 +53,12 @@ export default function DriveLog() {
         <label>Search<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Address, notes, drive name" /></label>
       </div>
       <span className="hint">{shown.length} drives</span>
-      <table className="grid"><thead><tr><th>Drive</th><th>Date</th><th>Property</th><th>Driven by</th><th>Crew</th><th>Time</th><th>Notes</th><th>Links</th></tr></thead><tbody>
+      <table className="grid"><thead><tr><th>Drive</th><th>Date</th><th>Property</th><th>Driven by</th><th>Crew</th><th>Time</th><th>Notes</th><th>Links</th><th>Send update</th></tr></thead><tbody>
         {shown.map((r) => <tr key={r.id}><td>{r.name}</td><td>{fmtDate(r.drive_date)}</td><td>{r.properties ? <Link to={`/properties/${r.properties.id}`}><b>{r.properties.street}</b>, {r.properties.city}</Link> : '—'}</td>
           <td>{r.driven_by ? people[r.driven_by] ?? '' : '—'}</td><td>{r.crew_on_site ? 'Yes' : 'No'}</td><td>{r.time_driven}</td><td>{r.notes}</td>
-          <td>{r.photos_url && <a href={r.photos_url} target="_blank" rel="noreferrer">Photos</a>}{r.photos_url && r.doc_url ? ' · ' : ''}{r.doc_url && <a href={r.doc_url} target="_blank" rel="noreferrer">Doc</a>}</td></tr>)}
-        {!shown.length && <tr><td colSpan={8} className="hint">No drives match.</td></tr>}
+          <td>{r.photos_url && <a href={r.photos_url} target="_blank" rel="noreferrer">Photos</a>}{r.photos_url && r.doc_url ? ' · ' : ''}{r.doc_url && <a href={r.doc_url} target="_blank" rel="noreferrer">Doc</a>}</td>
+          <td><DriveEmailButtons drive={r} propertyId={r.properties?.id} drivenByName={r.driven_by ? people[r.driven_by] ?? '' : ''} /></td></tr>)}
+        {!shown.length && <tr><td colSpan={9} className="hint">No drives match.</td></tr>}
       </tbody></table>
     </div>);
 }
