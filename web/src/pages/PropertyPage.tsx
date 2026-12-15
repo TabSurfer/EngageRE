@@ -171,8 +171,7 @@ export default function PropertyPage() {
           {p.updated_at && <div style={{ fontSize: 13, color: '#556070' }}>Last updated <b style={{ color: '#0F172A' }}>{when(p.updated_at)}</b></div>}
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, flex: '1 1 240px', minWidth: 0 }}><span className="lbl">Special notes</span>
             {d.s1note && <span className="tagx" style={{ background: '#EEF1F6' }}>{d.s1note}</span>}
-            {pins.map((n) => <span key={n.id} className="tagx" style={n.pin === 'Critical' ? { background: '#FEECEB', color: '#7A1710', border: '1px solid #F6B8B3' } : { background: '#FFF8E6', color: '#7A5200', border: '1px solid #F4D58A' }}>⚠ {n.body.length > 60 ? n.body.slice(0, 59) + '…' : n.body}</span>)}
-            {!pins.length && !d.s1note && <span style={{ fontSize: 13, color: '#667085' }}>None pinned</span>}</div>
+            {!d.s1note && <span style={{ fontSize: 13, color: '#667085' }}>None</span>}</div>
           {opps.length > 0 && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="lbl">Showing</span><div className="seg">{opps.map((o) => <button key={o.id} className={cur?.id === o.id ? 'on' : ''} onClick={() => setSel(o.id)}>{shortLabel(o)}</button>)}</div></div>}
           <button className="bt" onClick={openPop}>Edit</button>
         </div>
@@ -348,7 +347,7 @@ export default function PropertyPage() {
         <div className="sbody">
           {tab === 'rehab' && (cur ? <RehabTab key={cur.id} opp={cur} propertyId={p.id} /> : <span className="hint">Create an opportunity to see its rehab.</span>)}
           {tab === 'sales' && (cur ? <SalesTab key={cur.id} opp={cur} /> : <span className="hint">Create an opportunity to see its listing.</span>)}
-          {tab === 'notes' && <Notes key={cur?.id} defaultOpp={cur?.id ?? ''} notes={notesO} people={people} opps={opps} onAdd={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, author_id: profile?.id, ...n }))} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} />}
+          {tab === 'notes' && <Notes key={cur?.id} defaultOpp={cur?.id ?? ''} notes={notesO} people={people} opps={opps} onAdd={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, author_id: profile?.id, ...n }))} onEdit={(nid, v) => op(() => supabase.from('notes').update(v).eq('id', nid))} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} />}
           {tab === 'docs' && <Docs docs={docsO} types={docTypes} onAdd={(x) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...x }))} onDel={(did) => op(() => supabase.from('documents').delete().eq('id', did))} />}
           {tab === 'drives' && <DriveLogPanel propertyId={p.id} key={cur?.id} defaultOpp={cur?.id ?? ''} drives={drivesO} people={people} profileId={profile?.id ?? null} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x }))} />}
         </div>
@@ -473,23 +472,29 @@ function PinnedBars({ notes, people, onRemove }: { notes: Note[]; people: Record
       <button className="link" onClick={() => onRemove(n.id)}>Remove</button></div>))}</div>);
 }
 
-function Notes({ notes, people, opps, onAdd, onRemove, defaultOpp }: { defaultOpp?: string; notes: Note[]; people: Record<string, string>; opps: Opp[]; onAdd: (n: { body: string; note_type: string; pin: string; notify_profile: string | null; opportunity_id: string | null }) => void; onRemove: (id: string) => void }) {
+function Notes({ notes, people, opps, onAdd, onRemove, onEdit, defaultOpp }: { onEdit: (id: string, v: { body: string; note_type: string; pin: string }) => void; defaultOpp?: string; notes: Note[]; people: Record<string, string>; opps: Opp[]; onAdd: (n: { body: string; note_type: string; pin: string; notify_profile: string | null; opportunity_id: string | null }) => void; onRemove: (id: string) => void }) {
   const [f, setF] = useState({ body: '', note_type: 'Other', pin: 'None', notify: '', opp: defaultOpp ?? '' });
+  const [ed, setEd] = useState<{ id: string; body: string; note_type: string; pin: string } | null>(null);
   const send = () => { if (!f.body.trim()) return; onAdd({ body: f.body.trim(), note_type: f.note_type, pin: f.pin, notify_profile: f.pin === 'Alert' && f.notify ? f.notify : null, opportunity_id: f.opp || null }); setF({ ...f, body: '', pin: 'None', notify: '' }); };
   return (<div className="stack"><b>Notes ({notes.length})</b>
     <div className="row wrap">
       <select value={f.note_type} onChange={(e) => setF({ ...f, note_type: e.target.value })}>{['Drive', 'Inspection', 'Walked', 'Other'].map((t) => <option key={t}>{t}</option>)}</select>
       <select value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value })}><option value="None">No pin</option><option value="Alert">Alert</option><option value="Critical">Critical</option></select>
       {f.pin === 'Alert' && <select value={f.notify} onChange={(e) => setF({ ...f, notify: e.target.value })}><option value="">Also alert (Manager is always included)</option>{Object.entries(people).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
-      {opps.length > 0 && <select value={f.opp} onChange={(e) => setF({ ...f, opp: e.target.value })}><option value="">Whole property</option>{opps.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>}
+      {opps.length > 0 && <select value={f.opp} onChange={(e) => setF({ ...f, opp: e.target.value })}><option value="">Evergreen</option>{opps.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}</select>}
     </div>
     <div className="row"><input placeholder="Add a note" value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} /><button className="btn pri" disabled={!f.body.trim()} onClick={send}>Add</button></div>
     <span className="hint">Critical shows in a red bar at the top of the record until someone removes it. Alert shows in an amber bar and records who should be told. Emailing alerts is not switched on yet.</span>
     {notes.map((n) => <div key={n.id} className="row wrap" style={{ alignItems: 'flex-start' }}>
       <span className="hint" style={{ minWidth: 150 }}>{when(n.created_at)} · {n.author_id ? people[n.author_id] ?? '' : ''}</span>
       <span className="tag">{n.note_type ?? 'Other'}</span>{n.pin !== 'None' && <span className="tag" style={{ ...(n.pin === 'Critical' ? { background: '#FEECEB', color: '#7A1710' } : { background: '#FFF8E6', color: '#7A5200' }) }}>{n.pin}{n.pin === 'Alert' && n.notify_profile ? ' → ' + (people[n.notify_profile] ?? '') : ''}</span>}
-      {n.opportunity_id && <span className="hint">{opps.find((o) => o.id === n.opportunity_id)?.label}</span>}
-      <span style={{ flex: 1 }}>{n.body}</span><button className="link" onClick={() => onRemove(n.id)}>Remove</button></div>)}</div>);
+      <span className="hint">{n.opportunity_id ? opps.find((o) => o.id === n.opportunity_id)?.label : 'Evergreen'}</span>
+      {ed?.id === n.id ? <><span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <span className="row wrap"><select value={ed.note_type} onChange={(e) => setEd({ ...ed, note_type: e.target.value })}>{['Drive', 'Inspection', 'Walked', 'Other'].map((t) => <option key={t}>{t}</option>)}</select>
+          <select value={ed.pin} onChange={(e) => setEd({ ...ed, pin: e.target.value })}><option value="None">No pin</option><option value="Alert">Alert</option><option value="Critical">Critical</option></select></span>
+        <input value={ed.body} onChange={(e) => setEd({ ...ed, body: e.target.value })} /></span>
+        <button className="link" disabled={!ed.body.trim()} onClick={() => { onEdit(n.id, { body: ed.body.trim(), note_type: ed.note_type, pin: ed.pin }); setEd(null); }}>Save</button><button className="link" onClick={() => setEd(null)}>Cancel</button></>
+      : <><span style={{ flex: 1 }}>{n.body}</span><button className="link" onClick={() => setEd({ id: n.id, body: n.body, note_type: n.note_type ?? 'Other', pin: n.pin })}>Edit</button><button className="link" onClick={() => onRemove(n.id)}>Remove</button></>}</div>)}</div>);
 }
 
 function Docs({ docs, types, onAdd, onDel }: { docs: Doc[]; types: string[]; onAdd: (d: { name: string; url: string; doc_type: string | null }) => void; onDel: (id: string) => void }) {
