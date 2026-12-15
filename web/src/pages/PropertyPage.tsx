@@ -4,6 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { displayName } from '../lib/types';
 import Underwriting from './Underwriting';
+import { NEXT } from '../lib/nextSteps';
 import { UW_DEFAULT, model, money as umoney, num, type UwInputs } from '../lib/underwriting';
 import DealStages from './DealStages';
 import { fmtDate, isIso } from '../lib/dates';
@@ -19,7 +20,7 @@ import { stageIndex, type DsData } from '../lib/dealstages';
 import '../property.css';
 
 interface Prop { flag: 'none' | 'green' | 'yellow' | 'red'; id: string; street: string; unit: string | null; city: string; state: string; zip: string | null; apn: string | null; radar_id: string | null; county: string | null; owner_name: string | null; critical_note: string | null; access_notes: string | null; updated_at?: string; data: Record<string, string> }
-interface Opp { data: { uw?: Partial<UwInputs>; ds?: DsData; dd?: DdInfo; trk?: Partial<Tracker> } | null; id: string; label: string; type: string; outcome: string; stage: string; lost_reason: string | null; purchase_price: number | null; purchase_date: string | null; lead_source: string | null; source_detail: string | null; property_situation: string | null; deal_details: Record<string, string>; referrer_name: string | null; referral_fee: number | null; created_at: string }
+interface Opp { data: { uw?: Partial<UwInputs>; askHist?: { d: string; p: string }[]; stageAt?: string; resp?: Record<string, string>; ds?: DsData; dd?: DdInfo; trk?: Partial<Tracker> } | null; id: string; label: string; type: string; outcome: string; stage: string; lost_reason: string | null; purchase_price: number | null; purchase_date: string | null; lead_source: string | null; source_detail: string | null; property_situation: string | null; deal_details: Record<string, string>; referrer_name: string | null; referral_fee: number | null; created_at: string }
 interface OC { id: string; opportunity_id: string; role: string; name: string; company: string | null; phone: string | null; email: string | null; is_primary: boolean }
 
 const STAGES = ['Comp-ARV', 'Verbal Negotiation', 'Inspection', 'Offer Submitted', 'Acquisition Escrow'];
@@ -328,7 +329,9 @@ export default function PropertyPage() {
         <div className="sech"><span className="no">5</span><b>ARV &amp; Underwriting</b><span className="tagx op">This opportunity</span><span className="tagx sh">{cur.label}</span></div>
         <div className="sbody">
           {<Underwriting saved={cur.data?.uw} val={d.val ?? ''} rehab={d.rehab ?? ''}
-            onSaveOpp={(v) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), uw: v } }).eq('id', cur.id))}
+            askHist={cur.data?.askHist ?? []} nextDefault={NEXT[cur.stage] ?? ''} photos={docsO.filter((x) => x.doc_type === 'Photo link' && x.opportunity_id === cur.id).map((x) => ({ id: x.id, name: x.name, url: x.url }))}
+            onAddPhoto={(url) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur.id, name: 'Photos from agent / wholesaler', url, doc_type: 'Photo link' }))}
+            onSaveOpp={(v, hist) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), uw: v, askHist: hist } }).eq('id', cur.id))}
             onSaveShared={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, val: v.val, rehab: v.rehab } }).eq('id', p.id))} />}
           <DealStages saved={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} cur={stageIndex(cur.stage, cur.outcome)}
             bought={cur.outcome === 'open' ? null : { price: cur.purchase_price, date: cur.purchase_date }} vendors={vendors} investors={investors}

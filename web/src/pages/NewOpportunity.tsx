@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { dealStart } from '../lib/nextSteps';
 import { useAuth } from '../lib/auth';
 import CrmSelect from '../components/CrmSelect';
 import { displayName, type PropertyRow } from '../lib/types';
@@ -43,7 +44,7 @@ export default function NewOpportunity() {
   const [lead, setLead] = useState('');
   const [leadD, setLeadD] = useState('');
   const [sit, setSit] = useState('');
-  const [x, setX] = useState<Record<string, string>>({});
+  const [x, setX] = useState<Record<string, string>>({}); const [askP, setAskP] = useState(''); const [dep, setDep] = useState('');
   const [ref, setRef] = useState({ name: '', fee: '' });
   const [acct, setAcct] = useState('');
   const [ccId, setCcId] = useState('');
@@ -117,7 +118,7 @@ export default function NewOpportunity() {
     Object.entries(x).forEach(([k, v]) => { if (v.trim()) details[k] = v.trim(); });
     const { data: opp, error } = await supabase.from('opportunities').insert({
       property_id: pick!.id, type: T.db, label, lead_source: lead, source_detail: leadD.trim() || null, property_situation: sit || null,
-      deal_details: details, referrer_name: refNeeded && ref.name.trim() ? ref.name.trim() : null, referral_fee: refNeeded && ref.fee.trim() ? Number(ref.fee.replace(/[^0-9.]/g, '')) || null : null
+      deal_details: details, ...(dealStart(askP, dep) ? { data: dealStart(askP, dep) } : {}), referrer_name: refNeeded && ref.name.trim() ? ref.name.trim() : null, referral_fee: refNeeded && ref.fee.trim() ? Number(ref.fee.replace(/[^0-9.]/g, '')) || null : null
     }).select('id').single();
     if (error || !opp) { setBusy(false); setErr(error?.message ?? 'Could not create the opportunity.'); return; }
     // the primary contact is saved to the CRM too, so the lead can be tracked by contact
@@ -197,6 +198,7 @@ export default function NewOpportunity() {
             </div>
             <b className="hint">{T.label} details</b>
             <div className="form5">
+              <label>Asking price<input placeholder="$" value={askP} onChange={(e) => setAskP(e.target.value)} /></label><label>Deposit amount required<input placeholder="$" value={dep} onChange={(e) => setDep(e.target.value)} /></label>
               {T.fields.map(([k, l, kind, opts]) => <label key={k}>{l}{kind === 's'
                 ? <select value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })}><option value="">—</option>{(opts ?? []).map((o) => <option key={o}>{o}</option>)}</select>
                 : <input value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} />}</label>)}

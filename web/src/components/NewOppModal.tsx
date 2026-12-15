@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { dealStart } from '../lib/nextSteps';
 import { TYPES, SITUATIONS } from '../pages/NewOpportunity';
 import CrmSelect from './CrmSelect';
 
@@ -8,7 +9,7 @@ export default function NewOppModal({ propertyId, address, county, onClose, onCr
   const [leads, setLeads] = useState<string[]>([]);
   const [type, setType] = useState(''); const [lead, setLead] = useState(''); const [detail, setDetail] = useState(''); const [sit, setSit] = useState('');
   const [cid, setCid] = useState(''); const [cname, setCname] = useState(''); const [ref, setRef] = useState({ name: '', fee: '' });
-  const [x, setX] = useState<Record<string, string>>({}); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  const [x, setX] = useState<Record<string, string>>({}); const [askP, setAskP] = useState(''); const [dep, setDep] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   useEffect(() => { void supabase.from('list_items').select('value').eq('kind', 'lead_source').order('sort').then(({ data }) => setLeads((data ?? []).map((i) => i.value as string))); }, []);
   const T = type ? TYPES[type] : null;
   const onType = (v: string) => { setType(v); setX({}); if (v && !lead && TYPES[v].lead && leads.includes(TYPES[v].lead)) setLead(TYPES[v].lead); };
@@ -20,7 +21,7 @@ export default function NewOppModal({ propertyId, address, county, onClose, onCr
     const label = `${T.prefix} ${(count ?? 0) + 1}`;
     const details: Record<string, string> = {}; Object.entries(x).forEach(([k, v]) => { if (v.trim()) details[k] = v.trim(); });
     const isRef = lead === 'Referral';
-    const { data: opp, error } = await supabase.from('opportunities').insert({ property_id: propertyId, type: T.db, label, lead_source: lead, source_detail: detail.trim() || null, property_situation: sit || null, deal_details: details,
+    const { data: opp, error } = await supabase.from('opportunities').insert({ property_id: propertyId, type: T.db, label, lead_source: lead, source_detail: detail.trim() || null, property_situation: sit || null, deal_details: details, ...(dealStart(askP, dep) ? { data: dealStart(askP, dep) } : {}),
       referrer_name: isRef && ref.name.trim() ? ref.name.trim() : null, referral_fee: isRef && ref.fee.trim() ? Number(ref.fee.replace(/[^0-9.]/g, '')) || null : null }).select('id').single();
     if (error || !opp) { setBusy(false); setErr(error?.message ?? 'Could not create the opportunity.'); return; }
     if (cid) await supabase.from('opportunity_contacts').insert({ opportunity_id: opp.id, contact_id: cid, role: T.role, name: cname, is_primary: true, sort: 0 });
@@ -39,7 +40,7 @@ export default function NewOppModal({ propertyId, address, county, onClose, onCr
         </div>
         {T && <>
           <label>{T.contactTitle} (from CRM, optional)<CrmSelect kind="contact" value={cid} onChange={(id, n) => { setCid(id); setCname(n ?? ''); }} /></label>
-          <div className="form5">{T.fields.map(([k, l, kind, opts]) => <label key={k}>{l}{kind === 's'
+          <div className="form5"><label>Asking price<input placeholder="$" value={askP} onChange={(e) => setAskP(e.target.value)} /></label><label>Deposit amount required<input placeholder="$" value={dep} onChange={(e) => setDep(e.target.value)} /></label>{T.fields.map(([k, l, kind, opts]) => <label key={k}>{l}{kind === 's'
             ? <select value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })}><option value="">—</option>{(opts ?? []).map((o) => <option key={o}>{o}</option>)}</select>
             : <input value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} />}</label>)}
             {lead === 'Referral' && <><label>Referrer name<input value={ref.name} onChange={(e) => setRef({ ...ref, name: e.target.value })} /></label><label>Referral fee<input value={ref.fee} onChange={(e) => setRef({ ...ref, fee: e.target.value })} /></label></>}</div>
