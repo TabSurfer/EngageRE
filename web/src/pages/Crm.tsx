@@ -38,7 +38,7 @@ export default function Crm() {
     const rows: Rec[] = tab === 'account' ? accts.map((r) => ({ kind: 'account' as const, r })) : cons.map((r) => ({ kind: 'contact' as const, r }));
     return rows.filter((x) => {
       const tt = x.kind === 'account' ? x.r.types : x.r.kinds;
-      const ow = fo === 'all' || (fo === 'me' ? x.r.created_by === profile?.id : fo === 'none' ? !x.r.created_by : x.r.created_by === fo);
+      const ow = fo === 'all' || (fo === 'me' ? (!x.r.created_by || x.r.created_by === profile?.id) : fo === 'none' ? !x.r.created_by : x.r.created_by === fo);
       return ow && (!ft || tt.includes(ft)) && (!fc || x.r.counties.includes(fc)) && (!term || `${x.r.name} ${x.r.phone ?? ''} ${x.r.email ?? ''}`.toLowerCase().includes(term));
     });
   }, [tab, accts, cons, q, ft, fc, fo, profile?.id]);
@@ -106,7 +106,7 @@ export default function Crm() {
           <input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone or email" />
           <div className="row"><select value={ft} onChange={(e) => setFt(e.target.value)}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
             <select value={fc} onChange={(e) => setFc(e.target.value)}><option value="">All counties</option>{counties.map((t) => <option key={t}>{t}</option>)}</select></div>
-          <div className="row"><span className="hint">Owner</span><select value={fo} onChange={(e) => setFo(e.target.value)}><option value="me">My {tab === 'account' ? 'accounts' : 'contacts'}</option><option value="all">Everyone</option>{Object.entries(people).filter(([id]) => id !== profile?.id).map(([id, n]) => <option key={id} value={id}>{n}</option>)}<option value="none">No owner (added before owners)</option></select></div>
+          <div className="row"><span className="hint">Owner</span><select value={fo} onChange={(e) => setFo(e.target.value)}><option value="me">Mine and unassigned</option><option value="all">Everyone</option>{Object.entries(people).filter(([id]) => id !== profile?.id).map(([id, n]) => <option key={id} value={id}>{n}</option>)}<option value="none">Unassigned only</option></select></div>
           <span className="hint">{list.length} {tab === 'account' ? 'accounts' : 'contacts'}</span>
           <div style={{ maxHeight: 620, overflowY: 'auto' }}>
             {list.map((x) => <div key={x.r.id} onClick={() => { setSel(x.r.id); setDraft(null); setErr(''); }} style={{ padding: '8px 10px', borderRadius: 8, cursor: 'pointer', background: sel === x.r.id ? '#E8EEFB' : undefined }}>
