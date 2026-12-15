@@ -102,6 +102,8 @@ export default function Import() {
     g.slice(1).forEach((r, i) => {
       const v: Partial<Record<FieldKey, string>> = {}; FIELDS.forEach((f) => { let x = get(r, f.k); if (x) { if (MONEY.includes(f.k)) x = x.replace(/[$,]/g, ''); if (f.k === 'lastXfer') x = iso(x); v[f.k] = x; } });
       if (!v.street) { na++; return; }
+      if (v.county) { const c = v.county.replace(/\s+county$/i, '').trim().toLowerCase(); const hit = counties.find((x) => x.toLowerCase() === c || x.toLowerCase().replace(/\s+county$/, '') === c); if (hit) v.county = hit; }
+      if (v.state) v.state = v.state.trim().toUpperCase();
       const rid = v.radar_id ?? '', apn = v.apn ? normApn(v.apn) : ''; const ak = normA(v.street) + '|' + normA(v.city ?? '');
       let kind: Kind = 'new', why = 'Not in the system yet'; let match: Existing | undefined;
       const key = rid || apn || ak;
