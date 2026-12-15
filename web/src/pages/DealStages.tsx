@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DS_CHECKS, DS_STAGES, dsCalcs, dsEmpty, type DsData, type DsField } from '../lib/dealstages';
+import QuickContact from '../components/QuickContact';
 import { UW_DEFAULT, money, num, type UwInputs } from '../lib/underwriting';
 
 const fd = (v: string | undefined) => (v ? `${v.slice(5, 7)}/${v.slice(8, 10)}/${v.slice(2, 4)}` : '—');
@@ -26,10 +27,12 @@ export default function DealStages({ saved, uw, shared, cur, bought, vendors, in
     return st;
   };
   const save = () => { onSave({ ...d, stamps: stamp(Object.keys(d.v)) }); };
-  const vendorOpts = (ct: string[]) => vendors.filter((x) => x.types.some((t) => ct.includes(t))).map((x) => x.name);
+  const [added, setAdded] = useState<{ name: string; types: string[] }[]>([]); const [addFor, setAddFor] = useState<{ stId: string; k: string; ct: string[] } | null>(null);
+  const vendorOpts = (ct: string[]) => [...vendors, ...added].filter((x) => x.types.some((t) => ct.includes(t))).map((x) => x.name);
 
   return (
     <div className="stack">
+      {addFor && <QuickContact account kinds={[addFor.ct[0]]} title="Add account to CRM" onClose={() => setAddFor(null)} onCreated={(c) => { setAdded((a) => [...a, { name: c.name, types: addFor.ct }]); setV(addFor.k, c.name); setAddFor(null); }} />}
       <div className="row wrap"><b>Deal stages</b><span className="grow" /><button className="btn pri" disabled={!dirty} onClick={save}>Save stages</button>{dirty && <button className="btn" onClick={() => setD(base)}>Discard</button>}</div>
       {DS_STAGES.map((st, i) => {
         const idx = i + 1, isCur = idx === cur, past = idx < cur;
@@ -52,7 +55,7 @@ export default function DealStages({ saved, uw, shared, cur, bought, vendors, in
                   {f.t === 'calc' ? <div style={{ fontWeight: 700, color: '#4C1D95', padding: '7px 0' }}>{calcs[f.k] ?? '—'}</div>
                     : f.t === 'sel' ? <select value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)}><option value="">—</option>{f.o!.map((o) => <option key={o}>{o}</option>)}</select>
                     : f.t === 'date' ? <input type="date" value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} />
-                    : f.t === 'crm' ? <><input list={'dl-' + st.id + f.k} value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} placeholder="Pick from CRM or type" /><datalist id={'dl-' + st.id + f.k}>{vendorOpts(f.ct!).map((n) => <option key={n} value={n} />)}</datalist></>
+                    : f.t === 'crm' ? <><span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}><input style={{ flex: 1, minWidth: 0 }} list={'dl-' + st.id + f.k} value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} placeholder="Pick from CRM or type" /><button type="button" className="btn" title="Add a new account to the CRM" onClick={(e) => { e.preventDefault(); setAddFor({ stId: st.id, k: f.k, ct: f.ct! }); }}>+</button></span><datalist id={'dl-' + st.id + f.k}>{vendorOpts(f.ct!).map((n) => <option key={n} value={n} />)}</datalist></>
                     : <input value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} />}
                   {f.hint && hints[f.hint] && <span className="hint">{hints[f.hint]}{f.k === 'rBid' && V.rBid && num(V.rBid) !== num(shared.rehab) && <> · <button className="link" onClick={(e) => { e.preventDefault(); onUseBid(V.rBid); }}>Use as est. rehab</button></>}</span>}
                   {d.stamps[f.k] && <span className="hint">Last edited {d.stamps[f.k]}</span>}
