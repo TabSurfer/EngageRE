@@ -107,6 +107,7 @@ export default function PropertyPage() {
   const latestDrive = notes.find((n) => n.note_type === 'Drive');
   const flag = FLAGS[p.flag] ?? FLAGS.none;
   const stageLabel = cur ? (cur.outcome === 'open' ? cur.stage : STATUS_LABEL[cur.outcome] ?? cur.outcome) : '—';
+  const tabName = (o: Opp) => o.label.replace(/\s*#?\d+$/, '') || o.label; // tabs drop the type number
   const shortLabel = (o: Opp) => o.label.length > 22 ? o.label.slice(0, 21) + '…' : o.label;
 
   const startEdit = () => { setF({ street: p.street, unit: p.unit ?? '', city: p.city, zip: p.zip ?? '', apn: p.apn ?? '', radar_id: p.radar_id ?? '', county: p.county ?? '', owner_name: p.owner_name ?? '', ...Object.fromEntries(INFO.map(([k]) => [k, d[k] ?? ''])) }); setEdit(true); };
@@ -298,7 +299,7 @@ export default function PropertyPage() {
       {/* OPPORTUNITIES: one container for the deal being worked, sections 3 to 7 */}
       <div className="sec" style={{ background: '#EEF2FA', borderColor: '#C9D5EE' }}>
         <div className="sech" style={{ background: '#E3EAF8' }}><b style={{ fontSize: 15 }}>Opportunities</b>
-          <div className="row wrap" style={{ gap: 6 }}>{vis.map((o) => <button key={o.id} className={'ochip' + (cur?.id === o.id ? ' on' : '')} style={o.outcome === 'lost' && cur?.id !== o.id ? { opacity: .5, background: '#EEF1F6', color: '#667085' } : o.outcome === 'lost' ? { opacity: .75, background: '#667085', borderColor: '#667085' } : undefined} onClick={() => setSel(o.id)}><b>{shortLabel(o)}</b><span>{o.outcome === 'open' ? o.stage : STATUS_LABEL[o.outcome] ?? o.outcome}</span></button>)}
+          <div className="row wrap" style={{ gap: 6 }}>{vis.map((o) => { const k = o.outcome === 'open' ? 'act' : ['purchased', 'rental', 'third_party'].includes(o.outcome) ? 'won' : 'old'; return <button key={o.id} className={'ochip ' + k + (cur?.id === o.id ? ' on' : '')} title={`${o.label} · ${o.outcome === 'open' ? o.stage : STATUS_LABEL[o.outcome] ?? o.outcome}`} onClick={() => setSel(o.id)}>{tabName(o)}</button>; })}
             {arch.length > 0 && <select aria-label="Archived opportunities" value={cur && isArch(cur) ? cur.id : ''} onChange={(e) => e.target.value && setSel(e.target.value)} style={{ height: 38 }}><option value="">Archived ({arch.length}) ▾</option>{arch.map((o) => <option key={o.id} value={o.id}>{o.label} · {STATUS_LABEL[o.outcome] ?? o.outcome}</option>)}</select>}
             {cur && (cur.outcome === 'lost' || isArch(cur)) && <button className="bt" onClick={() => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), archived: !isArch(cur) } }).eq('id', cur.id))}>{isArch(cur) ? 'Unarchive' : 'Archive'}</button>}</div>
           <span style={{ flex: 1 }} /><button className="bt pri" onClick={() => setNewOpp(true)}>+ Create Opportunity</button></div>

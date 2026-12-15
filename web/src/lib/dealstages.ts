@@ -13,11 +13,11 @@ const DAYS = ['1 day', '2 days', '3 days', '5 days', '7 days', '10 days', '14 da
 
 export const addDays = (iso: string, n: number): string => { const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 /** The date a response is due for the stage the opportunity is in (Verbal Negotiation or Offer Submitted), or null when none is set. */
-export function responseDue(stage: string, V: Record<string, string> | undefined): { due: string; received: boolean } | null {
+export function responseDue(stage: string, V: Record<string, string> | undefined): { due: string; received: boolean; rec: string } | null {
   const [d, n, r] = stage === 'Verbal Negotiation' ? ['vDate', 'vDays', 'vResp'] : stage === 'Offer Submitted' ? ['oDate', 'oDays', 'oResp'] : ['', '', ''];
   const days = parseInt((V ?? {})[n] ?? '', 10);
   if (!d || !(V ?? {})[d] || !Number.isFinite(days)) return null;
-  return { due: addDays((V ?? {})[d], days), received: !!(V ?? {})[r] };
+  return { due: addDays((V ?? {})[d], days), received: !!(V ?? {})[r], rec: (V ?? {})[r] ?? '' };
 }
 export const DS_STAGES: DsStage[] = [
   { id: 'verbal', title: 'Verbal Negotiation', sum: ['vPrice', 'vTerms'], fields: [

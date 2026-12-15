@@ -20,21 +20,28 @@ export default function DealStages({ saved, uw, shared, cur, bought, vendors, in
   useEffect(() => { setD(base); }, [base]);
   const V = useMemo(() => bought ? { ...d.v, bPrice: d.v.bPrice || (bought.price ? String(bought.price) : ''), bDate: d.v.bDate || (bought.date ?? '') } : d.v, [d.v, bought]);
   const { calcs, hints, invest } = dsCalcs(V, { ...UW_DEFAULT, ...(uw ?? {}) }, shared);
-  const dirty = JSON.stringify(d) !== JSON.stringify(base);
   const setV = (k: string, val: string) => setD({ ...d, v: { ...d.v, [k]: val } });
-  const stamp = (keys: string[]) => {
-    const t = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-    const st = { ...d.stamps }; keys.forEach((k) => { if ((base.v[k] ?? '') !== (d.v[k] ?? '')) st[k] = t; });
-    return st;
+  // saves only the stage being edited, so another stage's unsaved edits are not swept in
+  const stageKeys = (st: (typeof DS_STAGES)[number]) => ({ v: st.fields.filter((f) => f.t !== 'calc').map((f) => f.k), ck: st.checks ?? [] });
+  const dirtyStage = (st: (typeof DS_STAGES)[number]) => { const { v, ck } = stageKeys(st); return v.some((k) => (d.v[k] ?? '') !== (base.v[k] ?? '')) || ck.some((k) => !!d.ck[k] !== !!base.ck[k]) || (!!st.inv && JSON.stringify(d.inv) !== JSON.stringify(base.inv)); };
+  const saveStage = (st: (typeof DS_STAGES)[number]) => {
+    const { v, ck } = stageKeys(st); const t = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const nv = { ...base.v }, nck = { ...base.ck }, stamps = { ...base.stamps };
+    v.forEach((k) => { if ((d.v[k] ?? '') !== (base.v[k] ?? '')) { nv[k] = d.v[k] ?? ''; stamps[k] = t; } }); ck.forEach((k) => { nck[k] = d.ck[k]; });
+    onSave({ ...base, v: nv, ck: nck, stamps, inv: st.inv ? d.inv : base.inv }); setEditing({ ...editing, [st.id]: false });
   };
-  const save = () => { onSave({ ...d, stamps: stamp(Object.keys(d.v)) }); };
+  const cancelStage = (st: (typeof DS_STAGES)[number]) => {
+    const { v, ck } = stageKeys(st); const nv = { ...d.v }, nck = { ...d.ck };
+    v.forEach((k) => { nv[k] = base.v[k] ?? ''; }); ck.forEach((k) => { nck[k] = base.ck[k]; });
+    setD({ ...d, v: nv, ck: nck, inv: st.inv ? base.inv : d.inv }); setEditing({ ...editing, [st.id]: false });
+  };
   const [added, setAdded] = useState<{ name: string; types: string[] }[]>([]); const [addFor, setAddFor] = useState<{ stId: string; k: string; ct: string[] } | null>(null);
   const vendorOpts = (ct: string[]) => [...vendors, ...added].filter((x) => x.types.some((t) => ct.includes(t))).map((x) => x.name);
 
   return (
     <div className="stack">
       {addFor && <QuickContact account kinds={[addFor.ct[0]]} title="Add account to CRM" onClose={() => setAddFor(null)} onCreated={(c) => { setAdded((a) => [...a, { name: c.name, types: addFor.ct }]); setV(addFor.k, c.name); setAddFor(null); }} />}
-      <div className="row wrap"><b>Deal stages</b><span className="grow" /><button className="btn pri" disabled={!dirty} onClick={save}>Save stages</button>{dirty && <button className="btn" onClick={() => setD(base)}>Discard</button>}</div>
+      <div className="row wrap"><b>Deal stages</b><span className="hint">Use Edit on a stage, then Save to return to the view.</span></div>
       {DS_STAGES.map((st, i) => {
         const idx = i + 1, isCur = idx === cur, past = idx < cur;
         const isOpen = tog[st.id] !== undefined ? tog[st.id] : isCur;
@@ -42,7 +49,7 @@ export default function DealStages({ saved, uw, shared, cur, bought, vendors, in
         const filled = inp.filter((f) => String(V[f.k] ?? '').trim() !== '').length + (st.checks ?? []).filter((k) => d.ck[k]).length;
         const total = inp.length + (st.checks?.length ?? 0);
         const sum = isOpen ? '' : st.sum.map((k) => { const f = st.fields.find((y) => y.k === k)!; return V[k] ? show(f, V[k], '') : ''; }).filter(Boolean).join(' · ') || (filled ? '' : 'Not started');
-        const edit = editing[st.id] ?? (st.id !== 'buy');
+        const edit = !!editing[st.id];
         const invSum = d.inv.reduce((t, r) => t + num(r.p), 0);
         return (
           <div key={st.id} className="card pad stack" style={isCur ? { borderColor: '#1D4ED8' } : past ? undefined : { opacity: 0.92 }}>
@@ -50,7 +57,7 @@ export default function DealStages({ saved, uw, shared, cur, bought, vendors, in
               <b>{isOpen ? '▾' : '▸'} {idx}. {st.title}</b>{isCur && <span className="tag">current</span>}{past && <span className="tag st-purchased">done</span>}
               <span className="hint">{filled}/{total} filled</span><span className="grow" /><span className="hint">{sum}</span></div>
             {isOpen && <>
-              {st.id === 'buy' && <div className="row"><button className="btn" onClick={() => setEditing({ ...editing, buy: !edit })}>{edit ? 'Done editing' : 'Edit purchase details'}</button></div>}
+              <div className="row">{!edit ? <button className="btn sm" onClick={() => setEditing({ ...editing, [st.id]: true })}>Edit</button> : <><button className="btn sm pri" disabled={!dirtyStage(st)} onClick={() => saveStage(st)}>Save</button><button className="btn sm" onClick={() => cancelStage(st)}>Cancel</button></>}</div>
               {edit ? <div className="form5" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>{st.fields.map((f) => (
                 <label key={f.k} style={f.span ? { gridColumn: 'span ' + f.span } : undefined}>{f.l}
                   {f.t === 'calc' ? <div style={{ fontWeight: 700, color: '#4C1D95', padding: '7px 0' }}>{calcs[f.k] ?? '—'}</div>
@@ -64,13 +71,13 @@ export default function DealStages({ saved, uw, shared, cur, bought, vendors, in
                 : <div className="form5" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>{st.fields.map((f) => <div key={f.k} style={f.span ? { gridColumn: 'span ' + f.span } : undefined} title={d.stamps[f.k] ? 'Last edited ' + d.stamps[f.k] : ''}>
                   <span className="hint">{f.l}</span><div style={{ fontWeight: 600, color: f.t === 'calc' ? '#4C1D95' : undefined, overflowWrap: 'anywhere' }}>{show(f, V[f.k], calcs[f.k] ?? '—')}</div></div>)}</div>}
               {st.checks && <div className="row wrap">{st.checks.map((k) => (
-                <button key={k} className="chip" style={d.ck[k] ? { background: '#E6F6EC', borderColor: '#AEDDC0', color: '#0B6B3A' } : undefined} onClick={() => setD({ ...d, ck: { ...d.ck, [k]: !d.ck[k] } })}>{d.ck[k] ? '✓' : '○'} {DS_CHECKS[k]}</button>))}</div>}
+                <button key={k} className="chip" style={d.ck[k] ? { background: '#E6F6EC', borderColor: '#AEDDC0', color: '#0B6B3A' } : undefined} disabled={!edit} onClick={() => setD({ ...d, ck: { ...d.ck, [k]: !d.ck[k] } })}>{d.ck[k] ? '✓' : '○'} {DS_CHECKS[k]}</button>))}</div>}
               {st.inv && <div className="stack"><b>Investors</b>
                 {d.inv.length > 0 && <table className="grid"><thead><tr><th>Investor</th><th>Share (%)</th><th>Amount in</th><th /></tr></thead><tbody>{d.inv.map((r, ri) => (
-                  <tr key={ri}><td><select value={r.n} onChange={(e) => setD({ ...d, inv: d.inv.map((y, k) => k === ri ? { ...y, n: e.target.value } : y) })}><option value="">Choose</option>{investors.map((n) => <option key={n}>{n}</option>)}</select></td>
-                    <td><input style={{ maxWidth: 90 }} value={r.p} onChange={(e) => setD({ ...d, inv: d.inv.map((y, k) => k === ri ? { ...y, p: e.target.value } : y) })} /></td>
-                    <td>{num(V.bPrice) > 0 ? money(invest * num(r.p) / 100) : '—'}</td><td><button className="link" onClick={() => setD({ ...d, inv: d.inv.filter((_, k) => k !== ri) })}>Remove</button></td></tr>))}</tbody></table>}
-                <div className="row"><button className="btn" onClick={() => setD({ ...d, inv: [...d.inv, { n: '', p: '' }] })}>Add investor</button>
+                  <tr key={ri}><td><select disabled={!edit} value={r.n} onChange={(e) => setD({ ...d, inv: d.inv.map((y, k) => k === ri ? { ...y, n: e.target.value } : y) })}><option value="">Choose</option>{investors.map((n) => <option key={n}>{n}</option>)}</select></td>
+                    <td><input disabled={!edit} style={{ maxWidth: 90 }} value={r.p} onChange={(e) => setD({ ...d, inv: d.inv.map((y, k) => k === ri ? { ...y, p: e.target.value } : y) })} /></td>
+                    <td>{num(V.bPrice) > 0 ? money(invest * num(r.p) / 100) : '—'}</td><td>{edit && <button className="link" onClick={() => setD({ ...d, inv: d.inv.filter((_, k) => k !== ri) })}>Remove</button>}</td></tr>))}</tbody></table>}
+                <div className="row">{edit && <button className="btn" onClick={() => setD({ ...d, inv: [...d.inv, { n: '', p: '' }] })}>Add investor</button>}
                   {d.inv.length > 0 && <span className={invSum === 100 ? 'hint' : 'err'}>Shares total {invSum}%{invSum !== 100 ? ' (should be 100%)' : ''}</span>}</div></div>}
             </>}
           </div>);

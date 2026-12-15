@@ -14,7 +14,7 @@ const FLAG: Record<string, string> = { none: '#CBD3E1', green: '#12A150', yellow
 interface Raw { id: string; type: string; label: string; stage: string; owner_id: string | null; created_at: string; data: { uw?: Partial<UwInputs>; ds?: { v?: Record<string, string> }; stageAt?: string; [k: string]: unknown } | null;
   properties: { id: string; street: string; unit: string | null; city: string; county: string | null; flag: string; data: Record<string, string> | null } | null;
   opportunity_contacts: { name: string; is_primary: boolean; role: string }[] }
-interface Row { id: string; propId: string; flag: string; address: string; city: string; county: string; type: string; typeKey: string; stage: string; owner: string; ownerId: string; ask: number; offer: number; max: number; vs: number; days: number; next: string; nextTyped: boolean; due: string; overdue: boolean; agent: string; attn: boolean }
+interface Row { id: string; propId: string; flag: string; address: string; city: string; county: string; type: string; typeKey: string; stage: string; owner: string; ownerId: string; ask: number; offer: number; max: number; vs: number; days: number; next: string; nextTyped: boolean; due: string; rec: string; overdue: boolean; agent: string; attn: boolean }
 
 const daysSince = (iso: string) => Math.max(Math.floor((Date.now() - Date.parse(iso)) / 86400000), 0);
 const m = (n: number) => (Number.isFinite(n) && n !== 0 ? money(n) : '—');
@@ -51,7 +51,7 @@ export default function OpenOffers() {
     const agent = (o.opportunity_contacts.find((c) => c.is_primary) ?? o.opportunity_contacts[0])?.name ?? '';
     return { id: o.id, propId: p.id, flag: p.flag, address: `${p.street}${p.unit ? ' ' + p.unit : ''}`, city: p.city, county: p.county ?? '', type: TYPES[o.type] ?? o.type, typeKey: o.type, stage: o.stage,
       owner: o.owner_id ? people[o.owner_id] ?? '' : '', ownerId: o.owner_id ?? '', ask: num(uw.ask), offer, max, vs: offer > 0 && Number.isFinite(max) ? offer - max : NaN, days, next: uw.next?.trim() || NEXT[o.stage] || '', nextTyped: !!uw.next?.trim(),
-      due: rd ? rd.due : '', overdue, agent, attn: days > 7 || p.flag === 'red' || overdue };
+      due: rd ? rd.due : '', rec: rd?.received ? rd.rec : '', overdue, agent, attn: days > 7 || p.flag === 'red' || overdue };
   }), [raw, people]);
 
   const reload = () => supabase.from('opportunities').select('id,type,label,stage,owner_id,created_at,data,properties(id,street,unit,city,county,flag,data),opportunity_contacts(name,is_primary,role)').eq('outcome', 'open').neq('type', 'nts').then(({ data }) => setRaw((data ?? []) as unknown as Raw[]));
@@ -75,7 +75,7 @@ export default function OpenOffers() {
       <td>{m(r.ask)}</td><td>{m(r.offer)}</td><td>{m(r.max)}</td>
       <td style={{ color: Number.isFinite(r.vs) ? (r.vs > 0 ? '#B42318' : '#0B6B3A') : undefined, fontWeight: 600 }}>{Number.isFinite(r.vs) ? (r.vs > 0 ? '+' : '−') + money(Math.abs(r.vs)) : '—'}</td>
       <td style={r.days > 7 ? { color: '#B45309', fontWeight: 700 } : undefined}>{r.days}</td><td><input key={r.id + r.next} defaultValue={r.next} style={{ width: 190, fontStyle: r.nextTyped ? 'normal' : 'italic' }} title="Edit the next step" onBlur={(e) => { const v = e.target.value.trim(); if (v !== r.next) void setNext(r.id, v === (NEXT[r.stage] ?? '') ? '' : v); }} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></td>
-      <td>{r.due ? <span style={r.overdue ? { color: '#B42318', fontWeight: 700 } : undefined}>{r.due.slice(5, 7)}/{r.due.slice(8, 10)}/{r.due.slice(0, 4)}{r.overdue && <> · overdue <button className="btn sm" onClick={() => void gotResponse(r)}>Got response</button></>}</span> : '—'}</td><td>{r.agent || '—'}</td></tr>);
+      <td>{r.rec ? <span style={{ color: '#0B5A31' }}>Received {r.rec.slice(5, 7)}/{r.rec.slice(8, 10)}/{r.rec.slice(0, 4)}</span> : r.due ? <span style={r.overdue ? { color: '#B42318', fontWeight: 700 } : undefined}>{r.due.slice(5, 7)}/{r.due.slice(8, 10)}/{r.due.slice(0, 4)}{r.overdue && <> · overdue <button className="btn sm" onClick={() => void gotResponse(r)}>Got response</button></>}</span> : '—'}</td><td>{r.agent || '—'}</td></tr>);
   const cols = 15;
   return (
     <div className="stack">
