@@ -326,7 +326,7 @@ export default function PropertyPage() {
 
       {/* SECTION 5: ARV and underwriting, then the deal stages */}
       {cur && cur.outcome !== 'lost' && <div className="sec" id="sec5">
-        <div className="sech"><span className="no">5</span><b>ARV &amp; Underwriting</b><span className="tagx op">This opportunity</span><span className="tagx sh">{cur.label}</span></div>
+        <div className="sech"><span className="no">5</span><b>ARV &amp; Underwriting</b><span className="tagx op">This opportunity</span><span className="tagx sh">{cur.label}</span><span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px 14px', fontSize: 12.5, marginLeft: 6 }}><span><span className="k">Est. value</span> <b style={{ fontWeight: 600 }}>{mon(d.val)}</b></span><span><span className="k">Est. rehab</span> <b style={{ fontWeight: 600 }}>{mon(d.rehab)}</b></span></span></div>
         <div className="sbody">
           {<Underwriting saved={cur.data?.uw} val={d.val ?? ''} rehab={d.rehab ?? ''}
             askHist={cur.data?.askHist ?? []} nextDefault={NEXT[cur.stage] ?? ''} photos={docsO.filter((x) => x.doc_type === 'Photo link' && x.opportunity_id === cur.id).map((x) => ({ id: x.id, name: x.name, url: x.url }))}

@@ -8,6 +8,7 @@ const STAGES = ['Comp-ARV', 'Verbal Negotiation', 'Inspection', 'Offer Submitted
 const TYPES: Record<string, string> = { mls_offer: 'MLS Offer', direct_offer: 'Direct Offer', agent_direct: 'Agent Direct', wholesaler: 'Wholesaler', marketing_lead: 'Marketing Lead' };
 import { NEXT } from '../lib/nextSteps';
 import { responseDue } from '../lib/dealstages';
+import { localToday } from '../lib/dates';
 const FLAG: Record<string, string> = { none: '#CBD3E1', green: '#12A150', yellow: '#E5A800', red: '#D92D20' };
 
 interface Raw { id: string; type: string; label: string; stage: string; owner_id: string | null; created_at: string; data: { uw?: Partial<UwInputs>; ds?: { v?: Record<string, string> }; stageAt?: string; [k: string]: unknown } | null;
@@ -46,7 +47,7 @@ export default function OpenOffers() {
     const max = num(d.val) > 0 && Number.isFinite(M.max) && M.max > 0 ? M.max : NaN;
     const offer = num(o.data?.ds?.v?.oAmt);
     const days = daysSince(o.data?.stageAt ?? o.created_at);
-    const rd = responseDue(o.stage, o.data?.ds?.v), overdue = !!rd && !rd.received && rd.due < new Date().toISOString().slice(0, 10); // response reminder passed
+    const rd = responseDue(o.stage, o.data?.ds?.v), overdue = !!rd && !rd.received && rd.due < localToday(); // response reminder passed
     const agent = (o.opportunity_contacts.find((c) => c.is_primary) ?? o.opportunity_contacts[0])?.name ?? '';
     return { id: o.id, propId: p.id, flag: p.flag, address: `${p.street}${p.unit ? ' ' + p.unit : ''}`, city: p.city, county: p.county ?? '', type: TYPES[o.type] ?? o.type, typeKey: o.type, stage: o.stage,
       owner: o.owner_id ? people[o.owner_id] ?? '' : '', ownerId: o.owner_id ?? '', ask: num(uw.ask), offer, max, vs: offer > 0 && Number.isFinite(max) ? offer - max : NaN, days, next: uw.next?.trim() || NEXT[o.stage] || '', nextTyped: !!uw.next?.trim(),
@@ -61,7 +62,7 @@ export default function OpenOffers() {
   };
   const setStageOf = (id: string, st: string) => patch(id, (d) => ({ ...d, stageAt: new Date().toISOString() }), { stage: st }); // a stage change restarts the days in stage
   const setNext = (id: string, v: string) => patch(id, (d) => ({ ...d, uw: { ...UW_DEFAULT, ...(d.uw ?? {}), next: v.trim() } as UwInputs }));
-  const gotResponse = (r: Row) => patch(r.id, (d) => { const ds = { v: {}, ...(d.ds ?? {}) } as { v: Record<string, string> }; return { ...d, ds: { ...ds, v: { ...ds.v, [r.stage === 'Offer Submitted' ? 'oResp' : 'vResp']: new Date().toISOString().slice(0, 10) } } }; });
+  const gotResponse = (r: Row) => patch(r.id, (d) => { const ds = { v: {}, ...(d.ds ?? {}) } as { v: Record<string, string> }; return { ...d, ds: { ...ds, v: { ...ds.v, [r.stage === 'Offer Submitted' ? 'oResp' : 'vResp']: localToday() } } }; });
   const base = rows.filter((r) => (!late || r.overdue) && (!county || r.county === county) && (!owner || r.ownerId === owner) && (!type || r.typeKey === type) && (!attn || r.attn) &&
     (!q.trim() || `${r.address} ${r.city} ${r.agent}`.toLowerCase().includes(q.trim().toLowerCase())));
   const shown = base.filter((r) => !stage || r.stage === stage);

@@ -1,6 +1,7 @@
 // Deal stages ported from the approved design: Verbal Negotiation, Inspection, Offer Submitted, Acquisition Escrow, Purchased.
 // Values are saved per opportunity in opportunities.data.ds.
 import { model, money, num, pct, type UwInputs } from './underwriting';
+import { localToday } from './dates';
 
 export type FieldType = 'date' | 'money' | 'text' | 'pct' | 'sel' | 'calc' | 'crm';
 export interface DsField { k: string; l: string; t: FieldType; span?: number; o?: string[]; ct?: string[]; hint?: string }
@@ -45,7 +46,7 @@ export const stageIndex = (stage: string, outcome: string): number => outcome ==
 // Calculated values, the same arithmetic as the design.
 const dueTxt = (date: string | undefined, days: string | undefined, resp: string | undefined): string => {
   const n = parseInt(days ?? '', 10); if (!date || !Number.isFinite(n)) return 'Set the date and days reminder';
-  const due = addDays(date, n), late = !resp && due < new Date().toISOString().slice(0, 10);
+  const due = addDays(date, n), late = !resp && due < localToday();
   return due.slice(5, 7) + '/' + due.slice(8, 10) + '/' + due.slice(0, 4) + (resp ? ' · response received' : late ? ' · OVERDUE' : '');
 };
 

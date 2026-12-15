@@ -11,3 +11,5 @@ export const fmtTime = (v: string | null | undefined): string => {
   const h = Number(m[1]);
   return `${h % 12 || 12}:${m[2]} ${h < 12 ? 'AM' : 'PM'}`;
 };
+/** Today's date in the user's own time zone, as YYYY-MM-DD (toISOString would roll to tomorrow in the evening). */
+export const localToday = (): string => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };

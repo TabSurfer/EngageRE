@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { DS_CHECKS, DS_STAGES, dsCalcs, dsEmpty, type DsData, type DsField } from '../lib/dealstages';
 import QuickContact from '../components/QuickContact';
+import { localToday } from '../lib/dates';
 import { UW_DEFAULT, money, num, type UwInputs } from '../lib/underwriting';
 
 const fd = (v: string | undefined) => (v ? `${v.slice(5, 7)}/${v.slice(8, 10)}/${v.slice(2, 4)}` : '—');
@@ -54,7 +55,7 @@ export default function DealStages({ saved, uw, shared, cur, bought, vendors, in
                 <label key={f.k} style={f.span ? { gridColumn: 'span ' + f.span } : undefined}>{f.l}
                   {f.t === 'calc' ? <div style={{ fontWeight: 700, color: '#4C1D95', padding: '7px 0' }}>{calcs[f.k] ?? '—'}</div>
                     : f.t === 'sel' ? <select value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)}><option value="">—</option>{f.o!.map((o) => <option key={o}>{o}</option>)}</select>
-                    : f.t === 'date' ? <input type="date" value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} />
+                    : f.t === 'date' ? <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}><input type="date" style={{ flex: 1, minWidth: 0 }} value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} />{(f.k === 'vResp' || f.k === 'oResp') && <button type="button" className="btn" title="Stamps today's date" onClick={(e) => { e.preventDefault(); setV(f.k, localToday()); }}>Received today</button>}</span>
                     : f.t === 'crm' ? <><span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}><input style={{ flex: 1, minWidth: 0 }} list={'dl-' + st.id + f.k} value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} placeholder="Pick from CRM or type" /><button type="button" className="btn" title="Add a new account to the CRM" onClick={(e) => { e.preventDefault(); setAddFor({ stId: st.id, k: f.k, ct: f.ct! }); }}>+</button></span><datalist id={'dl-' + st.id + f.k}>{vendorOpts(f.ct!).map((n) => <option key={n} value={n} />)}</datalist></>
                     : <input value={V[f.k] ?? ''} onChange={(e) => setV(f.k, e.target.value)} />}
                   {f.hint && hints[f.hint] && <span className="hint">{hints[f.hint]}{f.k === 'rBid' && V.rBid && num(V.rBid) !== num(shared.rehab) && <> · <button className="link" onClick={(e) => { e.preventDefault(); onUseBid(V.rBid); }}>Use as est. rehab</button></>}</span>}

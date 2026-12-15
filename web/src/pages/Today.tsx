@@ -6,6 +6,7 @@ import { displayName } from '../lib/types';
 import { money } from '../lib/underwriting';
 import { fmtDate } from '../lib/dates';
 import { responseDue } from '../lib/dealstages';
+import { localToday } from '../lib/dates';
 import type { Msg } from '../components/Messages';
 
 type One<T> = T | T[] | null;
@@ -68,7 +69,7 @@ export default function Today() {
   acq.filter((o) => o.properties!.flag === 'red' && mineO(o)).forEach((o) => attn.push({ key: 'f' + o.id, to: `/properties/${o.properties!.id}`, prop: addr(o.properties), what: `Flagged red · ${o.label}`, tone: 'red', who: people[o.owner_id ?? ''] ?? '' }));
   acq.filter((o) => mineO(o)).forEach((o) => { // a reply the seller side owes us is past its Days reminder
     const rd = responseDue(o.stage ?? '', (o.data as { ds?: { v?: Record<string, string> } } | null)?.ds?.v);
-    if (rd && !rd.received && rd.due < new Date().toISOString().slice(0, 10)) attn.push({ key: 'rp' + o.id, to: `/properties/${o.properties!.id}`, prop: addr(o.properties), what: `Response overdue (was due ${fmtDate(rd.due)}) · ${o.label}`, tone: 'red', who: people[o.owner_id ?? ''] ?? '' });
+    if (rd && !rd.received && rd.due < localToday()) attn.push({ key: 'rp' + o.id, to: `/properties/${o.properties!.id}`, prop: addr(o.properties), what: `Response overdue (was due ${fmtDate(rd.due)}) · ${o.label}`, tone: 'red', who: people[o.owner_id ?? ''] ?? '' });
   });
   rehabs.filter((r) => Number.isFinite(r.late) && r.late < 0).forEach((r) => attn.push({ key: 'r' + r.r!.id, to: `/rehabs/${r.r!.id}`, prop: addr(r.o.properties), what: `Rehab ${-r.late} days past target finish`, tone: 'red', who: people[r.o.owner_id ?? ''] ?? '' }));
   deals.filter((x) => x.stage === 'Escrow' && x.l?.est_coe && until(x.l.est_coe) <= 14).forEach((x) => attn.push({ key: 'e' + x.l!.id, to: x.to, prop: addr(x.o.properties), what: until(x.l!.est_coe) < 0 ? `Closing date passed ${fmtDate(x.l!.est_coe)}` : `Escrow closes in ${until(x.l!.est_coe)} days`, tone: until(x.l!.est_coe) <= 3 ? 'red' : 'amber', who: people[x.o.owner_id ?? ''] ?? '' }));
