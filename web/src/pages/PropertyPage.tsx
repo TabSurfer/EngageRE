@@ -481,7 +481,7 @@ function Notes({ notes, people, opps, onAdd, onRemove, onEdit, defaultOpp }: { o
   return (<div className="stack"><div className="row wrap"><b>Notes ({shown.length})</b><span className="hint">Show</span><button className={'chip' + (!sf ? ' on' : '')} onClick={() => setSf('')}>Everything</button>{SCOPES.map(([k, l]) => <button key={k} className={'chip' + (sf === k ? ' on' : '')} onClick={() => setSf(k)}>{l}</button>)}</div>
     <div className="row wrap">
       <select value={f.note_type} onChange={(e) => setF({ ...f, note_type: e.target.value })}>{['Drive', 'Inspection', 'Walked', 'Other'].map((t) => <option key={t}>{t}</option>)}</select>
-      <input style={{ width: 220 }} placeholder="Short description" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
+      <input style={{ width: 440 }} placeholder="Short description" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} />
       <select value={f.pin} onChange={(e) => setF({ ...f, pin: e.target.value })}><option value="None">No pin</option><option value="Alert">Alert</option><option value="Critical">Critical</option></select>
       <select value={f.scope} title="Which section this note belongs to" onChange={(e) => setF({ ...f, scope: e.target.value })}>{SCOPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
       {f.pin === 'Alert' && <select value={f.notify} onChange={(e) => setF({ ...f, notify: e.target.value })}><option value="">Also alert (Manager is always included)</option>{Object.entries(people).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
@@ -495,7 +495,7 @@ function Notes({ notes, people, opps, onAdd, onRemove, onEdit, defaultOpp }: { o
       <span className="hint">{n.opportunity_id ? opps.find((o) => o.id === n.opportunity_id)?.label : 'Evergreen'}</span>
       {ed?.id === n.id ? <><span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
         <span className="row wrap"><select value={ed.note_type} onChange={(e) => setEd({ ...ed, note_type: e.target.value })}>{['Drive', 'Inspection', 'Walked', 'Other'].map((t) => <option key={t}>{t}</option>)}</select>
-          <input style={{ width: 220 }} placeholder="Short description" value={ed.description} onChange={(e) => setEd({ ...ed, description: e.target.value })} />
+          <input style={{ width: 440 }} placeholder="Short description" value={ed.description} onChange={(e) => setEd({ ...ed, description: e.target.value })} />
           <select value={ed.pin} onChange={(e) => setEd({ ...ed, pin: e.target.value })}><option value="None">No pin</option><option value="Alert">Alert</option><option value="Critical">Critical</option></select>
           <select value={ed.scope} onChange={(e) => setEd({ ...ed, scope: e.target.value })}>{SCOPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></span>
         <input value={ed.body} onChange={(e) => setEd({ ...ed, body: e.target.value })} /></span>

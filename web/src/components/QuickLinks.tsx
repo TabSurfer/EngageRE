@@ -122,7 +122,7 @@ function AddNote({ onAdd, area }: { onAdd: (n: { body: string; note_type: string
   const [desc, setDesc] = useState(''); const [body, setBody] = useState(''); const [t, setT] = useState('Other'); const [sc, setSc] = useState(area ?? 'all');
   const go = () => { if (!body.trim()) return; onAdd({ body: body.trim(), note_type: t, scope: sc, description: desc.trim() || null }); setBody(''); setDesc(''); };
   return <div className="row"><select value={t} onChange={(e) => setT(e.target.value)}>{['Drive', 'Inspection', 'Walked', 'Other'].map((x) => <option key={x}>{x}</option>)}</select>
-    <input style={{ width: 200 }} placeholder="Short description" value={desc} onChange={(e) => setDesc(e.target.value)} />
+    <input style={{ width: 400 }} placeholder="Short description" value={desc} onChange={(e) => setDesc(e.target.value)} />
     <select value={sc} onChange={(e) => setSc(e.target.value)} title="Which section this note belongs to">{SCOPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
     <input style={{ flex: 1 }} placeholder="Add a note" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go(); }} /><button className="btn pri" disabled={!body.trim()} onClick={go}>+ Add note</button></div>;
 }
