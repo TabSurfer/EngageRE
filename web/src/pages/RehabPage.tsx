@@ -135,7 +135,7 @@ export default function RehabPage() {
       <div className="hint"><Link to="/rehabs">← Rehabs</Link> / {prop && <Link to={`/properties/${prop.id}`}>{addr}</Link>} / Rehab</div>
       <div className="head2"><h1 style={{ margin: 0 }}>Rehab</h1><span className="rtag">{opp?.label}</span><span className={'rtag ' + (status === 'Completed' ? 'ok' : status === 'Late' ? 'bad' : status === 'In progress' ? 'wait' : '')}>{status}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={startEdit}>Edit rehab</button></div>
       {err && <p className="err">{err}</p>}
-      <QuickLinksBar propertyId={rh.property_id} opportunityId={rh.opportunity_id} />
+      <QuickLinksBar propertyId={rh.property_id} opportunityId={rh.opportunity_id} area="rehab" />
 
       {edit && <div className="card pad stack" style={{ border: '2px solid #1E3A8A' }}><b>Edit rehab</b>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>

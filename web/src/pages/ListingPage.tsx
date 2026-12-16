@@ -266,7 +266,7 @@ export default function ListingPage() {
         {tile('List price', cur ? money(cur) : DASH, orig ? 'Original ' + money(orig) : '')}{tile('Days on market', dom === null ? DASH : String(dom), g('pending') ? 'list date to pending' : 'since list date')}{tile('List date', g('listdate') ? fmtDate(g('listdate')) : DASH, 'MLS# ' + (g('mls') || DASH))}
         {tile('Days since price change', lastChange ? String(Math.max(0, dd(lastChange, today()))) : DASH, lastChange ? 'last change ' + fmtDate(lastChange) : '')}{tile('Offers', String(offers.length), offers.length ? 'High ' + money(high) : 'None yet')}{tile('Contract price', hasC ? money(cn) : DASH, hasC && cur ? pct(cn / cur * 100) + ' of list' : 'No contract yet', hasC ? '#E8F7EE' : '')}
         {tile('Days since rehab done', rehab?.done ? String(Math.max(0, dd(rehab.done, today()))) : DASH, rehab?.done ? 'completed ' + fmtDate(rehab.done) : 'Rehab not complete yet')}</div>
-      <QuickLinksBar propertyId={l.property_id} opportunityId={l.opportunity_id} openNotes={noteTick} />
+      <QuickLinksBar propertyId={l.property_id} opportunityId={l.opportunity_id} openNotes={noteTick} area="listing" />
         {prCard(cards.find((c) => c.id === 'ld')!, 4)}
       </div>
       {crit.length > 0 && <div className="card pad" style={{ borderLeft: '4px solid #D92D20' }}><b>Critical note from the property record</b>{crit.map((c, i) => <p key={i} style={{ margin: '4px 0' }}>{c}</p>)}<Link to={`/properties/${l.property_id}`}>View in property record</Link></div>}
