@@ -178,12 +178,14 @@ export default function ListingPage() {
     if ('head' in f) return <div key={i} style={{ gridColumn: '1 / -1', fontWeight: 700, fontSize: 12, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5B6784', borderBottom: '2px solid #E7EBF3', padding: '8px 0 4px' }}>{f.head}</div>;
     if ('wide' in f) return <div key={i} style={{ gridColumn: '1 / -1' }}><div className="hint">{f.wide}</div><b style={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{f.v}</b></div>;
     if ('lnk' in f) return <div key={i}><div className="hint">{f.lnk}</div><a href={f.href} target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div>;
-    if ('calc' in f) return <div key={i}><div className="hint">{f.calc}</div><b style={{ color: '#4C1D95' }}>{f.v}</b></div>;
+    const inl = openId === 'ld'; const rowSt: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(120px, 42%) minmax(0, 1fr)', alignItems: 'center', columnGap: 10, borderBottom: '1px solid #EBD9A0', minHeight: 40, padding: '4px 2px' };
+    if ('calc' in f) return inl ? <div key={i} style={rowSt}><span className="hint">{f.calc}</span><b>{f.v}</b></div> : <div key={i}><div className="hint">{f.calc}</div><b style={{ color: '#4C1D95' }}>{f.v}</b></div>;
     const span = f.span ? { gridColumn: `span ${f.span}` } : undefined; const val = g(f.k);
     if (edit !== openId) { // read-only view
       let show: string = val;
       if (f.t === 'date') show = val ? fmtDate(val) : ''; else if (f.t === 'money') show = val ? money(n(val)) : ''; else if (f.t === 'pct') show = val ? val + '%' : '';
       else if (f.t === 'cont') show = ct(val)?.name ?? ''; else if (f.t === 'acct') show = ac(val)?.name ?? '';
+      if (inl) return <div key={i} style={rowSt}><span className="hint">{f.l}</span><span>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}</span></div>;
       return <div key={i} style={span}><div className="hint">{f.l}</div>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}{fromOffer(f.k) && show && <span className="hint"> · {f.k === 'agent' ? 'default from Section 7' : 'from accepted offer'}</span>}</div>;
     }
     const set = (x: string) => setDraft({ ...draft, [f.k]: x });
@@ -192,6 +194,7 @@ export default function ListingPage() {
     else if (f.t === 'cont') inp = <CrmSelect kind="contact" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
     else if (f.t === 'acct') inp = <CrmSelect kind="account" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
     else inp = <input type={f.t === 'date' ? 'date' : 'text'} value={val} onChange={(e) => set(e.target.value)} />;
+    if (inl) return <div key={i} style={rowSt}><span className="hint">{f.l}</span>{inp}</div>;
     return <div key={i} style={span}><label>{f.l}{inp}</label></div>;
   };
   let openId = '';
@@ -239,7 +242,7 @@ export default function ListingPage() {
           <table className="grid"><thead><tr><th>Date</th><th>Event</th><th>Price</th><th>Change</th><th /></tr></thead><tbody>
             {prices.map((p, i) => <tr key={p.id}><td>{fmtDate(p.effective_date)}</td><td>{i === 0 ? 'Listed' : p.price < prices[i - 1].price ? 'Price reduction' : 'Price increase'}</td><td>{money(p.price)}</td><td>{i ? money(p.price - prices[i - 1].price) : DASH}</td><td>{i > 0 && <button className="btn" onClick={() => void run(supabase.from('listing_prices').delete().eq('id', p.id))}>×</button>}</td></tr>)}</tbody></table></div></div>
           : <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: '12px 16px' }}>{c.fields.map(renderField)}</div>}
-        {c.id === 'ld' && <div className="stack"><b>Listing notes</b><textarea rows={5} value={ln ?? l.listing_notes ?? ''} onChange={(e) => setLn(e.target.value)} placeholder="Paste or type the full property description / notes for everyone working this listing" />
+        {c.id === 'ld' && <div className="stack"><b>Listing notes</b><textarea rows={9} value={ln ?? l.listing_notes ?? ''} onChange={(e) => setLn(e.target.value)} placeholder="Paste or type the full property description / notes for everyone working this listing" />
           <div className="row"><span className="hint">{(ln ?? l.listing_notes ?? '').length.toLocaleString()} characters{ln !== null && ln !== (l.listing_notes ?? '') ? ' · unsaved changes' : ''}</span><span className="grow" /><button className="btn pri" disabled={ln === null || ln === (l.listing_notes ?? '')} onClick={() => { void run(supabase.from('listings').update({ listing_notes: ln || null }).eq('id', l.id)).then(() => setLn(null)); }}>Save notes</button></div>
           <div className="row hint" style={{ borderTop: '1px solid #EBD48A', paddingTop: 8 }}><span>Created {fmtDate(String((l as unknown as { created_at?: string }).created_at ?? '').slice(0, 10))}</span><span className="grow" /><span>Last modified {fmtDate(String((l as unknown as { updated_at?: string }).updated_at ?? '').slice(0, 10))}</span></div></div>}
         {isEdit && <div className="row"><button className="btn pri" onClick={() => void saveCard()}>Save</button><button className="btn" onClick={() => { setEdit(null); setDraft({}); }}>Cancel</button></div>}
