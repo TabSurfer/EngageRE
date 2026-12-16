@@ -36,3 +36,9 @@ body.shade .pp .sech{background:#E9EEF6;border-bottom-color:#C9D1E0}
 .esc-ps::before{content:"";position:absolute;top:10px;left:-50%;right:50%;height:3px;background:#DCDCDC}.esc-ps:first-child::before{display:none}
 .esc-ps.done i{background:#16A34A;border-color:#16A34A}.esc-ps.done::before{background:#16A34A}.esc-ps.done{color:#101828}
 .esc-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;align-items:start}
+
+/* Listing stage pipeline (arrow steps) */
+.lpipe{display:flex;flex:1;min-width:300px}
+.lpipe .st{flex:1;text-align:center;padding:7px 8px 7px 18px;margin-left:-8px;font-weight:600;cursor:pointer;background:#ECECEC;color:#777;font-style:italic;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%,10px 50%)}
+.lpipe .st:first-child{margin-left:0;padding-left:10px;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%)}
+.lpipe .st.done{background:#15803D;color:#fff;font-style:normal}.lpipe .st.on{background:#1D4ED8;color:#fff;font-style:normal}

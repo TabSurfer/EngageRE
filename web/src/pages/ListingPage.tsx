@@ -27,7 +27,7 @@ const rel = (s: string) => { const k = dd(today(), s); return k === 0 ? 'today' 
 const pct = (x: number) => x.toFixed(1) + '%';
 
 type T = 'text' | 'date' | 'money' | 'num' | 'pct' | 'sel' | 'acct' | 'cont';
-type Fd = { k: string; l: string; t: T; o?: string[]; span?: number } | { head: string } | { calc: string; v: string };
+type Fd = { k: string; l: string; t: T; o?: string[]; span?: number } | { head: string } | { calc: string; v: string } | { wide: string; v: string } | { lnk: string; href: string };
 
 export default function ListingPage() {
   const { id } = useParams(); const nav = useNavigate();
@@ -38,7 +38,7 @@ export default function ListingPage() {
   const [crit, setCrit] = useState<string[]>([]); const [rehab, setRehab] = useState<{ id: string; t: string; done: string | null } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({}); const [edit, setEdit] = useState<string | null>(null); const [draft, setDraft] = useState<Record<string, string>>({});
   const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null); const [qc, setQc] = useState(false);
-  const [err, setErr] = useState('');
+  const [err, setErr] = useState(''); const [ln, setLn] = useState<string | null>(null); const [noteTick, setNoteTick] = useState(0);
 
   const load = useCallback(async () => {
     const { data: r, error: e } = await supabase.from('listings').select('*').eq('id', id!).maybeSingle();
@@ -91,12 +91,10 @@ export default function ListingPage() {
 
     const offSt = l.status === 'off_market' ? (l.data?.offSt ?? '') : '';
   const pd = (prop?.data ?? {}) as Record<string, string>;
-  const cards: { id: string; title: string; sub: string; fields: Fd[]; bg?: string; bd?: string; pre?: React.ReactNode }[] = [
-    { id: 'ld', title: 'Listing details & price history', sub: `MLS# ${g('mls') || DASH} · listed ${g('listdate') ? fmtDate(g('listdate')) : DASH}`, fields: [
-      { k: 'mls', l: 'MLS number', t: 'text' }, { k: 'listdate', l: 'List date', t: 'date' }, { k: 'expdate', l: 'Expiration date', t: 'date' }, { k: 'prevl', l: 'Previously listed', t: 'sel', o: YN }, { k: 'tdr', l: 'TDR date', t: 'date' }, { k: 'supra', l: 'Supra serial', t: 'text' },
-      { head: 'Calculated' }, { calc: 'Original list price', v: orig ? money(orig) : DASH }, { calc: 'Current list price', v: cur ? money(cur) : DASH },
-      { calc: 'Total price reduction', v: orig ? (orig === cur ? 'None' : `${money(orig - cur)} (${pct((orig - cur) / orig * 100)})`) : DASH }, { calc: 'Days on market', v: dom === null ? DASH : dom + (g('pending') ? ' (to pending)' : '') },
-      { calc: 'Days to expiration', v: g('expdate') ? rel(g('expdate')) : DASH }, { calc: 'TDR + 90', v: g('tdr') ? fmtDate(addDays(g('tdr'), 90)) : DASH }, { calc: 'TDR + 90 status', v: g('tdr') ? rel(addDays(g('tdr'), 90)) : DASH }] },
+  const cards: { id: string; title: string; sub: string; fields: Fd[]; bg?: string; bd?: string; pre?: React.ReactNode; hdr?: React.ReactNode }[] = [
+    { id: 'ld', title: 'Listing Details & Price History', bg: '#FFFBEA', bd: '#EBD48A', sub: `MLS# ${g('mls') || DASH} · listed ${g('listdate') ? fmtDate(g('listdate')) : DASH}`, fields: [
+      { k: 'prevl', l: 'Previously listed', t: 'sel', o: YN }, { k: 'mls', l: 'MLS number', t: 'text' }, { k: 'listdate', l: 'List date', t: 'date' }, { k: 'expdate', l: 'Expiration date', t: 'date' },
+      { calc: 'Original list price', v: orig ? money(orig) : DASH }, { calc: 'Current list price', v: cur ? money(cur) : DASH }, { k: 'tdr', l: 'TDR date', t: 'date' }, { calc: 'TDR + 90', v: g('tdr') ? fmtDate(addDays(g('tdr'), 90)) : DASH }, { k: 'supra', l: 'Supra serial', t: 'text' }] },
     { id: 'cp', title: 'Contract & proceeds', sub: hasC ? money(cn) + (g('buyers') ? ' · ' + g('buyers') : '') : 'No contract yet', fields: [
       { k: 'buyers', l: 'Buyer(s)', t: 'text', span: 2 }, { k: 'offerdate', l: 'Offer date', t: 'date' }, { k: 'loan', l: 'Loan type', t: 'sel', o: ['Conventional', 'FHA', 'VA', 'Cash', 'Other'] }, { k: 'pending', l: 'Sale pending date', t: 'date' },
       { k: 'cp', l: 'Contingency period (days)', t: 'num' }, { k: 'scp', l: 'Seller contingency period (days)', t: 'num' }, { k: 'deposit', l: 'Deposit / EMD', t: 'money' }, { k: 'contract', l: 'Contract price', t: 'money' }, { k: 'credit', l: 'Seller credit', t: 'money' },
@@ -121,14 +119,14 @@ export default function ListingPage() {
       { head: 'Calculated' }, { calc: 'Sold vs list price', v: hasS && cur ? pct(sold / cur * 100) : DASH }, { calc: 'Days listed to close', v: g('listdate') && finalClose ? String(Math.max(0, dd(g('listdate'), finalClose))) : DASH },
       { calc: 'Net after commission & credit', v: hasS ? money(sold - cr - sold * n(g('commpct')) / 100) : DASH }, { calc: 'Gross vs price paid', v: hasS && buyPrice ? money(sold - cr - sold * n(g('commpct')) / 100 - buyPrice) : DASH }] },
     { id: 'pr', title: 'Property Profile', bg: '#EAF1FF', bd: '#BCD0F5', sub: client ? 'Client: ' + client : '', fields: [
+      { wide: 'Important information', v: crit.join(' · ') || '—' },
       { head: 'Property (from the property record, Section 2)' }, { calc: 'Street address', v: [prop?.street, prop?.unit].filter(Boolean).join(' ') || DASH }, { calc: 'City / State / Zip', v: prop ? `${prop.city}, ${prop.state} ${prop.zip ?? ''}` : DASH }, { calc: 'County', v: prop?.county || DASH },
       { calc: 'Property status', v: offSt || LST[l.status] }, { calc: 'Acquisition type', v: ({ nts: 'Trustee sale', mls_offer: 'MLS offer', direct_offer: 'Direct offer' } as Record<string, string>)[opp?.type ?? ''] ?? DASH },
-      { calc: 'Important information', v: crit.join(' · ') || DASH },
       { head: 'People & companies' }, { calc: 'Client (Vesting Final, Section 7)', v: client || DASH }, { calc: 'List company (Section 7)', v: listCo || DASH },
       { k: 'agent', l: 'Listing agent', t: 'cont', o: ['Agent'] }, { k: 'saletype', l: 'Sale type', t: 'sel', o: ['Investor', 'Owner-occupant', 'Other'] }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text', span: 2 },
-      { head: 'Links' }, { k: 'urlStd', l: 'Standard photos', t: 'text' }, { k: 'urlLst', l: 'Listing photos', t: 'text' }, { k: 'urlBox', l: 'Professional photos', t: 'text' }] },
+      { head: 'Links' }, { lnk: 'Google map to property', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr) }, { k: 'urlStd', l: 'Standard photos', t: 'text' }, { k: 'urlLst', l: 'Listing photos', t: 'text' }, { k: 'urlBox', l: 'Professional photos', t: 'text' }] },
     { id: 'ps', title: 'Property Summary', bg: '#E8F7EE', bd: '#AEDDC0', sub: [pd.beds && pd.beds + ' bd', pd.baths && pd.baths + ' ba', pd.sqft && pd.sqft + ' sf', pd.built && 'built ' + pd.built].filter(Boolean).join(' · '),
-      pre: <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8 }}>{([['APN', prop?.apn], ['County', prop?.county], ['HOA', g('hoa')], ['Built', pd.built], ['Beds', pd.beds], ['Baths', pd.baths], ['Sq ft', pd.sqft], ['Lot', pd.lot], ['Garage', pd.garage]] as [string, string | null | undefined][]).map(([k, v]) => <div key={k} className="card pad" style={{ padding: '8px 10px' }}><div className="hint" style={{ textTransform: 'uppercase', fontSize: 11 }}>{k}</div><b>{v || DASH}</b></div>)}</div>,
+      hdr: <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '2px 18px', fontSize: 16, fontWeight: 800 }}>{([['Built', pd.built], ['Beds', pd.beds], ['Baths', pd.baths], ['Sq Ft', pd.sqft], ['Lot Sq', pd.lot], ['Parking', pd.garage]] as [string, string | undefined][]).map(([k, v]) => <span key={k}><span className="hint" style={{ fontWeight: 500, fontSize: 12 }}>{k} </span>{v || '—'}</span>)}</span>,
       fields: [
       { head: 'More property details (from Section 2 of the property record)' }, { calc: 'Address', v: [prop?.street, prop?.unit].filter(Boolean).join(' ') || DASH }, { calc: 'City / State / Zip', v: prop ? `${prop.city}, ${prop.state} ${prop.zip ?? ''}` : DASH }, { calc: 'County', v: prop?.county || DASH }, { calc: 'APN', v: prop?.apn || DASH },
       { calc: 'County use code', v: pd.use || DASH }, { calc: 'Square footage', v: pd.sqft || DASH }, { calc: 'Bed / Bath', v: pd.beds || pd.baths ? `${pd.beds || DASH} / ${pd.baths || DASH}` : DASH }, { calc: 'Year built', v: pd.built || DASH },
@@ -178,6 +176,8 @@ export default function ListingPage() {
 
   const renderField = (f: Fd, i: number) => {
     if ('head' in f) return <div key={i} style={{ gridColumn: '1 / -1', fontWeight: 700, fontSize: 12, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5B6784', borderBottom: '2px solid #E7EBF3', padding: '8px 0 4px' }}>{f.head}</div>;
+    if ('wide' in f) return <div key={i} style={{ gridColumn: '1 / -1' }}><div className="hint">{f.wide}</div><b style={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{f.v}</b></div>;
+    if ('lnk' in f) return <div key={i}><div className="hint">{f.lnk}</div><a href={f.href} target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div>;
     if ('calc' in f) return <div key={i}><div className="hint">{f.calc}</div><b style={{ color: '#4C1D95' }}>{f.v}</b></div>;
     const span = f.span ? { gridColumn: `span ${f.span}` } : undefined; const val = g(f.k);
     if (edit !== openId) { // read-only view
@@ -225,19 +225,23 @@ export default function ListingPage() {
     </div>);
   const ESC_IDS = ['cp', 'ct', 'cd', 'ac', 'fc']; const TOP_IDS = ['pr', 'ps'];
   const prCard = (c: (typeof cards)[number], cols = 4) => {
-    const isEdit = edit === c.id, isOpen = open[c.id] ?? (ESC_IDS.includes(c.id) || TOP_IDS.includes(c.id)), real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
+    const isEdit = edit === c.id, isOpen = open[c.id] ?? (ESC_IDS.includes(c.id) || TOP_IDS.includes(c.id) || c.id === 'ld'), real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
     openId = c.id;
     return <div key={c.id} className="card pad stack" style={{ ...(c.bg ? { background: c.bg, borderColor: c.bd } : {}), ...(isEdit ? { border: '2px solid #1E3A8A' } : {}) }}>
-      <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, [c.id]: !isOpen })}><b>{isOpen || isEdit ? '▾' : '▸'} {c.title}</b><span className="hint">{c.sub}</span><span className="grow" />{real.length > 0 && <span className="hint">{filled} of {real.length} filled</span>}
+      <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, [c.id]: !isOpen })}><b>{isOpen || isEdit ? '▾' : '▸'} {c.title}</b>{c.hdr ?? <span className="hint">{c.sub}</span>}<span className="grow" />{real.length > 0 && <span className="hint">{filled} of {real.length} filled</span>}
         {isOpen && !isEdit && <button className="btn" onClick={(e) => { e.stopPropagation(); startEdit(c.id); }}>Edit</button>}</div>
       {(isOpen || isEdit) && <>
         {isEdit && <div className="hint">Editing. Save keeps your changes, Cancel puts back what was there.</div>}
         {c.pre}
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: '12px 16px' }}>{c.fields.map(renderField)}</div>
-        {c.id === 'ld' && <div className="stack"><div className="row"><b>Price history</b><span className="grow" /><button className="btn" onClick={() => setNp({ d: today(), p: '' })}>+ Price change</button></div>
+        {c.id === 'ld' ? <div className="esc-cols"><div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '10px' }}>{c.fields.map(renderField)}</div>
+          <div className="stack"><div className="row"><b>Price history</b><span className="grow" /><button className="btn" onClick={() => setNp({ d: today(), p: '' })}>+ Price change</button></div>
           {np && <div className="row wrap" style={{ alignItems: 'flex-end' }}><label>Change date<input type="date" value={np.d} onChange={(e) => setNp({ ...np, d: e.target.value })} /></label><label>New list price<input value={np.p} onChange={(e) => setNp({ ...np, p: e.target.value })} /></label><button className="btn pri" onClick={() => void savePrice()}>Save</button><button className="btn" onClick={() => setNp(null)}>Cancel</button></div>}
           <table className="grid"><thead><tr><th>Date</th><th>Event</th><th>Price</th><th>Change</th><th /></tr></thead><tbody>
-            {prices.map((p, i) => <tr key={p.id}><td>{fmtDate(p.effective_date)}</td><td>{i === 0 ? 'Listed' : p.price < prices[i - 1].price ? 'Price reduction' : 'Price increase'}</td><td>{money(p.price)}</td><td>{i ? money(p.price - prices[i - 1].price) : DASH}</td><td>{i > 0 && <button className="btn" onClick={() => void run(supabase.from('listing_prices').delete().eq('id', p.id))}>×</button>}</td></tr>)}</tbody></table></div>}
+            {prices.map((p, i) => <tr key={p.id}><td>{fmtDate(p.effective_date)}</td><td>{i === 0 ? 'Listed' : p.price < prices[i - 1].price ? 'Price reduction' : 'Price increase'}</td><td>{money(p.price)}</td><td>{i ? money(p.price - prices[i - 1].price) : DASH}</td><td>{i > 0 && <button className="btn" onClick={() => void run(supabase.from('listing_prices').delete().eq('id', p.id))}>×</button>}</td></tr>)}</tbody></table></div></div>
+          : <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: '12px 16px' }}>{c.fields.map(renderField)}</div>}
+        {c.id === 'ld' && <div className="stack"><b>Listing notes</b><textarea rows={5} value={ln ?? l.listing_notes ?? ''} onChange={(e) => setLn(e.target.value)} placeholder="Paste or type the full property description / notes for everyone working this listing" />
+          <div className="row"><span className="hint">{(ln ?? l.listing_notes ?? '').length.toLocaleString()} characters{ln !== null && ln !== (l.listing_notes ?? '') ? ' · unsaved changes' : ''}</span><span className="grow" /><button className="btn pri" disabled={ln === null || ln === (l.listing_notes ?? '')} onClick={() => { void run(supabase.from('listings').update({ listing_notes: ln || null }).eq('id', l.id)).then(() => setLn(null)); }}>Save notes</button></div>
+          <div className="row hint" style={{ borderTop: '1px solid #EBD48A', paddingTop: 8 }}><span>Created {fmtDate(String((l as unknown as { created_at?: string }).created_at ?? '').slice(0, 10))}</span><span className="grow" /><span>Last modified {fmtDate(String((l as unknown as { updated_at?: string }).updated_at ?? '').slice(0, 10))}</span></div></div>}
         {isEdit && <div className="row"><button className="btn pri" onClick={() => void saveCard()}>Save</button><button className="btn" onClick={() => { setEdit(null); setDraft({}); }}>Cancel</button></div>}
       </>}</div>;
   };
@@ -249,25 +253,26 @@ export default function ListingPage() {
       {err && <p className="err">{err}</p>}
       {prCard(cards.find((c) => c.id === 'pr')!)}
       {prCard(cards.find((c) => c.id === 'ps')!)}
-      <div className="card pad row wrap"><span className="hint">STAGE</span>
-        {STAGES.map((s, i) => { const on = l.status === s, done = STAGES.indexOf(l.status as (typeof STAGES)[number]) > i; return <button key={s} className={'chip' + (on ? ' on' : '')} style={done ? { background: '#E6F6EC', borderColor: '#AEDDC0', color: '#0B6B3A' } : undefined} onClick={() => void setStage(s)}>{done ? '✓ ' : ''}{LST[s]}</button>; })}
-        <span className="hint" style={{ marginLeft: 12 }}>OR</span>
-        {OFFS.map((s) => <button key={s} className={'chip' + (offSt === s ? ' on' : '')} style={offSt === s ? { background: '#FEECEB', borderColor: '#F4B4AE', color: '#B42318' } : undefined} onClick={() => void setOff(offSt === s ? '' : s)}>{s}</button>)}</div>
+      <div className="card pad stack" style={{ background: '#FFF8DC', borderColor: '#EBD48A' }}>
+        <div className="row wrap"><b style={{ fontSize: 17 }}>Listing Information</b><span className="tag">Agent workspace</span><span className="hint">Section 6 · Sales</span><span className="grow" />
+          <button className="btn" onClick={() => setNoteTick((x) => x + 1)}>New note</button><button className="btn pri" onClick={() => startEdit('ld')}>Edit listing</button></div>
+        <div className="row wrap"><b>{addr}</b><span className="tag">{offSt || LST[l.status]}</span></div>
+        <div className="row wrap"><div className="lpipe">{STAGES.map((s2, i) => { const on = l.status === s2, done = STAGES.indexOf(l.status as (typeof STAGES)[number]) > i; return <div key={s2} className={'st' + (done ? ' done' : on ? ' on' : '')} onClick={() => void setStage(s2)}>{done ? '✓ ' : ''}{LST[s2]}</div>; })}</div>
+          {OFFS.map((s2) => <button key={s2} className={'chip' + (offSt === s2 ? ' on' : '')} style={offSt === s2 ? { background: '#FEECEB', borderColor: '#F4B4AE', color: '#B42318' } : undefined} onClick={() => void setOff(offSt === s2 ? '' : s2)}>{s2}</button>)}</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 10 }}>
         {tile('List price', cur ? money(cur) : DASH, orig ? 'Original ' + money(orig) : '')}{tile('Days on market', dom === null ? DASH : String(dom), g('pending') ? 'list date to pending' : 'since list date')}{tile('List date', g('listdate') ? fmtDate(g('listdate')) : DASH, 'MLS# ' + (g('mls') || DASH))}
         {tile('Days since price change', lastChange ? String(Math.max(0, dd(lastChange, today()))) : DASH, lastChange ? 'last change ' + fmtDate(lastChange) : '')}{tile('Offers', String(offers.length), offers.length ? 'High ' + money(high) : 'None yet')}{tile('Contract price', hasC ? money(cn) : DASH, hasC && cur ? pct(cn / cur * 100) + ' of list' : 'No contract yet', hasC ? '#E8F7EE' : '')}
         {tile('Days since rehab done', rehab?.done ? String(Math.max(0, dd(rehab.done, today()))) : DASH, rehab?.done ? 'completed ' + fmtDate(rehab.done) : 'Rehab not complete yet')}</div>
-      <QuickLinksBar propertyId={l.property_id} opportunityId={l.opportunity_id} />
+      <QuickLinksBar propertyId={l.property_id} opportunityId={l.opportunity_id} openNotes={noteTick} />
+        {prCard(cards.find((c) => c.id === 'ld')!, 4)}
+      </div>
       {crit.length > 0 && <div className="card pad" style={{ borderLeft: '4px solid #D92D20' }}><b>Critical note from the property record</b>{crit.map((c, i) => <p key={i} style={{ margin: '4px 0' }}>{c}</p>)}<Link to={`/properties/${l.property_id}`}>View in property record</Link></div>}
       {rehab?.t && <div className="card pad"><b>Rehab notes for listing agent</b> <span className="hint">From Rehab</span><p style={{ margin: '4px 0' }}>{rehab.t}</p><Link to={`/rehabs/${rehab.id}`}>Edit on Rehab page</Link></div>}
-      <div className="card pad stack"><div className="row"><b>Listing notes</b><span className="hint">Shared</span></div>
-        <textarea rows={3} defaultValue={l.listing_notes ?? ''} key={l.id + (l.listing_notes ?? '')} onBlur={(e) => { if (e.target.value !== (l.listing_notes ?? '')) void run(supabase.from('listings').update({ listing_notes: e.target.value || null }).eq('id', l.id)); }} placeholder="Notes for everyone working this listing" /></div>
-      {prCard(cards[0])}
       {OffersCard}
       <ListingEscrow key={l.id} esc={(l.data as unknown as { esc?: EscData })?.esc} opened={g('open')} cp={g('cp')} scp={g('scp')} contractClose={cc} stageLabel={offSt || LST[l.status]} onSave={(e) => void saveData({ esc: e })} onOpened={(d) => void saveData({ open: d })}
         top={<div className="esc-cols"><div className="stack">{prCard(cards.find((c) => c.id === 'cp')!, 2)}{prCard(cards.find((c) => c.id === 'cd')!, 2)}</div><div className="stack">{prCard(cards.find((c) => c.id === 'ct')!, 2)}{prCard(cards.find((c) => c.id === 'ac')!, 2)}</div></div>}
         bottom={prCard(cards.find((c) => c.id === 'fc')!, 4)} />
-      {cards.slice(1).filter((c) => !ESC_IDS.includes(c.id) && !TOP_IDS.includes(c.id)).map((c) => prCard(c))}
+      {cards.filter((c) => c.id !== 'ld' && !ESC_IDS.includes(c.id) && !TOP_IDS.includes(c.id)).map((c) => prCard(c))}
       <p className="hint">Listing agent, status and dates also feed the Listings list. The sale result sends price, close date and sold price to Section 7 for manager review once those are entered. The transaction checklist is not built yet.</p>
     </div>);
 }

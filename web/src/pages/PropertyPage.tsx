@@ -273,7 +273,7 @@ export default function PropertyPage() {
       </div></div>
 
       {valEdit && <div className="modal" onClick={() => setValEdit(false)}><div onClick={(e) => e.stopPropagation()}>
-        <div className="mh"><b style={{ fontSize: 15 }}>{addr}</b><span style={{ fontSize: 12, opacity: 0.85 }}>Comp Notes &amp; ARV</span><span style={{ flex: 1 }} /><button onClick={() => setValEdit(false)} aria-label="Close" style={{ border: 'none', background: 'none', color: '#fff', fontSize: 20, cursor: 'pointer' }}>×</button></div>
+        <div className="mh"><b style={{ fontSize: 15 }}>{addr}</b><span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '2px 14px', fontSize: 13 }}>{[['Built', d.built], ['Beds', d.beds], ['Baths', d.baths], ['Sq Ft', d.sqft], ['Lot Sq', d.lot], ['Parking', d.garage]].map(([k, v]) => <span key={k}><span style={{ opacity: 0.8 }}>{k} </span><b>{dash(v)}</b></span>)}</span><span style={{ fontSize: 12, opacity: 0.85 }}>Comp Notes &amp; ARV</span><span style={{ flex: 1 }} /><button onClick={() => setValEdit(false)} aria-label="Close" style={{ border: 'none', background: 'none', color: '#fff', fontSize: 20, cursor: 'pointer' }}>×</button></div>
         <div className="mb">
           <div className="form5" style={{ gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }}>
             <label>Comped by<input className="in" value={vf.compBy} onChange={vset('compBy')} /></label>

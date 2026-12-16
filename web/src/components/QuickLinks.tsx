@@ -12,9 +12,10 @@ export interface Drive { id: string; name: string; drive_date: string; driven_by
 export interface Doc { id: string; name: string; url: string; doc_type: string | null; note: string | null; created_at: string; opportunity_id?: string | null }
 
 type QL = '' | 'notes' | 'attach' | 'photos' | 'drives';
-export function QuickLinks({ notes, docs, drives, people, profileId, propertyId, opps, onAdd, onAddNote, onAddDoc }: { notes: Note[]; docs: Doc[]; drives: Drive[]; people: Record<string, string>; profileId: string | null; propertyId?: string; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onAddNote?: (n: { body: string; note_type: string }) => void; onAddDoc?: (d: { name: string; url: string; doc_type: string }) => void }) {
+export function QuickLinks({ notes, docs, drives, people, profileId, propertyId, opps, onAdd, onAddNote, onAddDoc, openNotes }: { openNotes?: number; notes: Note[]; docs: Doc[]; drives: Drive[]; people: Record<string, string>; profileId: string | null; propertyId?: string; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onAddNote?: (n: { body: string; note_type: string }) => void; onAddDoc?: (d: { name: string; url: string; doc_type: string }) => void }) {
   const [pin, setPin] = useState<QL>('');
   const [hov, setHov] = useState<QL>('');
+  useEffect(() => { if (openNotes) setPin('notes'); }, [openNotes]);
   const open: QL = pin || hov;
   const attach = docs.filter((x) => x.doc_type !== 'Photo link');
   const photos = [...docs.filter((x) => x.doc_type === 'Photo link').map((x) => ({ k: x.id, name: x.name, url: x.url, from: 'Document' })), ...drives.filter((x) => x.photos_url).map((x) => ({ k: x.id, name: x.name, url: x.photos_url as string, from: 'Drive Log' }))];
@@ -89,7 +90,7 @@ export function DriveLogPanel({ drives, people, profileId, onAdd, onNew, default
 
 
 /** Quick links for pages that are not the property page (Listing, Rehab): loads this opportunity's notes, attachments, photo links and drives. */
-export function QuickLinksBar({ propertyId, opportunityId }: { propertyId: string; opportunityId: string }) {
+export function QuickLinksBar({ propertyId, opportunityId, openNotes }: { propertyId: string; opportunityId: string; openNotes?: number }) {
   const { profile } = useAuth();
   const [notes, setNotes] = useState<Note[]>([]); const [docs, setDocs] = useState<Doc[]>([]); const [drives, setDrives] = useState<Drive[]>([]); const [people, setPeople] = useState<Record<string, string>>({});
   const load = useCallback(async () => {
@@ -98,7 +99,7 @@ export function QuickLinksBar({ propertyId, opportunityId }: { propertyId: strin
     setNotes(((n.data ?? []) as Note[]).filter(mine)); setDocs(((d.data ?? []) as Doc[]).filter(mine)); setDrives((g.data ?? []) as Drive[]);
   }, [propertyId, opportunityId]);
   useEffect(() => { void load(); void supabase.from('profiles').select('id,email,full_name').then(({ data }) => { const m: Record<string, string> = {}; (data ?? []).forEach((x) => { m[x.id as string] = displayName(x); }); setPeople(m); }); }, [load]);
-  return <QuickLinks notes={notes} docs={docs} drives={drives} people={people} profileId={profile?.id ?? null} propertyId={propertyId} opps={[]} onAdd={async (x) => { await supabase.from('drive_logs').insert({ property_id: propertyId, ...x, opportunity_id: opportunityId }); await load(); }}
+  return <QuickLinks openNotes={openNotes} notes={notes} docs={docs} drives={drives} people={people} profileId={profile?.id ?? null} propertyId={propertyId} opps={[]} onAdd={async (x) => { await supabase.from('drive_logs').insert({ property_id: propertyId, ...x, opportunity_id: opportunityId }); await load(); }}
     onAddNote={async (n) => { await supabase.from('notes').insert({ property_id: propertyId, opportunity_id: opportunityId, author_id: profile?.id, pin: 'None', ...n }); await load(); }}
     onAddDoc={async (d) => { await supabase.from('documents').insert({ property_id: propertyId, opportunity_id: opportunityId, ...d }); await load(); }} />;
 }
