@@ -206,10 +206,10 @@ export default function RehabPage() {
           <div className="subh" role="button" tabIndex={0} onClick={() => setOpen(isOpen ? null : x.id)}>
             <span style={{ color: 'var(--mut)' }}>{isOpen ? '▾' : '▸'}</span><b>{x.code}</b>
             <span className="rd"><b>{x.description}</b><span className="k">{vname(x)}</span><Copy text={folder(x.code, x.description)} /></span>
-            <span>{x.pending ? <span className="rtag wait">Pending repair</span> : <span className={'rtag ' + STAG[st]}>{RSL[st]}</span>}</span>
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={(e) => e.stopPropagation()}>{x.pending ? <><span className="rtag wait">Pending</span><button className="rbtn sm pri" title="Approve and open the payment form with the invoice amount filled in" onClick={() => void approvePending(x)}>Approve</button></> : <span className={'rtag ' + STAG[st]}>{RSL[st]}</span>}</span>
             <span className="num">{m2(ap)}</span><span className="num clr">{m2(pd)}</span>
             <span className={'num bl ' + (b < 0 ? 'over' : b > 0 ? 'due' : 'clr')}>{b < 0 ? '⚠ ' : ''}{m2(b)}</span>
-            <span className="ra" onClick={(e) => e.stopPropagation()}>{x.pending && <button className="rbtn sm pri" title="Approve and open the payment form with the invoice amount filled in" onClick={() => void approvePending(x)}>Approve</button>}<button className="rbtn sm" onClick={() => openRepair(x)}>✎ Edit</button><button className="rbtn sm dng" onClick={() => delRepair(x)}>Delete</button></span></div>
+            <span className="ra" onClick={(e) => e.stopPropagation()}><button className="rbtn sm" onClick={() => openRepair(x)}>✎ Edit</button><button className="rbtn sm dng" onClick={() => delRepair(x)}>Delete</button></span></div>
           {isOpen && <div className="subb">
             {b < 0 && <div className="warn">⚠ Paid total {m2(pd)} is {m2(-b)} more than the approved amount ({m2(ap)}).</div>}
             <div className="dgrid">
