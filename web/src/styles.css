@@ -27,3 +27,11 @@ label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:600;
 body.shade{background:#DADFE8}
 body.shade .card,body.shade .pp .sec{border-color:#B4BDCE;box-shadow:0 1px 3px rgba(16,24,40,.10)}
 body.shade .pp .sech{background:#E9EEF6;border-bottom-color:#C9D1E0}
+/* Escrow & Closing milestone rows */
+.esc-row{display:grid;grid-template-columns:minmax(0,1fr) 92px 140px 24px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #D7EEF1;min-height:38px}
+.esc-row2{display:grid;grid-template-columns:20px minmax(0,1fr) 140px;gap:8px;align-items:center;padding:5px 0;border-bottom:1px solid #D7EEF1;min-height:38px}
+.esc-row label,.esc-row2 label{font-weight:600}.esc .hdr{font-size:12px;color:#556070;min-height:0;font-weight:600}
+.esc-prog{display:flex;overflow-x:auto;padding:4px 2px 6px}.esc-ps{flex:1 0 96px;position:relative;text-align:center;font-size:12px;line-height:1.25;padding:0 4px;color:#556070}
+.esc-ps i{display:grid;place-items:center;width:22px;height:22px;margin:0 auto 6px;border-radius:5px;border:2px solid #DC2626;background:#FCE4E4;font-style:normal;font-size:13px;font-weight:800;color:#fff;position:relative;z-index:1}
+.esc-ps::before{content:"";position:absolute;top:10px;left:-50%;right:50%;height:3px;background:#DCDCDC}.esc-ps:first-child::before{display:none}
+.esc-ps.done i{background:#16A34A;border-color:#16A34A}.esc-ps.done::before{background:#16A34A}.esc-ps.done{color:#101828}

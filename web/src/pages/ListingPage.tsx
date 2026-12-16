@@ -7,6 +7,7 @@ import { LST } from './Listings';
 import QuickContact from '../components/QuickContact';
 import { QuickLinksBar } from '../components/QuickLinks';
 import CrmSelect from '../components/CrmSelect';
+import ListingEscrow, { type EscData } from '../components/ListingEscrow';
 
 const OSL: Record<string, string> = { new: 'New Offer', countered: 'Countered', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', withdrawn: 'Withdrawn' };
 const STAGES = ['coming_soon', 'active', 'pending', 'closed'] as const;
@@ -126,6 +127,11 @@ export default function ListingPage() {
       { head: 'Lockbox & access' }, { k: 'combo', l: 'Combo', t: 'text' }, { k: 'lbnotes', l: 'Lockbox notes', t: 'text', span: 2 }, { calc: 'Access codes (property)', v: prop?.access_codes || DASH }, { calc: 'Access notes (property)', v: prop?.access_notes || DASH }] },
   ];
 
+  // quiet saves for the escrow checklist: write the data blob and keep the local copy in step, no reload
+  const saveData = async (patch: Record<string, unknown>) => {
+    const data = { ...(l.data ?? {}), ...patch } as L['data']; setL({ ...l, data });
+    const { error } = await supabase.from('listings').update({ data }).eq('id', l.id); setErr(error?.message ?? '');
+  };
   const startEdit = (cid: string) => { setEdit(cid); setDraft({}); setOpen({ ...open, [cid]: true }); };
   const saveCard = async () => {
     const keys = Object.keys(draft); if (!keys.length) { setEdit(null); return; }
@@ -235,6 +241,7 @@ export default function ListingPage() {
         <textarea rows={3} defaultValue={l.listing_notes ?? ''} key={l.id + (l.listing_notes ?? '')} onBlur={(e) => { if (e.target.value !== (l.listing_notes ?? '')) void run(supabase.from('listings').update({ listing_notes: e.target.value || null }).eq('id', l.id)); }} placeholder="Notes for everyone working this listing" /></div>
       {prCard(cards[0])}
       {OffersCard}
+      <ListingEscrow key={l.id} esc={(l.data as unknown as { esc?: EscData })?.esc} opened={g('open')} cp={g('cp')} scp={g('scp')} contractClose={cc} stageLabel={offSt || LST[l.status]} onSave={(e) => void saveData({ esc: e })} onOpened={(d) => void saveData({ open: d })} />
       {cards.slice(1).map(prCard)}
       <p className="hint">Listing agent, status and dates also feed the Listings list. The sale result sends price, close date and sold price to Section 7 for manager review once those are entered. The transaction checklist is not built yet.</p>
     </div>);
