@@ -145,7 +145,7 @@ export default function Crm() {
       <div className="layout">
         <div className="side">
           <input className="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, phone or email" />
-          <div className="row"><select value={ft} onChange={(e) => setFt(e.target.value)}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8 }}><select value={ft} onChange={(e) => setFt(e.target.value)}><option value="">All types</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
             <select value={fc} onChange={(e) => setFc(e.target.value)}><option value="">All counties</option>{counties.map((t) => <option key={t}>{t}</option>)}</select></div>
           <select value={fo} onChange={(e) => setFo(e.target.value)}><option value="me">Owner: Mine and unassigned</option><option value="all">Owner: Everyone</option><option value="none">Owner: Unassigned only</option>{Object.entries(people).filter(([id]) => id !== profile?.id).map(([id, n]) => <option key={id} value={id}>Owner: {n}</option>)}</select>
           <span className="hint">{list.length} {tab === 'account' ? 'accounts' : 'contacts'}</span>
