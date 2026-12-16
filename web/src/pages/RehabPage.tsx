@@ -48,7 +48,9 @@ export default function RehabPage() {
   const [opp, setOpp] = useState<{ label: string; est_rehab: number | null } | null>(null);
   const [reps, setReps] = useState<Repair[]>([]); const [adjs, setAdjs] = useState<Adj[]>([]); const [pays, setPays] = useState<Pay[]>([]);
   const [people, setPeople] = useState<Contact[]>([]);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const expand = (id: string) => setOpen((o) => new Set(o).add(id));
+  const toggle = (id: string) => setOpen((o) => { const c = new Set(o); if (c.has(id)) c.delete(id); else c.add(id); return c; });
   const [edit, setEdit] = useState(false); const [f, setF] = useState<Record<string, string>>({});
   const [dlg, setDlg] = useState<Dlg>(null); const [df, setDf] = useState<Record<string, string | boolean>>({}); const [dwarn, setDwarn] = useState('');
   const [err, setErr] = useState('');
@@ -118,12 +120,13 @@ export default function RehabPage() {
       if (!String(df.desc).trim()) { setDwarn('Enter a description.'); return; }
       const prob = statusProblem(dlg.r, String(df.status), String(df.amt)); if (prob) { setDwarn(prob); return; }
       const row = { description: String(df.desc).trim(), vendor_contact_id: df.vendor && df.vendor !== OTHER_VENDOR ? df.vendor : null, vendor_other: df.vendor === OTHER_VENDOR ? (String(df.vendorOther).trim() || null) : null, status: df.status, approved_amount: n(df.amt), initial_request_date: df.initial || today(), ongoing: !!df.ongoing, notes: String(df.notes) || null };
-      const ok = dlg.r ? await run(supabase.from('repair_requests').update(row).eq('id', dlg.r.id)) : await run(supabase.from('repair_requests').insert({ ...row, rehab_id: rh.id, code: nextCode() }));
-      if (ok) setDlg(null);
+      let newId: string | null = null;
+      const ok = dlg.r ? await run(supabase.from('repair_requests').update(row).eq('id', dlg.r.id)) : await (async () => { const { data, error } = await supabase.from('repair_requests').insert({ ...row, rehab_id: rh.id, code: nextCode() }).select('id').single(); setErr(error?.message ?? ''); newId = (data as { id: string } | null)?.id ?? null; await load(); return !error; })();
+      if (ok) { if (newId) expand(newId); setDlg(null); }
     } else if (dlg.kind === 'adj') {
       const row = { repair_id: dlg.r.id, adj_date: df.date || today(), description: String(df.desc), amount: n(df.amt), note: String(df.notes) || null };
       const ok = dlg.x ? await run(supabase.from('repair_adjustments').update(row).eq('id', dlg.x.id)) : await run(supabase.from('repair_adjustments').insert(row));
-      if (ok && !dlg.x && df.createPay && n(df.amt) > 0) await run(supabase.from('rehab_payments').insert({ repair_id: dlg.r.id, paid_date: df.date || today(), description: String(df.desc), amount: n(df.amt) }));
+      if (ok && df.createPay && n(df.amt) > 0) await run(supabase.from('rehab_payments').insert({ repair_id: dlg.r.id, paid_date: df.date || today(), description: String(df.desc), amount: n(df.amt) }));
       if (ok) setDlg(null);
     } else {
       if (n(df.amt) <= 0) { setDwarn('Enter a payment amount greater than zero.'); return; }
@@ -143,8 +146,10 @@ export default function RehabPage() {
     if (!String(df.desc).trim()) { setDwarn('Enter a short description, e.g. Trash out.'); return; }
     if (df.link && !/^https?:\/\//i.test(String(df.link).trim())) { setDwarn('The invoice link must start with https://'); return; }
     const other = df.vendor === OTHER_VENDOR, src = [String(df.from).trim() && 'From ' + String(df.from).trim(), df.date && fd(String(df.date)), String(df.subject).trim()].filter(Boolean).join(' · ');
-    const ok = await run(supabase.from('repair_requests').insert({ rehab_id: rh.id, code: nextCode(), description: String(df.desc).trim(), vendor_contact_id: df.vendor && !other ? df.vendor : null, vendor_other: other ? (String(df.vendorOther).trim() || null) : null, status: 'requested', approved_amount: n(df.amt), pending: true, initial_request_date: df.date || today(), notes: 'Logged from vendor email. ' + src, email_from: String(df.from).trim() || null, email_file_url: String(df.link).trim() || null, email_date: df.date || null, email_subject: String(df.subject).trim() || null }));
+    const nid = { v: '' };
+    const ok = await (async () => { const { data, error } = await supabase.from('repair_requests').insert({ rehab_id: rh.id, code: nextCode(), description: String(df.desc).trim(), vendor_contact_id: df.vendor && !other ? df.vendor : null, vendor_other: other ? (String(df.vendorOther).trim() || null) : null, status: 'requested', approved_amount: n(df.amt), pending: true, initial_request_date: df.date || today(), notes: 'Logged from vendor email. ' + src, email_from: String(df.from).trim() || null, email_file_url: String(df.link).trim() || null, email_date: df.date || null, email_subject: String(df.subject).trim() || null }).select('id').single(); setErr(error?.message ?? ''); nid.v = (data as { id: string } | null)?.id ?? ''; await load(); return !error; })();
     if (!ok) return;
+    if (nid.v) expand(nid.v);
     if (String(df.link).trim()) await supabase.from('documents').insert({ property_id: rh.property_id, opportunity_id: rh.opportunity_id, name: 'Invoice – ' + String(df.desc).trim(), url: String(df.link).trim(), doc_type: 'Invoice' });
     await supabase.from('notes').insert({ property_id: rh.property_id, opportunity_id: rh.opportunity_id, note_type: 'Other', scope: 'rehab', pin: 'None', author_id: profile?.id, description: 'Vendor email: ' + String(df.desc).trim(), body: src + (String(df.body).trim() ? '\n\n' + String(df.body).trim() : '') });
     setDlg(null);
@@ -198,12 +203,12 @@ export default function RehabPage() {
       </div>
       <div className="card pad"><b>Rehab notes for listing agent</b><p>{rh.notes_for_listing_agent || <span className="hint">None yet. Add them with Edit rehab; they show on the Listing page.</span>}</p></div>
 
-      <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>Repairs in progress / Tasks</h3><span className="rtag bid">{reps.length}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={openEmail}>+ Log vendor email</button><button className="rbtn pri sm" onClick={() => openRepair(null)}>+ New repair</button></div>
+      <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>Repairs in progress / Tasks</h3><span className="rtag bid">{reps.length}</span><button className="rbtn sm" onClick={() => setOpen(new Set(reps.map((x) => x.id)))}>View all</button><button className="rbtn sm" onClick={() => setOpen(new Set())}>Collapse all</button><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={openEmail}>+ Log vendor email</button><button className="rbtn pri sm" onClick={() => openRepair(null)}>+ New repair</button></div>
       {reps.length > 0 && <div className="subh hd lbl"><span /><span>Repair</span><span>Description · vendor</span><span>Status</span><span className="num">Approved</span><span className="num">Paid</span><span className="num">Balance</span><span /></div>}
       {reps.map((x) => {
-        const st = norm(x.status), ap = apr(x), pd = paid(x), b = Math.round((ap - pd) * 100) / 100, isOpen = open === x.id;
+        const st = norm(x.status), ap = apr(x), pd = paid(x), b = Math.round((ap - pd) * 100) / 100, isOpen = open.has(x.id);
         return (<div key={x.id} className={'sub' + (isOpen ? ' op' : '')} style={{ ['--ac' as string]: SCOL[st] }}>
-          <div className="subh" role="button" tabIndex={0} onClick={() => setOpen(isOpen ? null : x.id)}>
+          <div className="subh" role="button" tabIndex={0} onClick={() => toggle(x.id)}>
             <span style={{ color: 'var(--mut)' }}>{isOpen ? '▾' : '▸'}</span><b>{x.code}</b>
             <span className="rd"><b>{x.description}</b><span className="k">{vname(x)}</span><Copy text={folder(x.code, x.description)} /></span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={(e) => e.stopPropagation()}>{x.pending ? <><span className="rtag wait">Pending</span><button className="rbtn sm pri" title="Approve and open the payment form with the invoice amount filled in" onClick={() => void approvePending(x)}>Approve</button></> : <span className={'rtag ' + STAG[st]}>{RSL[st]}</span>}</span>
@@ -263,7 +268,7 @@ export default function RehabPage() {
             <label className="full upd">Repairs Requested / Updates<textarea value={String(df.notes)} onChange={(e) => setD('notes', e.target.value)} /></label></>}
           {dlg.kind === 'adj' && <>{inp('date', 'Date', 'date', 'full')}{inp('desc', 'Description', 'text', 'full')}{inp('amt', 'Amount', 'number', 'full')}
             <label className="full">Notes<textarea value={String(df.notes)} onChange={(e) => setD('notes', e.target.value)} /></label>
-            {!dlg.x && <label className="full">Create payment<input type="checkbox" checked={!!df.createPay} onChange={(e) => setD('createPay', e.target.checked)} /></label>}</>}
+            <label className="full">Create payment<input type="checkbox" checked={!!df.createPay} onChange={(e) => setD('createPay', e.target.checked)} /></label></>}
           {dlg.kind === 'pay' && <><div className="full note" style={{ margin: 0 }}>Balance due on {dlg.r.code}: <b>{m2(apr(dlg.r) - paid(dlg.r))}</b></div>
             {inp('desc', 'Description (Draw 1, Final Payment…)', 'text', 'full')}{inp('amt', 'Payment amount', 'number')}{inp('date', 'Estimated payment date', 'date')}
             <label className="full">Notes<textarea value={String(df.notes)} onChange={(e) => setD('notes', e.target.value)} /></label></>}
