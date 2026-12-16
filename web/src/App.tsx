@@ -17,6 +17,7 @@ import Listings from './pages/Listings';
 import ListingPage from './pages/ListingPage';
 import OfferPage from './pages/OfferPage';
 import Crm from './pages/Crm';
+import InvoiceInbox from './pages/InvoiceInbox';
 import DriveLog from './pages/DriveLog';
 
 export default function App() {
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="/listings/:id" element={<ListingPage />} />
         <Route path="/listings/:lid/offers/:id" element={<OfferPage />} />
         <Route path="/import" element={<Import />} />
+        <Route path="/invoice-inbox" element={<InvoiceInbox />} />
         <Route path="/crm" element={<Crm />} />
         <Route path="/drive-log" element={<DriveLog />} />
         {['admin'].map((p) => (
