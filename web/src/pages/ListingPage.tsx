@@ -17,7 +17,7 @@ interface L { id: string; opportunity_id: string; property_id: string; status: s
 interface P { id: string; price: number; effective_date: string }
 interface O { id: string; buyer_name: string; buyer_agent_contact_id: string | null; offer_date: string; amount: number; seller_credit: number; emd: number; loan_type: string | null; escrow_days: number | null; status: string; data: Record<string, string> }
 interface Ct { id: string; name: string; email: string | null; phone: string | null; kinds: string[]; account_id: string | null }
-interface Ac { id: string; name: string; types: string[]; phone: string | null }
+interface Ac { id: string; name: string; types: string[]; phone: string | null; default_agent_contact_id: string | null }
 const n = (v: unknown) => Number(String(v ?? '').replace(/[^0-9.-]/g, '')) || 0;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const today = () => iso(new Date());
@@ -32,8 +32,8 @@ type Fd = { k: string; l: string; t: T; o?: string[]; span?: number } | { head: 
 export default function ListingPage() {
   const { id } = useParams(); const nav = useNavigate();
   const [l, setL] = useState<L | null>(null); const [prices, setPrices] = useState<P[]>([]); const [offers, setOffers] = useState<O[]>([]);
-  const [prop, setProp] = useState<{ id: string; street: string; city: string; state: string; zip: string; county: string | null; apn: string | null; data: Record<string, string> | null; access_codes: string | null; access_notes: string | null } | null>(null);
-  const [opp, setOpp] = useState<{ purchase_price: number | null; purchase_date: string | null; label: string } | null>(null);
+  const [prop, setProp] = useState<{ unit: string | null; owner_name: string | null; id: string; street: string; city: string; state: string; zip: string; county: string | null; apn: string | null; data: Record<string, string> | null; access_codes: string | null; access_notes: string | null } | null>(null);
+  const [opp, setOpp] = useState<{ purchase_price: number | null; purchase_date: string | null; label: string; type: string; data: Record<string, unknown> | null } | null>(null);
   const [cts, setCts] = useState<Ct[]>([]); const [acs, setAcs] = useState<Ac[]>([]);
   const [crit, setCrit] = useState<string[]>([]); const [rehab, setRehab] = useState<{ id: string; t: string; done: string | null } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({}); const [edit, setEdit] = useState<string | null>(null); const [draft, setDraft] = useState<Record<string, string>>({});
@@ -45,13 +45,13 @@ export default function ListingPage() {
     if (e || !r) { setErr(e?.message ?? 'Listing not found'); return; }
     setL(r as L);
     const [p, pr, of, c, a, nt, rh, op] = await Promise.all([
-      supabase.from('properties').select('id,street,city,state,zip,county,apn,data,access_codes,access_notes').eq('id', r.property_id).maybeSingle(),
+      supabase.from('properties').select('id,unit,owner_name,street,city,state,zip,county,apn,data,access_codes,access_notes').eq('id', r.property_id).maybeSingle(),
       supabase.from('listing_prices').select('*').eq('listing_id', r.id).order('effective_date').order('id'),
       supabase.from('listing_offers').select('*').eq('listing_id', r.id).order('offer_date', { ascending: false }),
-      supabase.from('contacts').select('id,name,email,phone,kinds,account_id').order('name'), supabase.from('accounts').select('id,name,types,phone').order('name'),
+      supabase.from('contacts').select('id,name,email,phone,kinds,account_id').order('name'), supabase.from('accounts').select('id,name,types,phone,default_agent_contact_id').order('name'),
       supabase.from('notes').select('body').eq('property_id', r.property_id).eq('pin', 'Critical'),
       supabase.from('rehabs').select('id,notes_for_listing_agent,actual_end_date').eq('opportunity_id', r.opportunity_id).maybeSingle(),
-      supabase.from('opportunities').select('purchase_price,purchase_date,label').eq('id', r.opportunity_id).maybeSingle()]);
+      supabase.from('opportunities').select('purchase_price,purchase_date,label,type,data').eq('id', r.opportunity_id).maybeSingle()]);
     setProp(p.data as never); setPrices((pr.data ?? []) as P[]); setOffers((of.data ?? []) as O[]); setCts((c.data ?? []) as Ct[]); setAcs((a.data ?? []) as Ac[]); setOpp(op.data as never);
     setCrit(((nt.data ?? []) as { body: string }[]).map((x) => x.body));
     const R = rh.data as { id: string; notes_for_listing_agent: string | null; actual_end_date: string | null } | null; setRehab(R ? { id: R.id, t: R.notes_for_listing_agent ?? '', done: R.actual_end_date } : null);
@@ -67,7 +67,12 @@ export default function ListingPage() {
 
   // stored values: listing columns first, then the data blob, then defaults taken from the accepted offer
   const col: Record<string, string> = { mls: l.mls_number ?? '', listdate: l.list_date ?? '', pending: l.pending_date ?? '', ec: l.est_coe ?? '', act: l.actual_coe ?? '', sold: l.closed_price ? String(l.closed_price) : '', lbnotes: l.lockbox_notes ?? '', agent: l.agent_contact_id ?? '' };
-  const def: Record<string, string> = acc ? { buyers: acc.data?.buyer || acc.buyer_name, offerdate: acc.offer_date, loan: acc.loan_type ?? '', deposit: String(acc.emd || ''), contract: String(acc.amount), credit: String(acc.seller_credit || ''), bagent: acc.buyer_agent_contact_id ?? '', lender: acc.data?.lender ?? '', lagent: acc.data?.lagent ?? '' } : {};
+  // Section 7 / Section 2 values that feed the Property Profile and Summary
+  const trk = (opp?.data?.trk ?? {}) as { pur?: Record<string, string>; hist?: Record<string, { co?: string; agent?: string }> }; const dsv = ((opp?.data?.ds ?? {}) as { v?: Record<string, string> }).v ?? {};
+  const client = trk.pur?.vest || dsv.bVest || '';
+  const lh = trk.hist?.Listing; const lcAcct = acs.find((a) => a.id === lh?.co); const listCo = lcAcct?.name ?? lh?.co ?? '';
+  const s7Agent = lh?.agent || lcAcct?.default_agent_contact_id || '';
+  const def: Record<string, string> = { agent: s7Agent, ...(acc ? { buyers: acc.data?.buyer || acc.buyer_name, offerdate: acc.offer_date, loan: acc.loan_type ?? '', deposit: String(acc.emd || ''), contract: String(acc.amount), credit: String(acc.seller_credit || ''), bagent: acc.buyer_agent_contact_id ?? '', lender: acc.data?.lender ?? '', lagent: acc.data?.lagent ?? '' } : {}) };
   const V = (k: string) => (draft[k] !== undefined && edit ? draft[k] : (col[k] || l.data?.[k] || '')); // saved
   const g = (k: string) => (edit && draft[k] !== undefined ? draft[k] : (col[k] || l.data?.[k] || def[k] || ''));
   const fromOffer = (k: string) => !(col[k] || l.data?.[k]) && !!def[k];
@@ -84,7 +89,9 @@ export default function ListingPage() {
   const lastChange = prices[prices.length - 1]?.effective_date ?? '';
   const DASH = '—';
 
-  const cards: { id: string; title: string; sub: string; fields: Fd[] }[] = [
+    const offSt = l.status === 'off_market' ? (l.data?.offSt ?? '') : '';
+  const pd = (prop?.data ?? {}) as Record<string, string>;
+  const cards: { id: string; title: string; sub: string; fields: Fd[]; bg?: string; bd?: string; pre?: React.ReactNode }[] = [
     { id: 'ld', title: 'Listing details & price history', sub: `MLS# ${g('mls') || DASH} · listed ${g('listdate') ? fmtDate(g('listdate')) : DASH}`, fields: [
       { k: 'mls', l: 'MLS number', t: 'text' }, { k: 'listdate', l: 'List date', t: 'date' }, { k: 'expdate', l: 'Expiration date', t: 'date' }, { k: 'prevl', l: 'Previously listed', t: 'sel', o: YN }, { k: 'tdr', l: 'TDR date', t: 'date' }, { k: 'supra', l: 'Supra serial', t: 'text' },
       { head: 'Calculated' }, { calc: 'Original list price', v: orig ? money(orig) : DASH }, { calc: 'Current list price', v: cur ? money(cur) : DASH },
@@ -113,10 +120,21 @@ export default function ListingPage() {
       { head: 'From the property record (Section 7)' }, { calc: 'Price paid', v: buyPrice ? money(buyPrice) : DASH }, { calc: 'Purchase date', v: buyDate ? fmtDate(buyDate) : DASH }, { calc: 'Days held to close', v: finalClose && buyDate ? String(Math.max(0, dd(buyDate, finalClose))) : DASH },
       { head: 'Calculated' }, { calc: 'Sold vs list price', v: hasS && cur ? pct(sold / cur * 100) : DASH }, { calc: 'Days listed to close', v: g('listdate') && finalClose ? String(Math.max(0, dd(g('listdate'), finalClose))) : DASH },
       { calc: 'Net after commission & credit', v: hasS ? money(sold - cr - sold * n(g('commpct')) / 100) : DASH }, { calc: 'Gross vs price paid', v: hasS && buyPrice ? money(sold - cr - sold * n(g('commpct')) / 100 - buyPrice) : DASH }] },
-    { id: 'pr', title: 'People, links & property', sub: [prop?.data?.beds && prop.data.beds + ' bd', prop?.data?.baths && prop.data.baths + ' ba', prop?.data?.sqft && Number(prop.data.sqft.replace(/,/g, '')).toLocaleString() + ' sf'].filter(Boolean).join(' · '), fields: [
-      { head: 'People & companies' }, { k: 'client', l: 'Client', t: 'cont', o: ['Client'] }, { k: 'listco', l: 'List company', t: 'acct', o: ['Brokerage'] }, { k: 'agent', l: 'Listing agent', t: 'cont', o: ['Agent'] }, { k: 'saletype', l: 'Sale type', t: 'sel', o: ['Investor', 'Owner-occupant', 'Other'] },
-      { head: 'Links' }, { k: 'urlStd', l: 'Standard photos', t: 'text' }, { k: 'urlLst', l: 'Listing photos', t: 'text' }, { k: 'urlBox', l: 'Professional photos', t: 'text' },
-      { head: 'From the property record (edit on the property page)' }, { calc: 'County', v: prop?.county || DASH }, { calc: 'APN', v: prop?.apn || DASH }, { calc: 'Built', v: prop?.data?.built || DASH }, { calc: 'Square footage', v: prop?.data?.sqft || DASH }, { calc: 'Lot size', v: prop?.data?.lot || DASH }] },
+    { id: 'pr', title: 'Property Profile', bg: '#EAF1FF', bd: '#BCD0F5', sub: client ? 'Client: ' + client : '', fields: [
+      { head: 'Property (from the property record, Section 2)' }, { calc: 'Street address', v: [prop?.street, prop?.unit].filter(Boolean).join(' ') || DASH }, { calc: 'City / State / Zip', v: prop ? `${prop.city}, ${prop.state} ${prop.zip ?? ''}` : DASH }, { calc: 'County', v: prop?.county || DASH },
+      { calc: 'Property status', v: offSt || LST[l.status] }, { calc: 'Acquisition type', v: ({ nts: 'Trustee sale', mls_offer: 'MLS offer', direct_offer: 'Direct offer' } as Record<string, string>)[opp?.type ?? ''] ?? DASH },
+      { calc: 'Important information', v: crit.join(' · ') || DASH },
+      { head: 'People & companies' }, { calc: 'Client (Vesting Final, Section 7)', v: client || DASH }, { calc: 'List company (Section 7)', v: listCo || DASH },
+      { k: 'agent', l: 'Listing agent', t: 'cont', o: ['Agent'] }, { k: 'saletype', l: 'Sale type', t: 'sel', o: ['Investor', 'Owner-occupant', 'Other'] }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text', span: 2 },
+      { head: 'Links' }, { k: 'urlStd', l: 'Standard photos', t: 'text' }, { k: 'urlLst', l: 'Listing photos', t: 'text' }, { k: 'urlBox', l: 'Professional photos', t: 'text' }] },
+    { id: 'ps', title: 'Property Summary', bg: '#E8F7EE', bd: '#AEDDC0', sub: [pd.beds && pd.beds + ' bd', pd.baths && pd.baths + ' ba', pd.sqft && pd.sqft + ' sf', pd.built && 'built ' + pd.built].filter(Boolean).join(' · '),
+      pre: <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))', gap: 8 }}>{([['APN', prop?.apn], ['County', prop?.county], ['HOA', g('hoa')], ['Built', pd.built], ['Beds', pd.beds], ['Baths', pd.baths], ['Sq ft', pd.sqft], ['Lot', pd.lot], ['Garage', pd.garage]] as [string, string | null | undefined][]).map(([k, v]) => <div key={k} className="card pad" style={{ padding: '8px 10px' }}><div className="hint" style={{ textTransform: 'uppercase', fontSize: 11 }}>{k}</div><b>{v || DASH}</b></div>)}</div>,
+      fields: [
+      { head: 'More property details (from Section 2 of the property record)' }, { calc: 'Address', v: [prop?.street, prop?.unit].filter(Boolean).join(' ') || DASH }, { calc: 'City / State / Zip', v: prop ? `${prop.city}, ${prop.state} ${prop.zip ?? ''}` : DASH }, { calc: 'County', v: prop?.county || DASH }, { calc: 'APN', v: prop?.apn || DASH },
+      { calc: 'County use code', v: pd.use || DASH }, { calc: 'Square footage', v: pd.sqft || DASH }, { calc: 'Bed / Bath', v: pd.beds || pd.baths ? `${pd.beds || DASH} / ${pd.baths || DASH}` : DASH }, { calc: 'Year built', v: pd.built || DASH },
+      { calc: 'Lot size', v: pd.lot || DASH }, { calc: 'Garage / parking', v: pd.garage || DASH }, { calc: 'Stories', v: pd.stories || DASH }, { calc: 'Pool', v: pd.pool || DASH },
+      { calc: 'Owner of record', v: prop?.owner_name || DASH }, { calc: 'Owner type', v: pd.ownerType || DASH }, { calc: 'Last transfer', v: pd.lastXfer || DASH }, { calc: 'Legal description', v: pd.legal || DASH },
+      { head: 'Not in Section 2: fill in here' }, { k: 'school', l: 'School district', t: 'text' }, { k: 'otherimp', l: 'Other improvements', t: 'text' }, { k: 'ulu', l: 'Universal land use', t: 'text' }, { k: 'proptype', l: 'Type of property', t: 'text' }, { k: 'units', l: 'Number of units', t: 'text' }, { k: 'garagetype', l: 'Garage type', t: 'text' }] },
     { id: 'mk', title: 'Marketing & sign', sub: g('signneeded') === 'Yes' ? 'Sign needed' : '', fields: [
       { k: 'signneeded', l: 'Sign needed', t: 'sel', o: YN }, { k: 'signup', l: 'Sign up', t: 'date' }, { k: 'signdown', l: 'Sign down', t: 'date' }, { calc: 'Days sign up', v: g('signup') ? String(Math.max(0, dd(g('signup'), g('signdown') || today()))) + (g('signdown') ? '' : ' (still up)') : DASH },
       { k: 'signvendor', l: 'Sign vendor', t: 'acct', o: ['Sign vendor'] }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text', span: 2 }] },
@@ -147,7 +165,6 @@ export default function ListingPage() {
   };
   const setStage = (s: string) => run(supabase.from('listings').update({ status: s, data: { ...(l.data ?? {}), offSt: '' } }).eq('id', l.id));
   const setOff = (s: string) => run(supabase.from('listings').update({ status: s ? 'off_market' : 'active', data: { ...(l.data ?? {}), offSt: s } }).eq('id', l.id));
-  const offSt = l.status === 'off_market' ? (l.data?.offSt ?? '') : '';
 
   const savePrice = async () => { if (!np?.d || !n(np.p)) { setErr('Enter a date and a price.'); return; } await run(supabase.from('listing_prices').insert({ listing_id: l.id, price: n(np.p), effective_date: np.d })); setNp(null); };
   const saveOffer = async () => {
@@ -167,7 +184,7 @@ export default function ListingPage() {
       let show: string = val;
       if (f.t === 'date') show = val ? fmtDate(val) : ''; else if (f.t === 'money') show = val ? money(n(val)) : ''; else if (f.t === 'pct') show = val ? val + '%' : '';
       else if (f.t === 'cont') show = ct(val)?.name ?? ''; else if (f.t === 'acct') show = ac(val)?.name ?? '';
-      return <div key={i} style={span}><div className="hint">{f.l}</div>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}{fromOffer(f.k) && show && <span className="hint"> · from accepted offer</span>}</div>;
+      return <div key={i} style={span}><div className="hint">{f.l}</div>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}{fromOffer(f.k) && show && <span className="hint"> · {f.k === 'agent' ? 'default from Section 7' : 'from accepted offer'}</span>}</div>;
     }
     const set = (x: string) => setDraft({ ...draft, [f.k]: x });
     let inp: React.ReactNode;
@@ -206,15 +223,16 @@ export default function ListingPage() {
             <td style={{ whiteSpace: 'nowrap' }}>{o.status === 'accepted' ? <button className="btn" onClick={() => void run(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <select value="" onChange={(e) => { const v = e.target.value; if (v === 'accept') void run(supabase.rpc('accept_offer', { p_offer: o.id })); else if (v) void run(supabase.from('listing_offers').update({ status: v === 'counter' ? 'countered' : 'rejected' }).eq('id', o.id)); }}><option value="">Respond…</option><option value="counter">Counter</option><option value="accept">Accept</option><option value="reject">Reject</option></select>} <button className="btn" onClick={() => nav(`/listings/${l.id}/offers/${o.id}`)}>Open</button></td></tr>)}
           {!offers.length && <tr><td colSpan={10} className="hint">No offers yet. Use New offer when one comes in.</td></tr>}</tbody></table></>}
     </div>);
-  const ESC_IDS = ['cp', 'ct', 'cd', 'ac', 'fc'];
+  const ESC_IDS = ['cp', 'ct', 'cd', 'ac', 'fc']; const TOP_IDS = ['pr', 'ps'];
   const prCard = (c: (typeof cards)[number], cols = 4) => {
-    const isEdit = edit === c.id, isOpen = open[c.id] ?? ESC_IDS.includes(c.id), real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
+    const isEdit = edit === c.id, isOpen = open[c.id] ?? (ESC_IDS.includes(c.id) || TOP_IDS.includes(c.id)), real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
     openId = c.id;
-    return <div key={c.id} className="card pad stack" style={isEdit ? { border: '2px solid #1E3A8A' } : undefined}>
+    return <div key={c.id} className="card pad stack" style={{ ...(c.bg ? { background: c.bg, borderColor: c.bd } : {}), ...(isEdit ? { border: '2px solid #1E3A8A' } : {}) }}>
       <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, [c.id]: !isOpen })}><b>{isOpen || isEdit ? '▾' : '▸'} {c.title}</b><span className="hint">{c.sub}</span><span className="grow" />{real.length > 0 && <span className="hint">{filled} of {real.length} filled</span>}
         {isOpen && !isEdit && <button className="btn" onClick={(e) => { e.stopPropagation(); startEdit(c.id); }}>Edit</button>}</div>
       {(isOpen || isEdit) && <>
         {isEdit && <div className="hint">Editing. Save keeps your changes, Cancel puts back what was there.</div>}
+        {c.pre}
         <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: '12px 16px' }}>{c.fields.map(renderField)}</div>
         {c.id === 'ld' && <div className="stack"><div className="row"><b>Price history</b><span className="grow" /><button className="btn" onClick={() => setNp({ d: today(), p: '' })}>+ Price change</button></div>
           {np && <div className="row wrap" style={{ alignItems: 'flex-end' }}><label>Change date<input type="date" value={np.d} onChange={(e) => setNp({ ...np, d: e.target.value })} /></label><label>New list price<input value={np.p} onChange={(e) => setNp({ ...np, p: e.target.value })} /></label><button className="btn pri" onClick={() => void savePrice()}>Save</button><button className="btn" onClick={() => setNp(null)}>Cancel</button></div>}
@@ -229,6 +247,8 @@ export default function ListingPage() {
       <div className="hint"><Link to="/listings">← Listings</Link> / {prop && <Link to={`/properties/${prop.id}`}>{addr}</Link>} / Listing</div>
       <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><span className="tag">{offSt || LST[l.status]}</span><span className="grow" /><button className="btn" onClick={newOffer}>+ New offer</button></div>
       {err && <p className="err">{err}</p>}
+      {prCard(cards.find((c) => c.id === 'pr')!)}
+      {prCard(cards.find((c) => c.id === 'ps')!)}
       <div className="card pad row wrap"><span className="hint">STAGE</span>
         {STAGES.map((s, i) => { const on = l.status === s, done = STAGES.indexOf(l.status as (typeof STAGES)[number]) > i; return <button key={s} className={'chip' + (on ? ' on' : '')} style={done ? { background: '#E6F6EC', borderColor: '#AEDDC0', color: '#0B6B3A' } : undefined} onClick={() => void setStage(s)}>{done ? '✓ ' : ''}{LST[s]}</button>; })}
         <span className="hint" style={{ marginLeft: 12 }}>OR</span>
@@ -247,7 +267,7 @@ export default function ListingPage() {
       <ListingEscrow key={l.id} esc={(l.data as unknown as { esc?: EscData })?.esc} opened={g('open')} cp={g('cp')} scp={g('scp')} contractClose={cc} stageLabel={offSt || LST[l.status]} onSave={(e) => void saveData({ esc: e })} onOpened={(d) => void saveData({ open: d })}
         top={<div className="esc-cols"><div className="stack">{prCard(cards.find((c) => c.id === 'cp')!, 2)}{prCard(cards.find((c) => c.id === 'cd')!, 2)}</div><div className="stack">{prCard(cards.find((c) => c.id === 'ct')!, 2)}{prCard(cards.find((c) => c.id === 'ac')!, 2)}</div></div>}
         bottom={prCard(cards.find((c) => c.id === 'fc')!, 4)} />
-      {cards.slice(1).filter((c) => !ESC_IDS.includes(c.id)).map((c) => prCard(c))}
+      {cards.slice(1).filter((c) => !ESC_IDS.includes(c.id) && !TOP_IDS.includes(c.id)).map((c) => prCard(c))}
       <p className="hint">Listing agent, status and dates also feed the Listings list. The sale result sends price, close date and sold price to Section 7 for manager review once those are entered. The transaction checklist is not built yet.</p>
     </div>);
 }

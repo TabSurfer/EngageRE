@@ -14,11 +14,11 @@ function Stars({ n, set }: { n: number; set?: (v: number) => void }) {
     : <span className="stars">{'★'.repeat(Math.round(n))}<i>{'★'.repeat(5 - Math.round(n))}</i></span>;
 }
 
-interface Acct { id: string; name: string; types: string[]; phone: string | null; email: string | null; notes: string | null; counties: string[]; created_at: string; created_by: string | null; website: string | null; linkedin: string | null; facebook: string | null; instagram: string | null }
+interface Acct { default_agent_contact_id: string | null; id: string; name: string; types: string[]; phone: string | null; email: string | null; notes: string | null; counties: string[]; created_at: string; created_by: string | null; website: string | null; linkedin: string | null; facebook: string | null; instagram: string | null }
 interface Con { id: string; name: string; kinds: string[]; phone: string | null; email: string | null; notes: string | null; counties: string[]; account_id: string | null; created_at: string; created_by: string | null; website: string | null; linkedin: string | null; facebook: string | null; instagram: string | null }
 interface Link2 { role: string; prop: { id: string; street: string; city: string } | null; label: string; status: string; contact_id: string | null }
 type Rec = { kind: 'account'; r: Acct } | { kind: 'contact'; r: Con };
-const blank = (kind: 'account' | 'contact') => ({ id: '', name: '', types: [] as string[], kinds: [] as string[], phone: '', email: '', notes: '', counties: [] as string[], account_id: '', kind, website: '', linkedin: '', facebook: '', instagram: '', owner: '' });
+const blank = (kind: 'account' | 'contact') => ({ id: '', name: '', types: [] as string[], kinds: [] as string[], phone: '', email: '', notes: '', counties: [] as string[], account_id: '', kind, website: '', linkedin: '', facebook: '', instagram: '', owner: '', default_agent: '' });
 type Draft = ReturnType<typeof blank>;
 
 export default function Crm() {
@@ -108,7 +108,7 @@ export default function Crm() {
   const startEdit = () => {
     if (!cur) return; const r = cur.r;
     setDraft({ id: r.id, kind: cur.kind, name: r.name, types: cur.kind === 'account' ? (r as Acct).types : [], kinds: cur.kind === 'contact' ? (r as Con).kinds : [], phone: r.phone ?? '', email: r.email ?? '', notes: r.notes ?? '', counties: r.counties,
-      account_id: cur.kind === 'contact' ? (r as Con).account_id ?? '' : '', website: r.website ?? '', linkedin: r.linkedin ?? '', facebook: r.facebook ?? '', instagram: r.instagram ?? '', owner: r.created_by ?? '' }); setErr('');
+      account_id: cur.kind === 'contact' ? (r as Con).account_id ?? '' : '', website: r.website ?? '', linkedin: r.linkedin ?? '', facebook: r.facebook ?? '', instagram: r.instagram ?? '', owner: r.created_by ?? '', default_agent: cur.kind === 'account' ? (r as Acct).default_agent_contact_id ?? '' : '' }); setErr('');
   };
   const save = async () => {
     if (!draft) return;
@@ -117,7 +117,7 @@ export default function Crm() {
       website: draft.website.trim() || null, linkedin: draft.linkedin.trim() || null, facebook: draft.facebook.trim() || null, instagram: draft.instagram.trim() || null, ...(draft.id ? { created_by: draft.owner || null } : draft.owner ? { created_by: draft.owner } : {}) };
     let res; let newId = draft.id;
     if (draft.kind === 'account') {
-      const row = { ...base, types: draft.types };
+      const row = { ...base, types: draft.types, default_agent_contact_id: draft.default_agent || null };
       if (draft.id) res = await supabase.from('accounts').update(row).eq('id', draft.id); else { res = await supabase.from('accounts').insert(row).select('id').single(); newId = (res.data as { id: string } | null)?.id ?? ''; }
     } else {
       const row = { ...base, kinds: draft.kinds, account_id: draft.account_id || null };
@@ -164,7 +164,8 @@ export default function Crm() {
               {D('name', 'Name')}
               {draft.kind === 'contact' && <label>Account<select value={draft.account_id} onChange={(e) => setDraft({ ...draft, account_id: e.target.value })}><option value="">— none —</option>{accts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
               {D('phone', 'Phone')}{D('email', 'Email')}
-              <label>Owner<select value={draft.owner} onChange={(e) => setDraft({ ...draft, owner: e.target.value })}><option value="">None</option>{Object.entries(people).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label></div>
+              <label>Owner<select value={draft.owner} onChange={(e) => setDraft({ ...draft, owner: e.target.value })}><option value="">None</option>{Object.entries(people).map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select></label>
+              {draft.kind === 'account' && draft.id && <label>Default agent<select value={draft.default_agent} onChange={(e) => setDraft({ ...draft, default_agent: e.target.value })}><option value="">— none —</option>{cons.filter((c) => c.account_id === draft.id).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><span className="hint">Used when this company is a listing company. Add more agents as contacts under this account.</span></label>}</div>
             <div><div className="hint">Type (select all that apply)</div><div className="row wrap">{types.map((t) => { const on = (draft.kind === 'account' ? draft.types : draft.kinds).includes(t); return <button key={t} className={'chip' + (on ? ' on' : '')} onClick={() => toggle(draft.kind === 'account' ? 'types' : 'kinds', t)}>{t}</button>; })}</div></div>
             <div><div className="hint">{draft.kind === 'account' ? 'Counties served' : 'County'}</div><div className="row wrap">{counties.map((t) => <button key={t} className={'chip' + (draft.counties.includes(t) ? ' on' : '')} onClick={() => toggle('counties', t)}>{t}</button>)}</div></div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>{D('website', 'Website', 'www.example.com')}{D('linkedin', 'LinkedIn', 'linkedin.com/in/…')}{D('facebook', 'Facebook', 'facebook.com/…')}{D('instagram', 'Instagram', 'instagram.com/…')}</div>
@@ -180,6 +181,7 @@ export default function Crm() {
             <div className="facts">
               <div><div className="k">Phone</div><div className="v">{cur.r.phone ? <a href={'tel:' + cur.r.phone}>{cur.r.phone}</a> : '—'}</div></div>
               <div><div className="k">Email</div><div className="v">{cur.r.email ? <a href={'mailto:' + cur.r.email}>{cur.r.email}</a> : <button className="link" onClick={startEdit}>Add email</button>}</div></div>
+              {cur.kind === 'account' && <div><div className="k">Default agent</div><div className="v">{cons.find((c) => c.id === (cur.r as Acct).default_agent_contact_id)?.name ?? '—'}</div></div>}
               {cur.kind === 'contact' && <div><div className="k">Account</div><div className="v">{acctName(cur.r.account_id) || '—'}</div></div>}
               <div style={{ gridColumn: 'span 2' }}><div className="k">Quick note</div><div className="v" style={{ fontWeight: 500 }}>{cur.r.notes || '—'}</div></div></div>
             {cur.kind === 'account' && <div className="stack"><h3>Contacts <span>({cons.filter((c) => c.account_id === cur.r.id).length})</span></h3>

@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 import { UW_DEFAULT, model, money, num, pct, type UwInputs } from '../lib/underwriting';
 import { fmtDate } from '../lib/dates';
 import type { DsData } from '../lib/dealstages';
+import CrmSelect from '../components/CrmSelect';
+import { supabase } from '../lib/supabase';
 
-export interface HistRow { co: string; start: string; end: string; status: 'Auto' | 'Not started' | 'In progress' | 'Done' }
+export interface HistRow { agent?: string; co: string; start: string; end: string; status: 'Auto' | 'Not started' | 'In progress' | 'Done' }
 export interface Tracker { sale: string; saleDate: string; sellOff: string; resc: string; hist: Record<string, HistRow>; pur: Record<string, string>; inv?: { n: string; p: string }[] }
+const LISTCO: Record<string, string[]> = { Eviction: ['Eviction attorney'], Rehab: ['Contractor'], Listing: ['Brokerage'], Escrow: ['Escrow', 'Title'], Hold: ['Property manager'] };
 export const HIST_KEYS = ['Eviction', 'Rehab', 'Listing', 'Escrow', 'Hold'];
 const emptyT = (): Tracker => ({ sale: '', saleDate: '', sellOff: '', resc: '', hist: {}, pur: {} });
 const days = (a: string, b: string) => (a && b ? Math.max(Math.round((Date.parse(b) - Date.parse(a)) / 86400000), 0) : null);
@@ -22,6 +25,11 @@ export default function DealTracker({ label, outcome, price, date, county, ds, u
   const [pp, setPp] = useState({ price: price ? String(price) : '', date: date ?? '' });
   const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState(true);
+  // CRM names for the stage-history companies and the listing agent (stored as ids; older free-text entries still show as typed)
+  const [names, setNames] = useState<Record<string, { name: string; def: string | null }>>({}); const [cons, setCons] = useState<{ id: string; name: string; account_id: string | null }[]>([]);
+  const loadCrm = () => { void supabase.from('accounts').select('id,name,default_agent_contact_id').then(({ data }) => { const m: Record<string, { name: string; def: string | null }> = {}; (data ?? []).forEach((a) => { m[a.id as string] = { name: a.name as string, def: a.default_agent_contact_id as string | null }; }); setNames(m); }); void supabase.from('contacts').select('id,name,account_id').order('name').then(({ data }) => setCons((data ?? []) as never)); };
+  useEffect(loadCrm, []);
+  const cname = (v: string | undefined) => (v ? names[v]?.name ?? v : '');
   useEffect(() => { setT(mk()); setPp({ price: price ? String(price) : '', date: date ?? '' }); }, [saved, price, date]); // eslint-disable-line react-hooks/exhaustive-deps
   const bought = outcome === 'purchased' || outcome === 'rental';
   const pur = t.pur;
@@ -106,7 +114,9 @@ export default function DealTracker({ label, outcome, price, date, county, ds, u
         <b style={{ fontSize: 13 }}>Stage history</b>
         <table className="grid"><thead><tr><th>Stage</th><th>Company</th><th>Start</th><th>End</th><th>Days</th><th>Status</th></tr></thead><tbody>
           {HIST_KEYS.map((k) => { const r = t.hist[k]; const dd = days(r?.start ?? '', r?.end || (r?.start ? today() : '')); return <tr key={k}><td>{k}</td>
-            <td>{edit ? <input className="in" style={{ height: 30 }} value={r?.co ?? ''} onChange={(e) => setH(k, 'co', e.target.value)} /> : r?.co || '—'}</td>
+            <td>{edit ? <div className="stack" style={{ gap: 4 }}><CrmSelect kind="account" tags={LISTCO[k]} value={names[r?.co ?? ''] ? r!.co : ''} onChange={(id) => setH(k, 'co', id)} onCreated={loadCrm} />
+                {k === 'Listing' && r?.co && names[r.co] && <select className="in" style={{ height: 30 }} value={r.agent ?? ''} onChange={(e) => setH(k, 'agent', e.target.value)}><option value="">Agent: {cons.find((c) => c.id === names[r.co].def)?.name ?? 'default (none set)'}</option>{cons.filter((c) => c.account_id === r.co).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</div>
+              : <>{cname(r?.co) || '—'}{k === 'Listing' && r?.co && names[r.co] && <div className="hint">Agent: {cons.find((c) => c.id === (r.agent || names[r.co].def))?.name ?? '—'}</div>}</>}</td>
             <td>{edit ? <input className="in" style={{ height: 30 }} type="date" value={r?.start ?? ''} onChange={(e) => setH(k, 'start', e.target.value)} /> : fmtDate(r?.start)}</td>
             <td>{edit ? <input className="in" style={{ height: 30 }} type="date" value={r?.end ?? ''} onChange={(e) => setH(k, 'end', e.target.value)} /> : fmtDate(r?.end)}</td>
             <td>{dd == null ? '—' : dd}</td>
