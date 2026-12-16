@@ -133,13 +133,13 @@ export default function ListingPage() {
       { calc: 'Lot size', v: pd.lot || DASH }, { calc: 'Garage / parking', v: pd.garage || DASH }, { calc: 'Stories', v: pd.stories || DASH }, { calc: 'Pool', v: pd.pool || DASH },
       { calc: 'Owner of record', v: prop?.owner_name || DASH }, { calc: 'Owner type', v: pd.ownerType || DASH }, { calc: 'Last transfer', v: pd.lastXfer || DASH }, { calc: 'Legal description', v: pd.legal || DASH },
       { head: 'Not in Section 2: fill in here' }, { k: 'school', l: 'School district', t: 'text' }, { k: 'otherimp', l: 'Other improvements', t: 'text' }, { k: 'ulu', l: 'Universal land use', t: 'text' }, { k: 'proptype', l: 'Type of property', t: 'text' }, { k: 'units', l: 'Number of units', t: 'text' }, { k: 'garagetype', l: 'Garage type', t: 'text' }] },
-    { id: 'mk', title: 'Marketing & sign', sub: g('signneeded') === 'Yes' ? 'Sign needed' : '', fields: [
+    { id: 'mk', bg: '#FFF6F6', bd: '#F2C9C9', title: 'Marketing & sign', sub: g('signneeded') === 'Yes' ? 'Sign needed' : '', fields: [
       { k: 'signneeded', l: 'Sign needed', t: 'sel', o: YN }, { k: 'signup', l: 'Sign up', t: 'date' }, { k: 'signdown', l: 'Sign down', t: 'date' }, { calc: 'Days sign up', v: g('signup') ? String(Math.max(0, dd(g('signup'), g('signdown') || today()))) + (g('signdown') ? '' : ' (still up)') : DASH },
       { k: 'signvendor', l: 'Sign vendor', t: 'acct', o: ['Sign vendor'] }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text', span: 2 }] },
-    { id: 'hoa', title: 'HOA', sub: g('hoamonthly') ? money(n(g('hoamonthly'))) + ' / month' : '', fields: [
+    { id: 'hoa', bg: '#FFF6F6', bd: '#F2C9C9', title: 'HOA', sub: g('hoamonthly') ? money(n(g('hoamonthly'))) + ' / month' : '', fields: [
       { k: 'hoa', l: 'HOA', t: 'sel', o: YN }, { k: 'hoaname', l: 'HOA name', t: 'acct', o: ['HOA'] }, { k: 'hoamgmt', l: 'HOA management', t: 'acct', o: ['HOA management'] }, { k: 'hoacontact', l: 'HOA contact', t: 'cont', o: ['HOA contact'] },
       { calc: 'Contact phone', v: ct(g('hoacontact'))?.phone || DASH }, { k: 'hoamonthly', l: 'HOA monthly', t: 'money' }, { calc: 'HOA annual', v: g('hoamonthly') ? money(n(g('hoamonthly')) * 12) : DASH }, { k: 'hoanotes', l: 'HOA notes', t: 'text', span: 2 }] },
-    { id: 'ut', title: 'Utilities, solar, lockbox & access', sub: '', fields: [
+    { id: 'ut', bg: '#FFF6F6', bd: '#F2C9C9', title: 'Utilities, solar, lockbox & access', sub: '', fields: [
       { head: 'Utilities' }, { k: 'util', l: 'Utilities status', t: 'sel', o: ['Not started', 'Requested', 'On', 'Off'] },
       { head: 'Solar' }, { k: 'solar', l: 'Solar', t: 'sel', o: YN }, { k: 'solarrem', l: 'Solar remaining on property', t: 'sel', o: YN }, { k: 'solarprov', l: 'Solar provider', t: 'acct', o: ['Solar'] }, { k: 'solarct', l: 'Solar contract type', t: 'sel', o: ['Own', 'Lease'] }, { k: 'solarnotes', l: 'Solar notes', t: 'text', span: 2 },
       { head: 'Lockbox & access' }, { k: 'combo', l: 'Combo', t: 'text' }, { k: 'lbnotes', l: 'Lockbox notes', t: 'text', span: 2 }, { calc: 'Access codes (property)', v: prop?.access_codes || DASH }, { calc: 'Access notes (property)', v: prop?.access_notes || DASH }] },
@@ -226,9 +226,9 @@ export default function ListingPage() {
             <td style={{ whiteSpace: 'nowrap' }}>{o.status === 'accepted' ? <button className="btn" onClick={() => void run(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <select value="" onChange={(e) => { const v = e.target.value; if (v === 'accept') void run(supabase.rpc('accept_offer', { p_offer: o.id })); else if (v) void run(supabase.from('listing_offers').update({ status: v === 'counter' ? 'countered' : 'rejected' }).eq('id', o.id)); }}><option value="">Respond…</option><option value="counter">Counter</option><option value="accept">Accept</option><option value="reject">Reject</option></select>} <button className="btn" onClick={() => nav(`/listings/${l.id}/offers/${o.id}`)}>Open</button></td></tr>)}
           {!offers.length && <tr><td colSpan={10} className="hint">No offers yet. Use New offer when one comes in.</td></tr>}</tbody></table></>}
     </div>);
-  const ESC_IDS = ['cp', 'ct', 'cd', 'ac', 'fc']; const TOP_IDS = ['pr', 'ps'];
+  const ESC_IDS = ['cp', 'ct', 'cd', 'ac', 'fc']; const TOP_IDS = ['pr', 'ps']; const RED_IDS = ['mk', 'hoa', 'ut'];
   const prCard = (c: (typeof cards)[number], cols = 4) => {
-    const isEdit = edit === c.id, isOpen = open[c.id] ?? (ESC_IDS.includes(c.id) || TOP_IDS.includes(c.id) || c.id === 'ld'), real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
+    const isEdit = edit === c.id, isOpen = open[c.id] ?? (ESC_IDS.includes(c.id) || TOP_IDS.includes(c.id) || RED_IDS.includes(c.id) || c.id === 'ld'), real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
     openId = c.id;
     return <div key={c.id} className="card pad stack" style={{ ...(c.bg ? { background: c.bg, borderColor: c.bd } : {}), ...(isEdit ? { border: '2px solid #1E3A8A' } : {}) }}>
       <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, [c.id]: !isOpen })}><b>{isOpen || isEdit ? '▾' : '▸'} {c.title}</b>{c.hdr ?? <span className="hint">{c.sub}</span>}<span className="grow" />{real.length > 0 && <span className="hint">{filled} of {real.length} filled</span>}
@@ -274,7 +274,11 @@ export default function ListingPage() {
       <ListingEscrow key={l.id} esc={(l.data as unknown as { esc?: EscData })?.esc} opened={g('open')} cp={g('cp')} scp={g('scp')} contractClose={cc} stageLabel={offSt || LST[l.status]} onSave={(e) => void saveData({ esc: e })} onOpened={(d) => void saveData({ open: d })}
         top={<div className="esc-cols"><div className="stack">{prCard(cards.find((c) => c.id === 'cp')!, 2)}{prCard(cards.find((c) => c.id === 'cd')!, 2)}</div><div className="stack">{prCard(cards.find((c) => c.id === 'ct')!, 2)}{prCard(cards.find((c) => c.id === 'ac')!, 2)}</div></div>}
         bottom={prCard(cards.find((c) => c.id === 'fc')!, 4)} />
-      {cards.filter((c) => c.id !== 'ld' && !ESC_IDS.includes(c.id) && !TOP_IDS.includes(c.id)).map((c) => prCard(c))}
+      <div className="card pad stack" style={{ background: '#FDECEC', borderColor: '#F2C9C9' }}>
+        <div className="row wrap"><b style={{ fontSize: 17 }}>Property, Agent &amp; Marketing</b><span className="tag">Property fields pull from the property record</span><span className="grow" />
+          {prop && <Link to={`/properties/${prop.id}`}>Open property record →</Link>}<Link to="/admin">Open Admin Dashboard →</Link></div>
+        <div className="esc-cols"><div className="stack">{prCard(cards.find((c) => c.id === 'mk')!, 2)}{prCard(cards.find((c) => c.id === 'hoa')!, 2)}</div><div className="stack">{prCard(cards.find((c) => c.id === 'ut')!, 2)}</div></div>
+      </div>
       <p className="hint">Listing agent, status and dates also feed the Listings list. The sale result sends price, close date and sold price to Section 7 for manager review once those are entered. The transaction checklist is not built yet.</p>
     </div>);
 }
