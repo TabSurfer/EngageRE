@@ -92,9 +92,11 @@ export default function ListingPage() {
       { calc: 'Days to expiration', v: g('expdate') ? rel(g('expdate')) : DASH }, { calc: 'TDR + 90', v: g('tdr') ? fmtDate(addDays(g('tdr'), 90)) : DASH }, { calc: 'TDR + 90 status', v: g('tdr') ? rel(addDays(g('tdr'), 90)) : DASH }] },
     { id: 'cp', title: 'Contract & proceeds', sub: hasC ? money(cn) + (g('buyers') ? ' · ' + g('buyers') : '') : 'No contract yet', fields: [
       { k: 'buyers', l: 'Buyer(s)', t: 'text', span: 2 }, { k: 'offerdate', l: 'Offer date', t: 'date' }, { k: 'loan', l: 'Loan type', t: 'sel', o: ['Conventional', 'FHA', 'VA', 'Cash', 'Other'] }, { k: 'pending', l: 'Sale pending date', t: 'date' },
-      { k: 'cp', l: 'Contingency period (days)', t: 'num' }, { k: 'scp', l: 'Seller contingency period (days)', t: 'num' }, { k: 'deposit', l: 'Deposit / EMD', t: 'money' }, { k: 'contract', l: 'Contract price', t: 'money' }, { k: 'credit', l: 'Seller credit', t: 'money' }, { k: 'commpct', l: 'Sales commission', t: 'pct' },
+      { k: 'cp', l: 'Contingency period (days)', t: 'num' }, { k: 'scp', l: 'Seller contingency period (days)', t: 'num' }, { k: 'deposit', l: 'Deposit / EMD', t: 'money' }, { k: 'contract', l: 'Contract price', t: 'money' }, { k: 'credit', l: 'Seller credit', t: 'money' },
       { head: 'Calculated' }, { calc: 'Contract % of list', v: hasC && cur ? pct(cn / cur * 100) : DASH }, { calc: 'Net contract (price − credit)', v: hasC ? money(cn - cr) : DASH }, { calc: 'EMD % of contract', v: hasC ? pct(n(g('deposit')) / cn * 100) : DASH },
-      { calc: 'Commission amount', v: hasC ? money(comm) : DASH }, { calc: 'Est. net after commission', v: hasC ? money(cn - cr - comm) : DASH }] },
+] },
+    { id: 'ac', title: 'Agent compensation', sub: g('commpct') ? g('commpct') + '%' : '', fields: [
+      { k: 'commpct', l: 'Sales commission', t: 'pct' }, { calc: 'Commission amount', v: hasC ? money(comm) : DASH }, { calc: 'Est. net after commission', v: hasC ? money(cn - cr - comm) : DASH }] },
     { id: 'ct', title: 'Escrow & closing contacts', sub: [ac(g('closeco'))?.name, eo?.name].filter(Boolean).join(' · ') || 'No closing company yet', fields: [
       { head: 'Escrow / title' }, { k: 'closeco', l: 'Closing company', t: 'acct', o: ['Escrow', 'Title'] }, { k: 'escno', l: 'Escrow #', t: 'text' }, { k: 'escofficer', l: 'Escrow officer', t: 'cont', o: ['Escrow officer'] },
       { calc: 'Officer phone', v: eo?.phone || DASH }, { calc: 'Officer email', v: eo?.email || DASH }, { calc: 'Closing company phone', v: ac(g('closeco'))?.phone || DASH }, { k: 'tc', l: 'Transaction coordinator', t: 'cont', o: ['Transaction coordinator'] },
@@ -204,15 +206,16 @@ export default function ListingPage() {
             <td style={{ whiteSpace: 'nowrap' }}>{o.status === 'accepted' ? <button className="btn" onClick={() => void run(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <select value="" onChange={(e) => { const v = e.target.value; if (v === 'accept') void run(supabase.rpc('accept_offer', { p_offer: o.id })); else if (v) void run(supabase.from('listing_offers').update({ status: v === 'counter' ? 'countered' : 'rejected' }).eq('id', o.id)); }}><option value="">Respond…</option><option value="counter">Counter</option><option value="accept">Accept</option><option value="reject">Reject</option></select>} <button className="btn" onClick={() => nav(`/listings/${l.id}/offers/${o.id}`)}>Open</button></td></tr>)}
           {!offers.length && <tr><td colSpan={10} className="hint">No offers yet. Use New offer when one comes in.</td></tr>}</tbody></table></>}
     </div>);
-  const prCard = (c: (typeof cards)[number]) => {
-    const isEdit = edit === c.id, isOpen = open[c.id] ?? false, real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
+  const ESC_IDS = ['cp', 'ct', 'cd', 'ac', 'fc'];
+  const prCard = (c: (typeof cards)[number], cols = 4) => {
+    const isEdit = edit === c.id, isOpen = open[c.id] ?? ESC_IDS.includes(c.id), real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
     openId = c.id;
     return <div key={c.id} className="card pad stack" style={isEdit ? { border: '2px solid #1E3A8A' } : undefined}>
       <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, [c.id]: !isOpen })}><b>{isOpen || isEdit ? '▾' : '▸'} {c.title}</b><span className="hint">{c.sub}</span><span className="grow" />{real.length > 0 && <span className="hint">{filled} of {real.length} filled</span>}
         {isOpen && !isEdit && <button className="btn" onClick={(e) => { e.stopPropagation(); startEdit(c.id); }}>Edit</button>}</div>
       {(isOpen || isEdit) && <>
         {isEdit && <div className="hint">Editing. Save keeps your changes, Cancel puts back what was there.</div>}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '12px 16px' }}>{c.fields.map(renderField)}</div>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: '12px 16px' }}>{c.fields.map(renderField)}</div>
         {c.id === 'ld' && <div className="stack"><div className="row"><b>Price history</b><span className="grow" /><button className="btn" onClick={() => setNp({ d: today(), p: '' })}>+ Price change</button></div>
           {np && <div className="row wrap" style={{ alignItems: 'flex-end' }}><label>Change date<input type="date" value={np.d} onChange={(e) => setNp({ ...np, d: e.target.value })} /></label><label>New list price<input value={np.p} onChange={(e) => setNp({ ...np, p: e.target.value })} /></label><button className="btn pri" onClick={() => void savePrice()}>Save</button><button className="btn" onClick={() => setNp(null)}>Cancel</button></div>}
           <table className="grid"><thead><tr><th>Date</th><th>Event</th><th>Price</th><th>Change</th><th /></tr></thead><tbody>
@@ -241,8 +244,10 @@ export default function ListingPage() {
         <textarea rows={3} defaultValue={l.listing_notes ?? ''} key={l.id + (l.listing_notes ?? '')} onBlur={(e) => { if (e.target.value !== (l.listing_notes ?? '')) void run(supabase.from('listings').update({ listing_notes: e.target.value || null }).eq('id', l.id)); }} placeholder="Notes for everyone working this listing" /></div>
       {prCard(cards[0])}
       {OffersCard}
-      <ListingEscrow key={l.id} esc={(l.data as unknown as { esc?: EscData })?.esc} opened={g('open')} cp={g('cp')} scp={g('scp')} contractClose={cc} stageLabel={offSt || LST[l.status]} onSave={(e) => void saveData({ esc: e })} onOpened={(d) => void saveData({ open: d })} />
-      {cards.slice(1).map(prCard)}
+      <ListingEscrow key={l.id} esc={(l.data as unknown as { esc?: EscData })?.esc} opened={g('open')} cp={g('cp')} scp={g('scp')} contractClose={cc} stageLabel={offSt || LST[l.status]} onSave={(e) => void saveData({ esc: e })} onOpened={(d) => void saveData({ open: d })}
+        top={<div className="esc-cols"><div className="stack">{prCard(cards.find((c) => c.id === 'cp')!, 2)}{prCard(cards.find((c) => c.id === 'cd')!, 2)}</div><div className="stack">{prCard(cards.find((c) => c.id === 'ct')!, 2)}{prCard(cards.find((c) => c.id === 'ac')!, 2)}</div></div>}
+        bottom={prCard(cards.find((c) => c.id === 'fc')!, 4)} />
+      {cards.slice(1).filter((c) => !ESC_IDS.includes(c.id)).map((c) => prCard(c))}
       <p className="hint">Listing agent, status and dates also feed the Listings list. The sale result sends price, close date and sold price to Section 7 for manager review once those are entered. The transaction checklist is not built yet.</p>
     </div>);
 }

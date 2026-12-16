@@ -20,7 +20,8 @@ const rollBiz = (t: Date) => { while (!isBiz(t)) t.setDate(t.getDate() + 1); ret
 const addBiz = (iso: string, n: number) => { const t = pd(iso); while (n > 0) { t.setDate(t.getDate() + 1); if (isBiz(t)) n--; } return t; };
 const addCal = (iso: string, n: number) => { const t = pd(iso); t.setDate(t.getDate() + n); return t; };
 
-export default function ListingEscrow({ esc, opened, cp, scp, contractClose, stageLabel, onSave, onOpened }: {
+export default function ListingEscrow({ esc, opened, cp, scp, contractClose, stageLabel, onSave, onOpened, top, bottom }: {
+  top?: React.ReactNode; bottom?: React.ReactNode;
   esc: EscData | undefined; opened: string; cp: string; scp: string; contractClose: string; stageLabel: string; onSave: (e: EscData) => void; onOpened: (d: string) => void;
 }) {
   const E: EscData = esc ?? {}; const D = E.d ?? {}, R = E.r ?? {}, C = E.c ?? {}, X = E.x ?? {}, F = E.f ?? {};
@@ -40,7 +41,7 @@ export default function ListingEscrow({ esc, opened, cp, scp, contractClose, sta
 
   const tile = (l: string, v: string, n: string, bd?: string) => <div className="card pad" style={{ borderTop: '3px solid ' + (bd ?? '#14B3C2'), background: '#F5FCFD' }}><div className="hint" style={{ textTransform: 'uppercase', fontSize: 11, letterSpacing: '.05em' }}>{l}</div><b style={{ fontSize: 20, display: 'block' }}>{v}</b><div className="hint">{n}</div></div>;
   const dateIn = (v: string, set: (x: string) => void, label: string) => <input type="date" value={v} aria-label={label} onChange={(e) => set(e.target.value)} style={{ width: 130 }} />;
-  const mrow = (label: string, due: string, i: number) => <div key={i} className="esc-row"><label htmlFor={'em' + i}>{label}</label><span className="hint">{due}</span>{dateIn(R[i] ?? '', (v) => patch('r', String(i), v), label + ' received date')}<input id={'em' + i} type="checkbox" checked={!!C[i]} onChange={(e) => patch('c', String(i), e.target.checked)} /></div>;
+  const mrow = (label: string, due: string, i: number) => <div key={i} className="esc-row"><input id={'em' + i} type="checkbox" checked={!!C[i]} onChange={(e) => patch('c', String(i), e.target.checked)} /><label htmlFor={'em' + i}>{label}</label><span className="hint">{due}</span>{dateIn(R[i] ?? '', (v) => patch('r', String(i), v), label + ' received date')}</div>;
   const drow = (label: string, i: number) => <div key={i} className="esc-row2"><input id={'ed' + i} type="checkbox" checked={!!C[i]} onChange={(e) => patch('c', String(i), e.target.checked)} /><label htmlFor={'ed' + i}>{label}</label>{dateIn(D[i] ?? '', (v) => patch('d', String(i), v), label + ' date')}</div>;
   const flag = (label: string, k: string, dateKey?: string) => <div key={k} className="esc-row2"><input id={'ef' + k} type="checkbox" checked={!!F[k]} onChange={(e) => patch('f', k, e.target.checked)} /><label htmlFor={'ef' + k}>{label}</label>{dateKey ? dateIn(X[dateKey] ?? '', (v) => patch('x', dateKey, v), label + ' date') : <span />}</div>;
   const saveNote = () => onSave({ ...E, note, noteAt: new Date().toLocaleString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' }) });
@@ -54,14 +55,15 @@ export default function ListingEscrow({ esc, opened, cp, scp, contractClose, sta
         {tile('Contingencies due', ctgDue ? fmtD(ctgDue) : '—', ctgDue ? left(ctgDue) : 'needs escrow opened + contingency period', '#E1A301')}
         {tile('Close of escrow', coe ? fmtD(coe) : '—', coe ? (D[13] ? '' : 'from contract close · ') + left(coe) : 'set Close of escrow date')}</div>
       <div className="esc-prog" role="list" aria-label="Escrow progress">{steps.map(([l, ok, t]) => <div key={l} role="listitem" className={'esc-ps' + (ok ? ' done' : '')} title={(ok ? 'Complete: ' : 'Incomplete: ') + t}><i aria-hidden="true">{ok ? '✓' : ''}</i><span>{l}</span></div>)}</div>
+      {top}
       <div className="row wrap"><b>Escrow milestones</b><span className="hint">{doneN} of {total} complete · check off as completed</span></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 8 }}>
         <div className="stack" style={{ gap: 0 }}>
-          <div className="esc-row hdr"><span>Milestone</span><span>Due</span><span>Sent/Received</span><span>✓</span></div>
-          <div className="esc-row"><label>Escrow opened</label><span /><span style={{ gridColumn: 'span 2' }}>{dateIn(opened, onOpened, 'Escrow opened date')}</span></div>
-          <div className="esc-row"><label>MLS updated</label><span />{dateIn(X.mls ?? '', (v) => patch('x', 'mls', v), 'MLS updated date')}<span /></div>
-          <div className="esc-row"><label>Engage updated</label><span />{dateIn(X.eng ?? '', (v) => patch('x', 'eng', v), 'Engage updated date')}<span /></div>
-          <div className="esc-row"><label>Contingencies due</label><b className="hint" title="Escrow opened + contingency period; moves to the next business day on a weekend or holiday">{ctgDue ? fmtD(ctgDue) : '—'}</b><span /><span /></div>
+          <div className="esc-row hdr"><span /><span>Milestone</span><span>Due</span><span>Sent/Received</span></div>
+          <div className="esc-row"><span /><label>Escrow opened</label><span />{dateIn(opened, onOpened, 'Escrow opened date')}</div>
+          <div className="esc-row"><span /><label>MLS updated</label><span />{dateIn(X.mls ?? '', (v) => patch('x', 'mls', v), 'MLS updated date')}</div>
+          <div className="esc-row"><span /><label>Engage updated</label><span />{dateIn(X.eng ?? '', (v) => patch('x', 'eng', v), 'Engage updated date')}</div>
+          <div className="esc-row"><span /><label>Contingencies due</label><b className="hint" title="Escrow opened + contingency period; moves to the next business day on a weekend or holiday">{ctgDue ? fmtD(ctgDue) : '—'}</b><span /></div>
           {mrow('EMD', emdDue, 1)}{[2, 3, 4].map((i) => mrow(MS[i], cal(scpN), i))}{[5, 6].map((i) => mrow(MS[i], cal(cpN), i))}</div>
         <div className="stack" style={{ gap: 0 }}>
           <div className="esc-row2 hdr"><span /><span>Milestone</span><span>Date</span></div>
@@ -69,6 +71,7 @@ export default function ListingEscrow({ esc, opened, cp, scp, contractClose, sta
           {drow(MS[8], 8)}{flag('Signed disclosures back', 'sdb', 'sdb')}{drow(MS[9], 9)}{drow(MS[10], 10)}{drow(MS[12], 12)}{drow(MS[13], 13)}</div></div>
       <div className="stack"><b>Escrow notes</b><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Type escrow notes here" />
         <div className="row"><span className="hint">{note !== (E.note ?? '') ? 'Unsaved changes · ' : E.noteAt ? 'Saved ' + E.noteAt + ' · ' : ''}{note.length.toLocaleString()} characters</span><span className="grow" /><button className="btn pri" disabled={note === (E.note ?? '')} onClick={saveNote}>Save notes</button></div></div>
+      {bottom}
     </div>);
 }
 
