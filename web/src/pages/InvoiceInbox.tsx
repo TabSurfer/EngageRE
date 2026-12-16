@@ -49,7 +49,7 @@ export default function InvoiceInbox() {
 
   const findProps = async (addr: string, q?: string): Promise<Prop[]> => {
     const text = (q ?? addr).trim(); if (!text) return [];
-    const num = /^\d+/.exec(text)?.[0]; const word = text.replace(/^\d+\s*/, '').split(/[\s,.]+/)[0]?.toLowerCase() ?? '';
+    const num = /^\d+/.exec(text)?.[0]; const word = text.replace(/^\d+\s*/, '').split(/[\s,.]+/).find((w) => w && !/^(n|s|e|w|north|south|east|west)$/i.test(w))?.toLowerCase() ?? '';
     let query = supabase.from('properties').select('id,street,unit,city,state').limit(25);
     query = num ? query.ilike('street', `${num} %`) : query.ilike('street', `%${text.split(',')[0]}%`);
     const { data } = await query; const all = (data ?? []) as Prop[];
@@ -69,7 +69,7 @@ export default function InvoiceInbox() {
     }
     return { id: '', other: r.vendor_name ?? r.sender_name ?? '' };
   };
-  const shortDesc = (r: Row) => { const li = r.line_items ?? []; return li.length === 1 && li[0].description ? li[0].description.slice(0, 80) : (r.subject ?? '').replace(/^\s*(invoice|inv)[:\s-]*/i, '').slice(0, 80) || 'Invoice ' + (r.invoice_number ?? ''); };
+  const shortDesc = (r: Row) => { const li = r.line_items ?? []; if (li.length === 1 && li[0].description) return li[0].description.slice(0, 80); if (li.length > 1) return `Repairs (${li.length} items)`; const sub = (r.subject ?? '').replace(/^\s*(invoice|inv)[:\s-]*/i, '').trim(); return !sub || /^\d/.test(sub) ? 'Invoice' + (r.invoice_number ? ' ' + r.invoice_number : '') : sub.slice(0, 80); };
 
   // set up a draft (property, rehab, vendor, category, amount) for every row that does not have one yet
   useEffect(() => {
@@ -115,7 +115,9 @@ export default function InvoiceInbox() {
     } else if (!opp) { const { data } = await supabase.from('opportunities').select('id').eq('property_id', d.prop).order('created_at', { ascending: false }).limit(1); opp = (data?.[0] as { id: string } | undefined)?.id ?? null; }
     const linkDoc = r.drive_file_url || r.drive_folder_url;
     if (linkDoc) await supabase.from('documents').insert({ property_id: d.prop, opportunity_id: opp, name: `Invoice – ${d.desc.trim() || r.vendor_name || 'vendor'}${r.invoice_number ? ' #' + r.invoice_number : ''}`, url: linkDoc, doc_type: 'Invoice' });
-    const ph = photosOf(r); if (ph.length) await supabase.from('documents').insert(ph.map((u, i) => ({ property_id: d.prop, opportunity_id: opp, name: `Photos – ${d.desc.trim() || r.vendor_name || 'vendor'}${ph.length > 1 ? ' (' + (i + 1) + ')' : ''}`, url: u, doc_type: 'Photo link' })));
+    // photos: one album link (the email's Drive folder) rather than a link per picture; without a folder, one link per picture
+    const ph = photosOf(r); const pname = `Photos – ${d.desc.trim() || r.vendor_name || 'vendor'}`;
+    if (ph.length) await supabase.from('documents').insert(r.drive_folder_url ? [{ property_id: d.prop, opportunity_id: opp, name: `${pname} (${ph.length} ${ph.length === 1 ? 'photo' : 'photos'})`, url: r.drive_folder_url, doc_type: 'Photo link' }] : ph.map((u, i) => ({ property_id: d.prop, opportunity_id: opp, name: `${pname} (${i + 1})`, url: u, doc_type: 'Photo link' })));
     await supabase.from('notes').insert({ property_id: d.prop, opportunity_id: opp, note_type: 'Other', scope: d.cat === 'Rehab' ? 'rehab' : d.cat === 'Listing / Marketing' ? 'listing' : 'all', pin: 'None', author_id: profile?.id, description: `${d.cat} invoice: ${d.desc.trim() || r.vendor_name || ''}${d.amt ? ' ' + money(n(d.amt)) : ''}`, body: body + (filed === 'property file' ? `\n\nFiled as a ${d.cat} invoice (amount ${money(n(d.amt))}).` : '') });
     const { error } = await supabase.from('email_inbox').update({ status: 'imported', property_id: d.prop, opportunity_id: opp, repair_id: repairId, filed_as: filed, category: d.cat, updated_at: new Date().toISOString() }).eq('id', r.id);
     setBusy(''); if (error) setErr(error.message); else { setMsg(filed === 'repair' ? 'Filed as a Pending repair. Open the rehab to approve it.' : 'Filed on the property as an invoice attachment and a note' + (photosOf(r).length ? ', with the photo links.' : '.')); await load(); }
@@ -137,8 +139,9 @@ export default function InvoiceInbox() {
       {rows.map((r) => { const d = dr[r.id]; const li = r.line_items ?? []; const liSum = li.reduce((a, x) => a + n(x.amount), 0); const mismatch = r.total_amount != null && li.length > 0 && Math.abs(liSum - n(r.total_amount)) > 0.005;
         return (<div key={r.id} className="card pad stack" style={{ borderLeft: '4px solid ' + (r.status === 'new' ? '#F59E0B' : r.status === 'imported' ? '#12A150' : '#98A2B3') }}>
           <div className="row wrap"><b>{r.vendor_name || r.sender_name || 'Unknown vendor'}</b><span className="tag">{r.category || 'No category'}</span><span className="hint">{r.sender_email} · {fmtDate(r.email_date)}{r.invoice_number ? ' · Invoice #' + r.invoice_number : ''}</span><span className="grow" /><b style={{ fontSize: 18 }}>{r.total_amount != null ? money(n(r.total_amount)) : '—'}</b></div>
-          <div className="hint">{r.subject}{r.property_address ? ' · ' + r.property_address : ''}{r.drive_file_url && <> · <a href={r.drive_file_url} target="_blank" rel="noopener noreferrer">Open invoice file</a></>}{photosOf(r).map((u, i) => <span key={u}> · <a href={u} target="_blank" rel="noopener noreferrer">Photos{photosOf(r).length > 1 ? ' ' + (i + 1) : ''}</a></span>)}</div>
+          <div className="hint">{r.subject}{r.property_address ? ' · ' + r.property_address : ''}{r.drive_file_url && <> · <a href={r.drive_file_url} target="_blank" rel="noopener noreferrer">Open invoice file</a></>}{photosOf(r).length > 0 && <> · <a href={r.drive_folder_url ?? photosOf(r)[0]} target="_blank" rel="noopener noreferrer">{photosOf(r).length} {photosOf(r).length === 1 ? 'photo' : 'photos'}</a></>}{!r.drive_file_url && r.drive_folder_url && <> · <a href={r.drive_folder_url} target="_blank" rel="noopener noreferrer">Open Drive folder</a></>}</div>
           {li.length > 0 && <div style={{ fontSize: 13 }}>{li.map((x, i) => <div key={i} className="row"><span style={{ flex: 1 }}>{x.description}</span><span>{x.amount != null ? money(n(x.amount)) : ''}</span></div>)}</div>}
+          {r.status === 'new' && (n(d?.amt ?? r.total_amount) <= 0 || (!r.drive_file_url && !r.drive_folder_url)) && <div className="warn amb" style={{ padding: '6px 10px', borderRadius: 8, background: '#FFF3E0' }}>⚠ {n(d?.amt ?? r.total_amount) <= 0 ? 'No amount was found on this invoice. Enter it below before approving. ' : ''}{!r.drive_file_url && !r.drive_folder_url ? 'No file link came through with this email, so there is no invoice to attach.' : ''}</div>}
           {mismatch && <div className="warn amb" style={{ padding: '6px 10px', borderRadius: 8, background: '#FFF3E0' }}>⚠ The line items add up to {money(liSum)} but the total says {money(n(r.total_amount))}. Check the invoice before approving.</div>}
           {r.status === 'new' && d && <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 10 }}>
             <label>Property<select value={d.prop} onChange={(e) => void pickProp(r, e.target.value)}><option value="">— choose —</option>{(cands[r.id] ?? []).map((p) => <option key={p.id} value={p.id}>{p.street}{p.unit ? ' ' + p.unit : ''}, {p.city}</option>)}</select>
