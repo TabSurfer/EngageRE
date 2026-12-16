@@ -49,7 +49,8 @@ export default function RehabPage() {
   const [reps, setReps] = useState<Repair[]>([]); const [adjs, setAdjs] = useState<Adj[]>([]); const [pays, setPays] = useState<Pay[]>([]);
   const [people, setPeople] = useState<Contact[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const expand = (id: string) => setOpen((o) => new Set(o).add(id));
+  const [focusId, setFocusId] = useState('');
+  const expand = (id: string) => { setOpen((o) => new Set(o).add(id)); setFocusId(id); };
   const toggle = (id: string) => setOpen((o) => { const c = new Set(o); if (c.has(id)) c.delete(id); else c.add(id); return c; });
   const [edit, setEdit] = useState(false); const [f, setF] = useState<Record<string, string>>({});
   const [dlg, setDlg] = useState<Dlg>(null); const [df, setDf] = useState<Record<string, string | boolean>>({}); const [dwarn, setDwarn] = useState('');
@@ -72,6 +73,8 @@ export default function RehabPage() {
     } else { setAdjs([]); setPays([]); }
   }, [id]);
   useEffect(() => { void load(); }, [load]);
+  // after a new repair is added, scroll it to the middle of the window once it is on the page
+  useEffect(() => { if (!focusId) return; const el = document.getElementById('rr-' + focusId); if (!el) return; const t = window.setTimeout(() => { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); setFocusId(''); }, 80); return () => window.clearTimeout(t); }, [focusId, reps, open]);
   const run = async (p: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await p; setErr(error?.message ?? ''); await load(); return !error; };
 
   if (!rh) return <div className="card pad">{err || 'Loading…'}</div>;
@@ -207,7 +210,7 @@ export default function RehabPage() {
       {reps.length > 0 && <div className="subh hd lbl"><span /><span>Repair</span><span>Description · vendor</span><span>Status</span><span className="num">Approved</span><span className="num">Paid</span><span className="num">Balance</span><span /></div>}
       {reps.map((x) => {
         const st = norm(x.status), ap = apr(x), pd = paid(x), b = Math.round((ap - pd) * 100) / 100, isOpen = open.has(x.id);
-        return (<div key={x.id} className={'sub' + (isOpen ? ' op' : '')} style={{ ['--ac' as string]: SCOL[st] }}>
+        return (<div key={x.id} id={'rr-' + x.id} className={'sub' + (isOpen ? ' op' : '')} style={{ ['--ac' as string]: SCOL[st] }}>
           <div className="subh" role="button" tabIndex={0} onClick={() => toggle(x.id)}>
             <span style={{ color: 'var(--mut)' }}>{isOpen ? '▾' : '▸'}</span><b>{x.code}</b>
             <span className="rd"><b>{x.description}</b><span className="k">{vname(x)}</span><Copy text={folder(x.code, x.description)} /></span>
