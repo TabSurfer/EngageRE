@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { displayName } from '../lib/types';
@@ -60,7 +60,8 @@ export default function PropertyPage() {
   const [pmsg, setPmsg] = useState('');
   const [valEdit, setValEdit] = useState(false);
   const [vf, setVf] = useState<Record<string, string>>({});
-  const [tab, setTab] = useState<'notes' | 'docs' | 'drives' | 'rehab' | 'sales'>('notes');
+  const [qs] = useSearchParams(); const t0 = qs.get('tab');
+  const [tab, setTab] = useState<'notes' | 'docs' | 'drives' | 'rehab' | 'sales'>(t0 === 'docs' || t0 === 'drives' || t0 === 'rehab' || t0 === 'sales' ? t0 : 'notes');
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -310,7 +311,7 @@ export default function PropertyPage() {
               <select value={(cur as unknown as { owner_id: string | null }).owner_id ?? ''} onChange={(e) => op(() => supabase.from('opportunities').update({ owner_id: e.target.value || null }).eq('id', cur.id))}>
                 <option value="">Unassigned</option>{Array.from(new Set([...mgrs, (cur as unknown as { owner_id: string | null }).owner_id ?? ''])).filter(Boolean).map((id) => <option key={id} value={id}>{people[id] ?? 'Unknown'}</option>)}</select></label>
           </div>
-      <QuickLinks notes={notesO} docs={docsO} drives={drivesO} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x, opportunity_id: (x.opportunity_id as string | null) ?? cur?.id ?? null }))}
+      <QuickLinks onEditNote={(nid, v) => op(() => supabase.from('notes').update(v).eq('id', nid))} onRemoveNote={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} notes={notesO} docs={docsO} drives={drivesO} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x, opportunity_id: (x.opportunity_id as string | null) ?? cur?.id ?? null }))}
         onAddNote={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, author_id: profile?.id, pin: 'None', ...n }))}
         onAddDoc={(d) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...d }))} />
       {/* SECTION 3: opportunity and contacts */}
