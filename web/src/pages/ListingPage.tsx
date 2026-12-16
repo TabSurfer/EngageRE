@@ -269,7 +269,6 @@ export default function ListingPage() {
       <QuickLinksBar propertyId={l.property_id} opportunityId={l.opportunity_id} openNotes={noteTick} area="listing" />
         {prCard(cards.find((c) => c.id === 'ld')!, 4)}
       </div>
-      {crit.length > 0 && <div className="card pad" style={{ borderLeft: '4px solid #D92D20' }}><b>Critical note from the property record</b>{crit.map((c, i) => <p key={i} style={{ margin: '4px 0' }}>{c}</p>)}<Link to={`/properties/${l.property_id}`}>View in property record</Link></div>}
       {rehab?.t && <div className="card pad"><b>Rehab notes for listing agent</b> <span className="hint">From Rehab</span><p style={{ margin: '4px 0' }}>{rehab.t}</p><Link to={`/rehabs/${rehab.id}`}>Edit on Rehab page</Link></div>}
       {OffersCard}
       <ListingEscrow key={l.id} esc={(l.data as unknown as { esc?: EscData })?.esc} opened={g('open')} cp={g('cp')} scp={g('scp')} contractClose={cc} stageLabel={offSt || LST[l.status]} onSave={(e) => void saveData({ esc: e })} onOpened={(d) => void saveData({ open: d })}
