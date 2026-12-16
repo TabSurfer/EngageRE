@@ -38,6 +38,7 @@ export default function PropertyPage() {
   const { id } = useParams();
   const { profile } = useAuth();
   const [p, setP] = useState<Prop | null>(null);
+  const [moreInfo, setMoreInfo] = useState(false);
   const [msgOpen, setMsgOpenS] = useState<boolean>(() => { try { const v = localStorage.getItem('engage.msgOpen'); if (v !== null) return v === '1'; } catch { /* ignore */ } return window.innerWidth >= 1700; });
   const setMsgOpen = (v: boolean) => { setMsgOpenS(v); try { localStorage.setItem('engage.msgOpen', v ? '1' : '0'); } catch { /* ignore */ } };
   const [opps, setOpps] = useState<Opp[]>([]);
@@ -230,9 +231,12 @@ export default function PropertyPage() {
             {!edit ? <>
               <Photos propertyId={p.id} addr={addr} links={photoLinks.map((x) => ({ id: x.id, name: x.name, url: x.url }))} />
               <div style={{ display: 'flex', gap: 10 }}>{[['Built', d.built], ['Beds', d.beds], ['Baths', d.baths], ['Sq Ft', d.sqft], ['Lot Sq', d.lot], ['Parking', d.garage]].map(([l, v]) => <div key={l} className="tile"><span className="lbl">{l}</span><b>{dash(v)}</b></div>)}</div>
+              <button className="link" style={{ textAlign: 'left', fontWeight: 600 }} onClick={() => setMoreInfo(!moreInfo)}>{moreInfo ? '▾' : '▸'} More property details <span className="hint" style={{ fontWeight: 400 }}>owner, APN, tax, transfer, legal</span></button>
+              {moreInfo && <>
               <div className="two"><div>{rowsL.map(([k, v]) => <div key={k} className="pk"><span className="k">{k}</span><span className="v">{dash(v)}</span></div>)}</div>
                 <div>{rowsR.map(([k, v]) => <div key={k} className="pk"><span className="k">{k}</span><span className="v">{dash(v)}</span></div>)}</div></div>
               <div style={{ fontSize: 12, color: '#556070', lineHeight: 1.5 }}><b style={{ color: '#344054' }}>Legal</b> &nbsp;{dash(d.legal)}</div>
+              </>}
             </> : <div className="fgrid">
               <label>Street<input className="in" value={f.street} onChange={(e) => setF({ ...f, street: e.target.value })} /></label>
               <label>Unit<input className="in" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></label>
