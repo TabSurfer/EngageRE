@@ -8,17 +8,17 @@ import { buildDriveEmail, mailtoUrl, gmailUrl, outlookUrl } from '../lib/driveEm
 
 export interface OppRef { id: string; label: string }
 export const when = (s: string) => new Date(s).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-export interface Note { id: string; body: string; note_type: string | null; created_at: string; author_id: string | null; pin: 'None' | 'Alert' | 'Critical'; notify_profile: string | null; opportunity_id: string | null; scope?: string }
+export interface Note { id: string; body: string; note_type: string | null; created_at: string; author_id: string | null; pin: 'None' | 'Alert' | 'Critical'; notify_profile: string | null; opportunity_id: string | null; scope?: string; description?: string | null }
 export const SCOPES: [string, string][] = [['all', 'All'], ['acquisition', 'Acquisition'], ['rehab', 'Rehab'], ['listing', 'Listing']];
 export const scopeLabel = (v: string | undefined) => SCOPES.find(([k]) => k === (v ?? 'all'))?.[1] ?? 'All';
 export interface Drive { id: string; name: string; drive_date: string; driven_by: string | null; crew_on_site: boolean; time_driven: string; notes: string | null; photos_url: string | null; doc_url: string | null; opportunity_id: string | null; property_id?: string }
 export interface Doc { id: string; name: string; url: string; doc_type: string | null; note: string | null; created_at: string; opportunity_id?: string | null }
 
 type QL = '' | 'notes' | 'attach' | 'photos' | 'drives';
-export function QuickLinks({ notes, docs, drives, people, profileId, propertyId, opps, onAdd, onAddNote, onAddDoc, openNotes, area, onEditNote, onRemoveNote }: { onEditNote?: (id: string, v: { body: string; note_type: string; scope: string }) => void; onRemoveNote?: (id: string) => void; area?: string; openNotes?: number; notes: Note[]; docs: Doc[]; drives: Drive[]; people: Record<string, string>; profileId: string | null; propertyId?: string; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onAddNote?: (n: { body: string; note_type: string; scope: string }) => void; onAddDoc?: (d: { name: string; url: string; doc_type: string }) => void }) {
+export function QuickLinks({ notes, docs, drives, people, profileId, propertyId, opps, onAdd, onAddNote, onAddDoc, openNotes, area, onEditNote, onRemoveNote }: { onEditNote?: (id: string, v: { body: string; note_type: string; scope: string; description: string | null }) => void; onRemoveNote?: (id: string) => void; area?: string; openNotes?: number; notes: Note[]; docs: Doc[]; drives: Drive[]; people: Record<string, string>; profileId: string | null; propertyId?: string; opps: OppRef[]; onAdd: (d: Record<string, unknown>) => void; onAddNote?: (n: { body: string; note_type: string; scope: string; description: string | null }) => void; onAddDoc?: (d: { name: string; url: string; doc_type: string }) => void }) {
   const [pin, setPin] = useState<QL>('');
   const [hov, setHov] = useState<QL>('');
-  const [ed, setEd] = useState<{ id: string; body: string; note_type: string; scope: string } | null>(null);
+  const [ed, setEd] = useState<{ id: string; body: string; note_type: string; scope: string; description: string } | null>(null);
   useEffect(() => { if (openNotes) setPin('notes'); }, [openNotes]);
   const open: QL = pin || hov;
   const attach = docs.filter((x) => x.doc_type !== 'Photo link');
@@ -31,10 +31,10 @@ export function QuickLinks({ notes, docs, drives, people, profileId, propertyId,
     {open === 'notes' && onAddNote && <AddNote onAdd={onAddNote} area={area} />}
     {open === 'attach' && onAddDoc && <AddLink kind="attach" onAdd={onAddDoc} />}
     {open === 'photos' && onAddDoc && <AddLink kind="photos" onAdd={onAddDoc} />}
-    {open === 'notes' && <table className="grid"><thead><tr><th>Date</th><th>Type</th><th>Note</th>{onEditNote && <th />}</tr></thead><tbody>{notes.map((n) => ed?.id === n.id
+    {open === 'notes' && <table className="grid"><thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Note</th>{onEditNote && <th />}</tr></thead><tbody>{notes.map((n) => ed?.id === n.id
       ? <tr key={n.id}><td>{when(n.created_at)}</td><td><select value={ed.note_type} onChange={(e) => setEd({ ...ed, note_type: e.target.value })}>{['Drive', 'Inspection', 'Walked', 'Other'].map((x) => <option key={x}>{x}</option>)}</select> <select value={ed.scope} onChange={(e) => setEd({ ...ed, scope: e.target.value })}>{SCOPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></td>
-        <td><input style={{ width: '100%' }} value={ed.body} onChange={(e) => setEd({ ...ed, body: e.target.value })} /></td><td style={{ whiteSpace: 'nowrap' }}><button className="link" disabled={!ed.body.trim()} onClick={() => { onEditNote?.(n.id, { body: ed.body.trim(), note_type: ed.note_type, scope: ed.scope }); setEd(null); }}>Save</button> <button className="link" onClick={() => setEd(null)}>Cancel</button></td></tr>
-      : <tr key={n.id}><td>{when(n.created_at)}</td><td>{n.note_type} <span className="tag">{scopeLabel(n.scope)}</span>{n.pin !== 'None' ? ' · ' + n.pin : ''}</td><td>{n.body}</td>{onEditNote && <td style={{ whiteSpace: 'nowrap' }}><button className="link" onClick={() => setEd({ id: n.id, body: n.body, note_type: n.note_type ?? 'Other', scope: n.scope ?? 'all' })}>Edit</button>{onRemoveNote && <> <button className="link" onClick={() => { if (window.confirm('Remove this note?')) onRemoveNote(n.id); }}>Remove</button></>}</td>}</tr>)}{!notes.length && <tr><td colSpan={4} className="hint">No notes.</td></tr>}</tbody></table>}
+        <td><input style={{ width: '100%' }} placeholder="Short description" value={ed.description} onChange={(e) => setEd({ ...ed, description: e.target.value })} /></td><td><input style={{ width: '100%' }} value={ed.body} onChange={(e) => setEd({ ...ed, body: e.target.value })} /></td><td style={{ whiteSpace: 'nowrap' }}><button className="link" disabled={!ed.body.trim()} onClick={() => { onEditNote?.(n.id, { body: ed.body.trim(), note_type: ed.note_type, scope: ed.scope, description: ed.description.trim() || null }); setEd(null); }}>Save</button> <button className="link" onClick={() => setEd(null)}>Cancel</button></td></tr>
+      : <tr key={n.id}><td>{when(n.created_at)}</td><td>{n.note_type} <span className="tag">{scopeLabel(n.scope)}</span>{n.pin !== 'None' ? ' · ' + n.pin : ''}</td><td><b>{n.description}</b></td><td>{n.body}</td>{onEditNote && <td style={{ whiteSpace: 'nowrap' }}><button className="link" onClick={() => setEd({ id: n.id, body: n.body, note_type: n.note_type ?? 'Other', scope: n.scope ?? 'all', description: n.description ?? '' })}>Edit</button>{onRemoveNote && <> <button className="link" onClick={() => { if (window.confirm('Remove this note?')) onRemoveNote(n.id); }}>Remove</button></>}</td>}</tr>)}{!notes.length && <tr><td colSpan={5} className="hint">No notes.</td></tr>}</tbody></table>}
     {open === 'notes' && propertyId && <div><Link to={`/properties/${propertyId}?tab=notes`}>Open all notes on the property page →</Link></div>}
     {open === 'attach' && <table className="grid"><thead><tr><th>Name</th><th>Type</th><th>Added</th></tr></thead><tbody>{attach.map((x) => <tr key={x.id}><td><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></td><td>{x.doc_type}</td><td>{when(x.created_at)}</td></tr>)}{!attach.length && <tr><td colSpan={3} className="hint">No attachments.</td></tr>}</tbody></table>}
     {open === 'photos' && <table className="grid"><thead><tr><th>Name</th><th>From</th></tr></thead><tbody>{photos.map((x) => <tr key={x.k}><td><a href={x.url} target="_blank" rel="noreferrer">{x.name}</a></td><td>{x.from}</td></tr>)}{!photos.length && <tr><td colSpan={2} className="hint">No photo links.</td></tr>}</tbody></table>}
@@ -115,10 +115,11 @@ export function QuickLinksBar({ propertyId, opportunityId, openNotes, area }: { 
     onAddDoc={async (d) => { await supabase.from('documents').insert({ property_id: propertyId, opportunity_id: opportunityId, ...d }); await load(); }} />;
 }
 
-function AddNote({ onAdd, area }: { onAdd: (n: { body: string; note_type: string; scope: string }) => void; area?: string }) {
-  const [body, setBody] = useState(''); const [t, setT] = useState('Other'); const [sc, setSc] = useState(area ?? 'all');
-  const go = () => { if (!body.trim()) return; onAdd({ body: body.trim(), note_type: t, scope: sc }); setBody(''); };
+function AddNote({ onAdd, area }: { onAdd: (n: { body: string; note_type: string; scope: string; description: string | null }) => void; area?: string }) {
+  const [desc, setDesc] = useState(''); const [body, setBody] = useState(''); const [t, setT] = useState('Other'); const [sc, setSc] = useState(area ?? 'all');
+  const go = () => { if (!body.trim()) return; onAdd({ body: body.trim(), note_type: t, scope: sc, description: desc.trim() || null }); setBody(''); setDesc(''); };
   return <div className="row"><select value={t} onChange={(e) => setT(e.target.value)}>{['Drive', 'Inspection', 'Walked', 'Other'].map((x) => <option key={x}>{x}</option>)}</select>
+    <input style={{ width: 200 }} placeholder="Short description" value={desc} onChange={(e) => setDesc(e.target.value)} />
     <select value={sc} onChange={(e) => setSc(e.target.value)} title="Which section this note belongs to">{SCOPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
     <input style={{ flex: 1 }} placeholder="Add a note" value={body} onChange={(e) => setBody(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go(); }} /><button className="btn pri" disabled={!body.trim()} onClick={go}>+ Add note</button></div>;
 }
