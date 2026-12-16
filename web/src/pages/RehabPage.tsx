@@ -161,16 +161,20 @@ export default function RehabPage() {
       {err && <p className="err">{err}</p>}
       <QuickLinksBar propertyId={rh.property_id} opportunityId={rh.opportunity_id} area="rehab" />
 
-      {edit && <div className="card pad stack" style={{ border: '2px solid #1E3A8A' }}><b>Edit rehab</b>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12 }}>
-          {sel('mgr', 'Rehab manager', ['Staff'])}{sel('crew', 'Rehab crew', ['Contractor'])}{fld('codes', 'Notes / access codes')}
+      {edit && <div className="rp-modal" onClick={() => setEdit(false)}><div className="box" onClick={(e) => e.stopPropagation()}>
+        <div className="dh">Edit rehab</div>
+        <div className="db">
+          {sel('mgr', 'Rehab manager', ['Staff'])}{sel('crew', 'Rehab crew', ['Contractor'])}
           {fld('start', 'Start date', 'date')}
           <label>Original completion<input type="date" value={f.orig ?? ''} onChange={(e) => setOrig(e.target.value)} /></label>
-          {fld('ext', 'Original completion extended to', 'date')}{fld('act', 'Actual completion', 'date')}</div>
-        {f.act && f.act > today() && <div className="warn amb">⚠ Future date. Enter only once completion is verified.</div>}
-        <span className="hint">Original completion extended to starts out the same as Original completion. If the repair runs past it, change only the extended date.</span>
-        <label>Rehab notes for listing agent<textarea rows={3} value={f.lnotes ?? ''} onChange={(e) => setF({ ...f, lnotes: e.target.value })} /></label>
-        <div className="row"><button className="btn pri" onClick={() => void saveEdit()}>Save</button><button className="btn" onClick={() => setEdit(false)}>Cancel</button></div></div>}
+          {fld('ext', 'Original completion extended to', 'date')}{fld('act', 'Actual completion', 'date')}
+          {f.act && f.act > today() && <div className="full warn amb">⚠ Future date. Enter only once completion is verified.</div>}
+          <div className="full note" style={{ margin: 0 }}>Original Completion Extended To, starts the same as Original Completion. If the repair runs past it, change the Extended date only and leave Original completion as is.</div>
+          <label className="full">Notes<textarea value={f.codes ?? ''} onChange={(e) => setF({ ...f, codes: e.target.value })} /></label>
+          <label className="full">Rehab notes for listing agent<textarea value={f.lnotes ?? ''} onChange={(e) => setF({ ...f, lnotes: e.target.value })} /></label>
+        </div>
+        <div className="df"><button className="rbtn sm" onClick={() => setEdit(false)}>Cancel</button><button className="rbtn sm pri" onClick={() => void saveEdit()}>Save</button></div>
+      </div></div>}
 
       <div className="tg">
         {(() => { const s5 = Number(String((prop as { data?: Record<string, string> | null } | null)?.data?.rehab ?? '').replace(/[^0-9.]/g, '')) || opp?.est_rehab || 0; // Est. rehab from Section 5 of the property page
