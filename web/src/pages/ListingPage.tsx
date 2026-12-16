@@ -7,6 +7,7 @@ import { LST } from './Listings';
 import QuickContact from '../components/QuickContact';
 import { QuickLinksBar } from '../components/QuickLinks';
 import CrmSelect from '../components/CrmSelect';
+import ListingDocs from '../components/ListingDocs';
 import ListingEscrow, { type EscData } from '../components/ListingEscrow';
 
 const OSL: Record<string, string> = { new: 'New Offer', countered: 'Countered', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', withdrawn: 'Withdrawn' };
@@ -279,6 +280,7 @@ export default function ListingPage() {
           {prop && <Link to={`/properties/${prop.id}`}>Open property record →</Link>}<Link to="/admin">Open Admin Dashboard →</Link></div>
         <div className="esc-cols"><div className="stack">{prCard(cards.find((c) => c.id === 'mk')!, 2)}{prCard(cards.find((c) => c.id === 'hoa')!, 2)}</div><div className="stack">{prCard(cards.find((c) => c.id === 'ut')!, 2)}</div></div>
       </div>
+      <ListingDocs propertyId={l.property_id} opportunityId={l.opportunity_id} />
       <p className="hint">Listing agent, status and dates also feed the Listings list. The sale result sends price, close date and sold price to Section 7 for manager review once those are entered. The transaction checklist is not built yet.</p>
     </div>);
 }
