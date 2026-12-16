@@ -28,7 +28,7 @@ const rel = (s: string) => { const k = dd(today(), s); return k === 0 ? 'today' 
 const pct = (x: number) => x.toFixed(1) + '%';
 
 type T = 'text' | 'date' | 'money' | 'num' | 'pct' | 'sel' | 'acct' | 'cont';
-type Fd = { k: string; l: string; t: T; o?: string[]; span?: number } | { head: string } | { calc: string; v: string } | { wide: string; v: string } | { lnk: string; href: string };
+type Fd = { k: string; l: string; t: T; o?: string[]; span?: number } | { head: string } | { calc: string; v: string } | { wide: string; v: string } | { lnk: string; href: string } | { gap: number };
 
 export default function ListingPage() {
   const { id } = useParams(); const nav = useNavigate();
@@ -39,7 +39,7 @@ export default function ListingPage() {
   const [crit, setCrit] = useState<string[]>([]); const [rehab, setRehab] = useState<{ id: string; t: string; done: string | null } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({}); const [edit, setEdit] = useState<string | null>(null); const [draft, setDraft] = useState<Record<string, string>>({});
   const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null); const [qc, setQc] = useState(false);
-  const [err, setErr] = useState(''); const [ln, setLn] = useState<string | null>(null); const [noteTick, setNoteTick] = useState(0);
+  const [err, setErr] = useState(''); const [ln, setLn] = useState<string | null>(null); const [psMore, setPsMore] = useState(true); const [noteTick, setNoteTick] = useState(0);
 
   const load = useCallback(async () => {
     const { data: r, error: e } = await supabase.from('listings').select('*').eq('id', id!).maybeSingle();
@@ -128,12 +128,23 @@ export default function ListingPage() {
       { head: 'Links' }, { lnk: 'Google map to property', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr) }, { k: 'urlStd', l: 'Standard photos', t: 'text' }, { k: 'urlLst', l: 'Listing photos', t: 'text' }, { k: 'urlBox', l: 'Professional photos', t: 'text' }] },
     { id: 'ps', title: 'Property Summary', bg: '#E8F7EE', bd: '#AEDDC0', sub: [pd.beds && pd.beds + ' bd', pd.baths && pd.baths + ' ba', pd.sqft && pd.sqft + ' sf', pd.built && 'built ' + pd.built].filter(Boolean).join(' · '),
       hdr: <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '2px 18px', fontSize: 16, fontWeight: 800 }}>{([['Built', pd.built], ['Beds', pd.beds], ['Baths', pd.baths], ['Sq Ft', pd.sqft], ['Lot Sq', pd.lot], ['Parking', pd.garage]] as [string, string | undefined][]).map(([k, v]) => <span key={k}><span className="hint" style={{ fontWeight: 500, fontSize: 12 }}>{k} </span>{v || '—'}</span>)}</span>,
+      pre: <div className="stack" style={{ gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: '8px 16px' }}>{([['APN', prop?.apn], ['County', prop?.county], ['HOA', g('hoa')], ['Built', pd.built], ['Beds', pd.beds], ['Baths', pd.baths], ['SqFt', pd.sqft], ['Lot', pd.lot ? pd.lot + (/sf|sq/i.test(pd.lot) ? '' : ' sf') : ''], ['Garage', pd.garage]] as [string, string | null | undefined][]).map(([k, v]) => <div key={k}><div className="hint" style={{ fontSize: 11, letterSpacing: '.04em', textTransform: 'uppercase' }}>{k}</div><b style={{ overflowWrap: 'anywhere' }}>{v || '—'}</b></div>)}</div>
+        <div style={{ fontSize: 12 }}><span className="hint" style={{ textTransform: 'uppercase', letterSpacing: '.04em', fontSize: 11 }}>Legal description </span>{pd.legal || '—'}</div>
+        <div style={{ borderTop: '1px solid #CFE6D6', paddingTop: 8 }}><button className="link" style={{ fontWeight: 700 }} onClick={() => setPsMore(!psMore)}>{psMore ? '▾' : '▸'} More Property Details</button></div></div>,
       fields: [
-      { head: 'More property details (from Section 2 of the property record)' }, { calc: 'Address', v: [prop?.street, prop?.unit].filter(Boolean).join(' ') || DASH }, { calc: 'City / State / Zip', v: prop ? `${prop.city}, ${prop.state} ${prop.zip ?? ''}` : DASH }, { calc: 'County', v: prop?.county || DASH }, { calc: 'APN', v: prop?.apn || DASH },
-      { calc: 'County use code', v: pd.use || DASH }, { calc: 'Square footage', v: pd.sqft || DASH }, { calc: 'Bed / Bath', v: pd.beds || pd.baths ? `${pd.beds || DASH} / ${pd.baths || DASH}` : DASH }, { calc: 'Year built', v: pd.built || DASH },
-      { calc: 'Lot size', v: pd.lot || DASH }, { calc: 'Garage / parking', v: pd.garage || DASH }, { calc: 'Stories', v: pd.stories || DASH }, { calc: 'Pool', v: pd.pool || DASH },
-      { calc: 'Owner of record', v: prop?.owner_name || DASH }, { calc: 'Owner type', v: pd.ownerType || DASH }, { calc: 'Last transfer', v: pd.lastXfer || DASH }, { calc: 'Legal description', v: pd.legal || DASH },
-      { head: 'Not in Section 2: fill in here' }, { k: 'school', l: 'School district', t: 'text' }, { k: 'otherimp', l: 'Other improvements', t: 'text' }, { k: 'ulu', l: 'Universal land use', t: 'text' }, { k: 'proptype', l: 'Type of property', t: 'text' }, { k: 'units', l: 'Number of units', t: 'text' }, { k: 'garagetype', l: 'Garage type', t: 'text' }] },
+      { calc: 'Address', v: [prop?.street, prop?.unit].filter(Boolean).join(' ') || DASH }, { calc: 'Square Footage', v: pd.sqft || DASH },
+      { calc: 'City / State / Zip', v: prop ? `${prop.city}, ${prop.state} ${prop.zip ?? ''}` : DASH }, { calc: 'Bed / Bath', v: pd.beds || pd.baths ? `${pd.beds || DASH} / ${pd.baths || DASH}` : DASH },
+      { calc: 'County', v: prop?.county || DASH }, { calc: 'Year Built', v: pd.built || DASH },
+      { calc: 'Property Status', v: offSt || LST[l.status] }, { calc: 'Lot Size', v: pd.lot || DASH },
+      { calc: 'APN', v: prop?.apn || DASH }, { calc: 'Garage', v: pd.garage || DASH },
+      { calc: 'County Use Code', v: pd.use || DASH }, { calc: 'Legal Description', v: pd.legal || DASH },
+      { gap: 14 },
+      { k: 'school', l: 'School District', t: 'text' }, { calc: 'Stories', v: pd.stories || DASH },
+      { k: 'otherimp', l: 'Other Improvements', t: 'text' }, { k: 'proptype', l: 'Type of Property', t: 'text' },
+      { k: 'usedesc', l: 'County Use Code (description)', t: 'text' }, { k: 'units', l: 'Number of Units', t: 'text' },
+      { k: 'ulu', l: 'Universal Land Use', t: 'text' }, { k: 'garagetype', l: 'Garage Type', t: 'text' },
+      { k: 'hoa', l: 'HOA', t: 'sel', o: YN }] },
     { id: 'mk', bg: '#FFF6F6', bd: '#F2C9C9', title: 'Marketing & sign', sub: g('signneeded') === 'Yes' ? 'Sign needed' : '', fields: [
       { k: 'signneeded', l: 'Sign needed', t: 'sel', o: YN }, { k: 'signup', l: 'Sign up', t: 'date' }, { k: 'signdown', l: 'Sign down', t: 'date' }, { calc: 'Days sign up', v: g('signup') ? String(Math.max(0, dd(g('signup'), g('signdown') || today()))) + (g('signdown') ? '' : ' (still up)') : DASH },
       { k: 'signvendor', l: 'Sign vendor', t: 'acct', o: ['Sign vendor'] }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text', span: 2 }] },
@@ -176,10 +187,11 @@ export default function ListingPage() {
   const agentList = cts.filter((c) => c.kinds.includes('Agent') || c.kinds.includes('Outside agent')); const agents = agentList.length ? agentList : cts;
 
   const renderField = (f: Fd, i: number) => {
+    if ('gap' in f) return <div key={i} style={{ gridColumn: '1 / -1', height: f.gap }} />;
     if ('head' in f) return <div key={i} style={{ gridColumn: '1 / -1', fontWeight: 700, fontSize: 12, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5B6784', borderBottom: '2px solid #E7EBF3', padding: '8px 0 4px' }}>{f.head}</div>;
     if ('wide' in f) return <div key={i} style={{ gridColumn: '1 / -1' }}><div className="hint">{f.wide}</div><b style={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{f.v}</b></div>;
     if ('lnk' in f) return <div key={i}><div className="hint">{f.lnk}</div><a href={f.href} target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div>;
-    const inl = openId === 'ld'; const rowSt: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(120px, 42%) minmax(0, 1fr)', alignItems: 'center', columnGap: 10, borderBottom: '1px solid #EBD9A0', minHeight: 40, padding: '4px 2px' };
+    const inl = openId === 'ld' || openId === 'ps'; const rowSt: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(120px, 42%) minmax(0, 1fr)', alignItems: 'center', columnGap: 10, borderBottom: '1px solid ' + (openId === 'ps' ? '#CFE6D6' : '#EBD9A0'), minHeight: 40, padding: '4px 2px' };
     if ('calc' in f) return inl ? <div key={i} style={rowSt}><span className="hint">{f.calc}</span><b>{f.v}</b></div> : <div key={i}><div className="hint">{f.calc}</div><b style={{ color: '#4C1D95' }}>{f.v}</b></div>;
     const span = f.span ? { gridColumn: `span ${f.span}` } : undefined; const val = g(f.k);
     if (edit !== openId) { // read-only view
@@ -238,17 +250,17 @@ export default function ListingPage() {
     const isEdit = edit === c.id, isOpen = open[c.id] ?? (ESC_IDS.includes(c.id) || TOP_IDS.includes(c.id) || RED_IDS.includes(c.id) || c.id === 'ld'), real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
     openId = c.id;
     return <div key={c.id} className="card pad stack" style={{ ...(c.bg ? { background: c.bg, borderColor: c.bd } : {}), ...(isEdit ? { border: '2px solid #1E3A8A' } : {}) }}>
-      <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, [c.id]: !isOpen })}><b>{isOpen || isEdit ? '▾' : '▸'} {c.title}</b>{c.hdr ?? <span className="hint">{c.sub}</span>}<span className="grow" />{real.length > 0 && <span className="hint">{filled} of {real.length} filled</span>}
+      <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, [c.id]: !isOpen })}><b>{isOpen || isEdit ? '▾' : '▸'} {c.title}</b>{c.id === 'ps' && (isOpen || isEdit) ? null : (c.hdr ?? <span className="hint">{c.sub}</span>)}<span className="grow" />{real.length > 0 && <span className="hint">{filled} of {real.length} filled</span>}
         {isOpen && !isEdit && <button className="btn" onClick={(e) => { e.stopPropagation(); startEdit(c.id); }}>Edit</button>}</div>
       {(isOpen || isEdit) && <>
         {isEdit && <div className="hint">Editing. Save keeps your changes, Cancel puts back what was there.</div>}
         {c.pre}
-        {c.id === 'ld' ? <div className="esc-cols"><div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '10px' }}>{c.fields.map(renderField)}</div>
+        {c.id === 'ps' && !psMore && !isEdit ? null : c.id === 'ld' ? <div className="esc-cols"><div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: '10px' }}>{c.fields.map(renderField)}</div>
           <div className="stack"><div className="row"><b>Price history</b><span className="grow" /><button className="btn" onClick={() => setNp({ d: today(), p: '' })}>+ Price change</button></div>
           {np && <div className="row wrap" style={{ alignItems: 'flex-end' }}><label>Change date<input type="date" value={np.d} onChange={(e) => setNp({ ...np, d: e.target.value })} /></label><label>New list price<input value={np.p} onChange={(e) => setNp({ ...np, p: e.target.value })} /></label><button className="btn pri" onClick={() => void savePrice()}>Save</button><button className="btn" onClick={() => setNp(null)}>Cancel</button></div>}
           <table className="grid"><thead><tr><th>Date</th><th>Event</th><th>Price</th><th>Change</th><th /></tr></thead><tbody>
             {prices.map((p, i) => <tr key={p.id}><td>{fmtDate(p.effective_date)}</td><td>{i === 0 ? 'Listed' : p.price < prices[i - 1].price ? 'Price reduction' : 'Price increase'}</td><td>{money(p.price)}</td><td>{i ? money(p.price - prices[i - 1].price) : DASH}</td><td>{i > 0 && <button className="btn" onClick={() => void run(supabase.from('listing_prices').delete().eq('id', p.id))}>×</button>}</td></tr>)}</tbody></table></div></div>
-          : <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: '12px 16px' }}>{c.fields.map(renderField)}</div>}
+          : <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: c.id === 'ps' ? '0 56px' : '12px 16px' }}>{c.fields.map(renderField)}</div>}
         {c.id === 'ld' && <div className="stack"><b>Listing notes</b><textarea rows={9} value={ln ?? l.listing_notes ?? ''} onChange={(e) => setLn(e.target.value)} placeholder="Paste or type the full property description / notes for everyone working this listing" />
           <div className="row"><span className="hint">{(ln ?? l.listing_notes ?? '').length.toLocaleString()} characters{ln !== null && ln !== (l.listing_notes ?? '') ? ' · unsaved changes' : ''}</span><span className="grow" /><button className="btn pri" disabled={ln === null || ln === (l.listing_notes ?? '')} onClick={() => { void run(supabase.from('listings').update({ listing_notes: ln || null }).eq('id', l.id)).then(() => setLn(null)); }}>Save notes</button></div>
           <div className="row hint" style={{ borderTop: '1px solid #EBD48A', paddingTop: 8 }}><span>Created {fmtDate(String((l as unknown as { created_at?: string }).created_at ?? '').slice(0, 10))}</span><span className="grow" /><span>Last modified {fmtDate(String((l as unknown as { updated_at?: string }).updated_at ?? '').slice(0, 10))}</span></div></div>}
@@ -262,7 +274,7 @@ export default function ListingPage() {
       <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><span className="tag">{offSt || LST[l.status]}</span><span className="grow" /><button className="btn" onClick={newOffer}>+ New offer</button></div>
       {err && <p className="err">{err}</p>}
       {prCard(cards.find((c) => c.id === 'pr')!)}
-      {prCard(cards.find((c) => c.id === 'ps')!)}
+      {prCard(cards.find((c) => c.id === 'ps')!, 2)}
       <div className="card pad stack" style={{ background: '#FFF8DC', borderColor: '#EBD48A' }}>
         <div className="row wrap"><b style={{ fontSize: 17 }}>Listing Information</b><span className="tag">Agent workspace</span><span className="hint">Section 6 · Sales</span><span className="grow" />
           <button className="btn" onClick={() => setNoteTick((x) => x + 1)}>New note</button><button className="btn pri" onClick={() => startEdit('ld')}>Edit listing</button></div>
