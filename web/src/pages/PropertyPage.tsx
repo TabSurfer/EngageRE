@@ -365,7 +365,7 @@ export default function PropertyPage() {
       </div>
       </div>
       {msgOpen
-        ? <div className="pp" style={{ position: 'sticky', top: 12 }}><div style={{ textAlign: 'right', marginBottom: 4 }}><button className="link" title="Hide the messages panel to give the property more room" onClick={() => setMsgOpen(false)}>Hide messages ›</button></div><Messages propertyId={p.id} people={people} profileId={profile?.id ?? null} /></div>
+        ? <div className="pp" style={{ position: 'sticky', top: 12 }}><Messages onHide={() => setMsgOpen(false)} propertyId={p.id} people={people} profileId={profile?.id ?? null} /></div>
         : <button className="msgrail" title="Show messages" onClick={() => setMsgOpen(true)}><b>‹</b><span>Messages</span></button>}
       </div>
     </div>

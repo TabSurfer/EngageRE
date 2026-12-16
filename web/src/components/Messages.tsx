@@ -12,7 +12,7 @@ export function findMentions(body: string, people: Record<string, string>): stri
   return Object.entries(people).filter(([, n]) => tags.includes(key(n)) || tags.includes(n.toLowerCase().replace(/\s+/g, ''))).map(([id]) => id);
 }
 
-export default function Messages({ propertyId, people, profileId, onChange }: { propertyId: string; people: Record<string, string>; profileId: string | null; onChange?: () => void }) {
+export default function Messages({ propertyId, people, profileId, onChange, onHide }: { onHide?: () => void; propertyId: string; people: Record<string, string>; profileId: string | null; onChange?: () => void }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
@@ -37,7 +37,7 @@ export default function Messages({ propertyId, people, profileId, onChange }: { 
 
   return (
     <div className="sec" style={{ position: 'sticky', top: 12 }}>
-      <div className="sech"><b>Messages</b><span className="tagx sh">{msgs.length}</span></div>
+      <div className="sech"><b>Messages</b><span className="tagx sh">{msgs.length}</span>{onHide && <><span style={{ flex: 1 }} /><button className="link" title="Hide the messages panel to give the property more room" onClick={onHide}>Hide ›</button></>}</div>
       <div className="sbody" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
         {err && <p className="err">{err}</p>}
         <div style={{ position: 'relative' }}>
