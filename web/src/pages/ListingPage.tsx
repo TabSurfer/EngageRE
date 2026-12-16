@@ -201,6 +201,12 @@ export default function ListingPage() {
   let openId = '';
 
   const tile = (label: string, v: string, note: string, tone = '') => <div className="card pad" style={{ background: tone }}><div className="hint">{label}</div><b style={{ fontSize: 20 }}>{v}</b><div className="hint">{note}</div></div>;
+  const offersQuick = { label: 'Offers', count: offers.length, content: (
+    <div className="stack" style={{ gap: 6 }}>
+      <div className="row"><b>Offers on this listing</b><span className="hint">{offers.length ? `High ${money(high)}` : ''}{acc ? ` · Accepted: ${acc.buyer_name}` : ' · None accepted'}</span></div>
+      <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>% list</th><th>Concessions</th><th>Net offer</th><th>Loan</th><th>Buyer agent</th><th>Status</th></tr></thead><tbody>
+        {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link></td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{cur ? pct(o.amount / cur * 100) : DASH}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td>{ct(o.buyer_agent_contact_id ?? '')?.name ?? DASH}</td><td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td></tr>)}
+        {!offers.length && <tr><td colSpan={9} className="hint">No offers yet.</td></tr>}</tbody></table></div>) };
   const OffersCard = (
     <div className="card pad stack">
       <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, of: !(open.of ?? true) })}><b>{(open.of ?? true) ? '▾' : '▸'} Offers</b><span className="hint">{offers.length ? `${offers.length} ${offers.length === 1 ? 'offer' : 'offers'} · high ${money(high)}` : 'No offers yet'} · {acc ? 'Accepted: ' + acc.buyer_name : 'None accepted'}</span><span className="grow" />
@@ -267,7 +273,7 @@ export default function ListingPage() {
         {tile('List price', cur ? money(cur) : DASH, orig ? 'Original ' + money(orig) : '')}{tile('Days on market', dom === null ? DASH : String(dom), g('pending') ? 'list date to pending' : 'since list date')}{tile('List date', g('listdate') ? fmtDate(g('listdate')) : DASH, 'MLS# ' + (g('mls') || DASH))}
         {tile('Days since price change', lastChange ? String(Math.max(0, dd(lastChange, today()))) : DASH, lastChange ? 'last change ' + fmtDate(lastChange) : '')}{tile('Offers', String(offers.length), offers.length ? 'High ' + money(high) : 'None yet')}{tile('Contract price', hasC ? money(cn) : DASH, hasC && cur ? pct(cn / cur * 100) + ' of list' : 'No contract yet', hasC ? '#E8F7EE' : '')}
         {tile('Days since rehab done', rehab?.done ? String(Math.max(0, dd(rehab.done, today()))) : DASH, rehab?.done ? 'completed ' + fmtDate(rehab.done) : 'Rehab not complete yet')}</div>
-      <QuickLinksBar propertyId={l.property_id} opportunityId={l.opportunity_id} openNotes={noteTick} area="listing" />
+      <QuickLinksBar propertyId={l.property_id} opportunityId={l.opportunity_id} openNotes={noteTick} area="listing" extra={offersQuick} />
         {prCard(cards.find((c) => c.id === 'ld')!, 4)}
       </div>
       {rehab?.t && <div className="card pad"><b>Rehab notes for listing agent</b> <span className="hint">From Rehab</span><p style={{ margin: '4px 0' }}>{rehab.t}</p><Link to={`/rehabs/${rehab.id}`}>Edit on Rehab page</Link></div>}
