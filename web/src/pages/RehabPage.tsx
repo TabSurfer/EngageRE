@@ -3,7 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { money } from '../lib/underwriting';
 import { QuickLinksBar } from '../components/QuickLinks';
-import CrmSelect from '../components/CrmSelect';
+import CrmSelect, { OTHER_VENDOR } from '../components/CrmSelect';
+import { useAuth } from '../lib/auth';
+const VENDOR_TAGS = ['Contractor', 'Vendor', 'Trash out', 'Landscaping', 'Concrete', 'Paving', 'Architect', 'Pool', 'Solar', 'Sign vendor'];
 
 import '../rehab.css';
 
@@ -14,7 +16,7 @@ const norm = (s: string): Status => (s === 'complete' || s === 'complete_paid' ?
 const STAG: Record<Status, string> = { requested: 'wait', complete: 'bid', complete_paid: 'ok' };
 const SCOL: Record<Status, string> = { requested: '#F59E0B', complete: '#1D4ED8', complete_paid: '#12A150' };
 interface Rehab { id: string; property_id: string; opportunity_id: string; manager_contact_id: string | null; crew_contact_id: string | null; start_date: string | null; orig_end_date: string | null; ext_end_date: string | null; actual_end_date: string | null; notes_for_listing_agent: string | null }
-interface Repair { id: string; code: string; description: string; vendor_contact_id: string | null; status: string; approved_amount: number; from_plan: boolean; ongoing: boolean; initial_request_date: string | null; notes: string | null; invoice_sent_at: string | null }
+interface Repair { id: string; code: string; description: string; vendor_contact_id: string | null; status: string; approved_amount: number; from_plan: boolean; ongoing: boolean; initial_request_date: string | null; notes: string | null; invoice_sent_at: string | null; pending: boolean; vendor_other: string | null; email_from: string | null; email_date: string | null; email_subject: string | null }
 interface Adj { id: string; repair_id: string; amount: number; note: string | null; description: string | null; adj_date: string | null; adj_no: number }
 interface Pay { id: string; repair_id: string; amount: number; paid_date: string; note: string | null; description: string | null; pay_no: number }
 interface Contact { id: string; name: string; kinds: string[] }
@@ -35,12 +37,14 @@ function Copy({ text }: { text: string }) {
 type Dlg = null
   | { kind: 'repair'; r: Repair | null }
   | { kind: 'adj'; r: Repair; x: Adj | null }
-  | { kind: 'pay'; r: Repair; x: Pay | null };
+  | { kind: 'pay'; r: Repair; x: Pay | null }
+  | { kind: 'email' };
 
 export default function RehabPage() {
   const { id } = useParams();
   const [rh, setRh] = useState<Rehab | null>(null);
-  const [prop, setProp] = useState<{ id: string; street: string; city: string; state: string; zip: string; access_codes: string | null; access_notes: string | null; data: Record<string, string> | null } | null>(null);
+  const [prop, setProp] = useState<{ id: string; street: string; city: string; state: string; zip: string; access_codes: string | null; access_notes: string | null; county?: string | null; data: Record<string, string> | null } | null>(null);
+  const { profile } = useAuth();
   const [opp, setOpp] = useState<{ label: string; est_rehab: number | null } | null>(null);
   const [reps, setReps] = useState<Repair[]>([]); const [adjs, setAdjs] = useState<Adj[]>([]); const [pays, setPays] = useState<Pay[]>([]);
   const [people, setPeople] = useState<Contact[]>([]);
@@ -54,7 +58,7 @@ export default function RehabPage() {
     if (e || !r) { setErr(e?.message ?? 'Rehab not found'); return; }
     setRh(r as Rehab);
     const [p, o, rr, c] = await Promise.all([
-      supabase.from('properties').select('id,street,city,state,zip,access_codes,access_notes,data').eq('id', r.property_id).maybeSingle(),
+      supabase.from('properties').select('id,street,city,state,zip,county,access_codes,access_notes,data').eq('id', r.property_id).maybeSingle(),
       supabase.from('opportunities').select('label,est_rehab').eq('id', r.opportunity_id).maybeSingle(),
       supabase.from('repair_requests').select('*').eq('rehab_id', r.id).order('code'),
       supabase.from('contacts').select('id,name,kinds').order('name')]);
@@ -70,10 +74,11 @@ export default function RehabPage() {
 
   if (!rh) return <div className="card pad">{err || 'Loading…'}</div>;
   const nm = (cid: string | null) => people.find((p) => p.id === cid)?.name ?? '';
+  const vname = (x: Repair) => nm(x.vendor_contact_id) || x.vendor_other || '';
   const adjOf = (rid: string) => adjs.filter((a) => a.repair_id === rid), payOf = (rid: string) => pays.filter((a) => a.repair_id === rid);
   const adjSum = (x: Repair) => adjOf(x.id).reduce((a, b) => a + n(b.amount), 0);
   const apr = (x: Repair) => n(x.approved_amount) + adjSum(x), paid = (x: Repair) => payOf(x.id).reduce((a, b) => a + n(b.amount), 0);
-  const tA = reps.reduce((a, x) => a + apr(x), 0);
+  const tA = reps.filter((x) => !x.pending).reduce((a, x) => a + apr(x), 0);
   const end = rh.ext_end_date ?? rh.orig_end_date;
   const status = rh.actual_end_date ? 'Completed' : !rh.start_date || rh.start_date > today() ? 'Not started' : end && end < today() ? 'Late' : 'In progress';
   const since = rh.start_date && rh.start_date <= today() ? dd(rh.start_date, today()) : null;
@@ -98,7 +103,7 @@ export default function RehabPage() {
   const sel = (k: string, label: string, tags: string[]) => <label>{label}<CrmSelect kind="contact" tags={tags} value={f[k] ?? ''} onChange={(x) => setF({ ...f, [k]: x })} onCreated={() => void load()} /></label>;
 
   // ---- dialogs
-  const openRepair = (r: Repair | null) => { setDf({ desc: r?.description ?? '', vendor: r?.vendor_contact_id ?? '', status: r ? norm(r.status) : 'requested', amt: r ? String(r.approved_amount) : '0', initial: r?.initial_request_date ?? today(), ongoing: r?.ongoing ?? false, notes: r?.notes ?? '' }); setDwarn(''); setDlg({ kind: 'repair', r }); };
+  const openRepair = (r: Repair | null) => { setDf({ desc: r?.description ?? '', vendor: r?.vendor_other ? OTHER_VENDOR : r?.vendor_contact_id ?? '', vendorOther: r?.vendor_other ?? '', status: r ? norm(r.status) : 'requested', amt: r ? String(r.approved_amount) : '0', initial: r?.initial_request_date ?? today(), ongoing: r?.ongoing ?? false, notes: r?.notes ?? '' }); setDwarn(''); setDlg({ kind: 'repair', r }); };
   const openAdj = (r: Repair, x: Adj | null) => { setDf({ date: x?.adj_date ?? today(), desc: x?.description ?? 'Change Order - ', amt: x ? String(x.amount) : '', notes: x?.note ?? '', createPay: false }); setDwarn(''); setDlg({ kind: 'adj', r, x }); };
   const openPay = (r: Repair, x: Pay | null) => { setDf({ desc: x?.description ?? '', amt: x ? String(x.amount) : '', date: x?.paid_date ?? today(), notes: x?.note ?? '' }); setDwarn(''); setDlg({ kind: 'pay', r, x }); };
   const setD = (k: string, v: string | boolean) => { const nx = { ...df, [k]: v }; setDf(nx); if (dlg?.kind === 'pay' && k === 'amt') { const over = paid(dlg.r) - (dlg.x ? n(dlg.x.amount) : 0) + n(nx.amt) - apr(dlg.r); setDwarn(over > 0.005 ? `Warning: total paid would be ${m2(paid(dlg.r) - (dlg.x ? n(dlg.x.amount) : 0) + n(nx.amt))}, which is ${m2(over)} more than the approved amount of ${m2(apr(dlg.r))}.` : ''); } };
@@ -108,11 +113,11 @@ export default function RehabPage() {
     return b !== 0 ? `Status can only be Complete - Inv Sent to Accounting when the balance is $0.00. Current balance: ${m2(b)} (approved ${m2(ap)} − paid ${m2(pd)}).` : '';
   };
   const saveDlg = async (andRepair = false) => {
-    if (!dlg) return;
+    if (!dlg || dlg.kind === 'email') return;
     if (dlg.kind === 'repair') {
       if (!String(df.desc).trim()) { setDwarn('Enter a description.'); return; }
       const prob = statusProblem(dlg.r, String(df.status), String(df.amt)); if (prob) { setDwarn(prob); return; }
-      const row = { description: String(df.desc).trim(), vendor_contact_id: df.vendor || null, status: df.status, approved_amount: n(df.amt), initial_request_date: df.initial || today(), ongoing: !!df.ongoing, notes: String(df.notes) || null };
+      const row = { description: String(df.desc).trim(), vendor_contact_id: df.vendor && df.vendor !== OTHER_VENDOR ? df.vendor : null, vendor_other: df.vendor === OTHER_VENDOR ? (String(df.vendorOther).trim() || null) : null, status: df.status, approved_amount: n(df.amt), initial_request_date: df.initial || today(), ongoing: !!df.ongoing, notes: String(df.notes) || null };
       const ok = dlg.r ? await run(supabase.from('repair_requests').update(row).eq('id', dlg.r.id)) : await run(supabase.from('repair_requests').insert({ ...row, rehab_id: rh.id, code: nextCode() }));
       if (ok) setDlg(null);
     } else if (dlg.kind === 'adj') {
@@ -127,6 +132,25 @@ export default function RehabPage() {
       if (ok) { const r = dlg.r; setDlg(null); if (andRepair) { const { data } = await supabase.from('repair_requests').select('*').eq('id', r.id).maybeSingle(); if (data) openRepair(data as Repair); } }
     }
   };
+  const openEmail = () => { setDf({ vendor: '', vendorOther: '', from: '', date: today(), subject: '', desc: '', amt: '', link: '', body: '' }); setDwarn(''); setDlg({ kind: 'email' }); };
+  // if the sender's address is already in the CRM, pick that vendor for them
+  const matchSender = async () => {
+    const m = /[\w.+-]+@[\w-]+\.[\w.-]+/.exec(String(df.from)); if (!m || df.vendor) return;
+    const { data } = await supabase.from('contacts').select('id').ilike('email', m[0]).limit(1);
+    if (data?.[0]) setDf((o) => ({ ...o, vendor: (data[0] as { id: string }).id }));
+  };
+  const saveEmail = async () => {
+    if (!String(df.desc).trim()) { setDwarn('Enter a short description, e.g. Trash out.'); return; }
+    if (df.link && !/^https?:\/\//i.test(String(df.link).trim())) { setDwarn('The invoice link must start with https://'); return; }
+    const other = df.vendor === OTHER_VENDOR, src = [String(df.from).trim() && 'From ' + String(df.from).trim(), df.date && fd(String(df.date)), String(df.subject).trim()].filter(Boolean).join(' · ');
+    const ok = await run(supabase.from('repair_requests').insert({ rehab_id: rh.id, code: nextCode(), description: String(df.desc).trim(), vendor_contact_id: df.vendor && !other ? df.vendor : null, vendor_other: other ? (String(df.vendorOther).trim() || null) : null, status: 'requested', approved_amount: n(df.amt), pending: true, initial_request_date: df.date || today(), notes: 'Logged from vendor email. ' + src, email_from: String(df.from).trim() || null, email_date: df.date || null, email_subject: String(df.subject).trim() || null }));
+    if (!ok) return;
+    if (String(df.link).trim()) await supabase.from('documents').insert({ property_id: rh.property_id, opportunity_id: rh.opportunity_id, name: 'Invoice – ' + String(df.desc).trim(), url: String(df.link).trim(), doc_type: 'Invoice' });
+    await supabase.from('notes').insert({ property_id: rh.property_id, opportunity_id: rh.opportunity_id, note_type: 'Other', scope: 'rehab', pin: 'None', author_id: profile?.id, description: 'Vendor email: ' + String(df.desc).trim(), body: src + (String(df.body).trim() ? '\n\n' + String(df.body).trim() : '') });
+    setDlg(null);
+  };
+  // approving a pending repair opens the payment form with the invoice amount filled in
+  const approvePending = async (x: Repair) => { if (await run(supabase.from('repair_requests').update({ pending: false }).eq('id', x.id))) { setDf({ desc: x.description, amt: String(n(x.approved_amount)), date: today(), notes: x.email_from ? 'Vendor email from ' + x.email_from : '' }); setDwarn(''); setDlg({ kind: 'pay', r: { ...x, pending: false }, x: null }); } };
   const delRepair = (r: Repair) => { if (window.confirm(`Delete ${r.code}? This permanently deletes the repair along with its ${adjOf(r.id).length} adjustment(s) and ${payOf(r.id).length} payment(s).`)) void run(supabase.from('repair_requests').delete().eq('id', r.id)); };
   const inp = (k: string, label: string, type = 'text', cls = '') => <label className={cls}>{label}<input type={type} step={type === 'number' ? '0.01' : undefined} value={String(df[k] ?? '')} onChange={(e) => setD(k, e.target.value)} /></label>;
 
@@ -170,24 +194,25 @@ export default function RehabPage() {
       </div>
       <div className="card pad"><b>Rehab notes for listing agent</b><p>{rh.notes_for_listing_agent || <span className="hint">None yet. Add them with Edit rehab; they show on the Listing page.</span>}</p></div>
 
-      <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>Repairs in progress / Tasks</h3><span className="rtag bid">{reps.length}</span><span style={{ flex: 1 }} /><button className="rbtn pri sm" onClick={() => openRepair(null)}>+ New repair</button></div>
+      <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>Repairs in progress / Tasks</h3><span className="rtag bid">{reps.length}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={openEmail}>+ Log vendor email</button><button className="rbtn pri sm" onClick={() => openRepair(null)}>+ New repair</button></div>
       {reps.length > 0 && <div className="subh hd lbl"><span /><span>Repair</span><span>Description · vendor</span><span>Status</span><span className="num">Approved</span><span className="num">Paid</span><span className="num">Balance</span><span /></div>}
       {reps.map((x) => {
         const st = norm(x.status), ap = apr(x), pd = paid(x), b = Math.round((ap - pd) * 100) / 100, isOpen = open === x.id;
         return (<div key={x.id} className={'sub' + (isOpen ? ' op' : '')} style={{ ['--ac' as string]: SCOL[st] }}>
           <div className="subh" role="button" tabIndex={0} onClick={() => setOpen(isOpen ? null : x.id)}>
             <span style={{ color: 'var(--mut)' }}>{isOpen ? '▾' : '▸'}</span><b>{x.code}</b>
-            <span className="rd"><b>{x.description}</b><span className="k">{nm(x.vendor_contact_id)}</span><Copy text={folder(x.code, x.description)} /></span>
-            <span><span className={'rtag ' + STAG[st]}>{RSL[st]}</span></span>
+            <span className="rd"><b>{x.description}</b><span className="k">{vname(x)}</span><Copy text={folder(x.code, x.description)} /></span>
+            <span>{x.pending ? <span className="rtag wait">Pending repair</span> : <span className={'rtag ' + STAG[st]}>{RSL[st]}</span>}</span>
             <span className="num">{m2(ap)}</span><span className="num clr">{m2(pd)}</span>
             <span className={'num bl ' + (b < 0 ? 'over' : b > 0 ? 'due' : 'clr')}>{b < 0 ? '⚠ ' : ''}{m2(b)}</span>
-            <span className="ra" onClick={(e) => e.stopPropagation()}><button className="rbtn sm" onClick={() => openRepair(x)}>✎ Edit</button><button className="rbtn sm dng" onClick={() => delRepair(x)}>Delete</button></span></div>
+            <span className="ra" onClick={(e) => e.stopPropagation()}>{x.pending && <button className="rbtn sm pri" title="Approve and open the payment form with the invoice amount filled in" onClick={() => void approvePending(x)}>Approve</button>}<button className="rbtn sm" onClick={() => openRepair(x)}>✎ Edit</button><button className="rbtn sm dng" onClick={() => delRepair(x)}>Delete</button></span></div>
           {isOpen && <div className="subb">
             {b < 0 && <div className="warn">⚠ Paid total {m2(pd)} is {m2(-b)} more than the approved amount ({m2(ap)}).</div>}
             <div className="dgrid">
               <div className="dspan"><span className="lbl">Description</span><b>{x.description}</b></div>
               <div><span className="lbl">Status</span><span><span className={'rtag ' + STAG[st]}>{RSL[st]}</span></span></div>
-              <div><span className="lbl">Vendor</span><b>{nm(x.vendor_contact_id) || '—'}</b></div>
+              <div><span className="lbl">Vendor</span><b>{vname(x) || '—'}</b></div>
+              {x.email_from && <div className="dspan"><span className="lbl">Vendor email</span><b>{x.email_from} · {fd(x.email_date)}{x.email_subject ? ' · ' + x.email_subject : ''}</b></div>}
               <div><span className="lbl">Initial request date</span><b>{fd(x.initial_request_date)}</b></div>
               <div><span className="lbl">Approved Amount</span><b>{m2(n(x.approved_amount))}</b></div>
               <div><span className="lbl">Complete - Inv. Sent to Acc</span><b>{fts(x.invoice_sent_at)}</b></div>
@@ -213,11 +238,19 @@ export default function RehabPage() {
       <p className="hint">Scope planned in Section 6 is copied in at purchase. Payments here are not yet posted to Accounting; that arrives with the Accounting release.</p>
 
       {dlg && <div className="rp-modal" onClick={() => setDlg(null)}><div className="box" onClick={(e) => e.stopPropagation()}>
-        <div className="dh">{dlg.kind === 'repair' ? (dlg.r ? 'Edit ' + dlg.r.code : 'New repair in progress') : dlg.kind === 'adj' ? (dlg.x ? 'Edit ' + aId(dlg.x) : 'New adjustment – ' + dlg.r.code) : (dlg.x ? 'Edit ' + pId(dlg.x) : 'New payment / draw – ' + dlg.r.code)}</div>
+        <div className="dh">{dlg.kind === 'email' ? 'Log vendor email' : dlg.kind === 'repair' ? (dlg.r ? 'Edit ' + dlg.r.code : 'New repair in progress') : dlg.kind === 'adj' ? (dlg.x ? 'Edit ' + aId(dlg.x) : 'New adjustment – ' + dlg.r.code) : (dlg.x ? 'Edit ' + pId(dlg.x) : 'New payment / draw – ' + dlg.r.code)}</div>
         <div className="db">
+          {dlg.kind === 'email' && <><div className="full note" style={{ margin: 0 }}>Saves a <b>Pending repair</b> with the amount, files the invoice link under Attachments, and adds a note with the email details. Approve it later to open the payment form.</div>
+            <label className="full">Sender (name or email)<input value={String(df.from ?? '')} onChange={(e) => setD('from', e.target.value)} onBlur={() => void matchSender()} /></label>{inp('date', 'Date of email', 'date')}{inp('subject', 'Subject')}
+            {inp('desc', 'Description (e.g. Trash out)', 'text', 'full')}
+            <label>Vendor<CrmSelect kind="contact" tags={VENDOR_TAGS} county={prop?.county ?? ''} allowOther value={String(df.vendor ?? '')} onChange={(v) => setD('vendor', v)} onCreated={() => void load()} /></label>
+            {df.vendor === OTHER_VENDOR ? inp('vendorOther', 'Vendor name (not in CRM)') : <span />}
+            {inp('amt', 'Invoice amount', 'number')}{inp('link', 'Invoice link (https://…)')}
+            <label className="full upd">Email text or key lines<textarea value={String(df.body)} onChange={(e) => setD('body', e.target.value)} /></label></>}
           {dlg.kind === 'repair' && <>
             {inp('desc', 'Description', 'text', 'full')}
-            <label>Vendor<CrmSelect kind="contact" tags={['Contractor', 'Vendor']} value={String(df.vendor ?? '')} onChange={(v) => setD('vendor', v)} onCreated={() => void load()} /></label>
+            <label>Vendor<CrmSelect kind="contact" tags={VENDOR_TAGS} county={prop?.county ?? ''} allowOther value={String(df.vendor ?? '')} onChange={(v) => setD('vendor', v)} onCreated={() => void load()} /></label>
+            {df.vendor === OTHER_VENDOR && inp('vendorOther', 'Vendor name (not in CRM)')}
             <label>Status<select value={String(df.status)} onChange={(e) => { setD('status', e.target.value); setDwarn(statusProblem(dlg.r, e.target.value, String(df.amt))); }}>{RS.map((s) => <option key={s} value={s}>{RSL[s]}</option>)}</select></label>
             <label>Approved Amount<input type="number" step="0.01" value={String(df.amt)} onChange={(e) => { setD('amt', e.target.value); setDwarn(statusProblem(dlg.r, String(df.status), e.target.value)); }} /></label>
             <label>Complete - Inv. Sent to Acc<div style={{ height: 38, display: 'flex', alignItems: 'center', color: '#556070', textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>{dlg.r?.invoice_sent_at ? fts(dlg.r.invoice_sent_at) : 'Set automatically'}</div></label>
@@ -234,7 +267,7 @@ export default function RehabPage() {
         </div>
         <div className="df"><button className="rbtn sm" onClick={() => setDlg(null)}>Cancel</button>
           {dlg.kind === 'pay' && <button className="rbtn sm" onClick={() => void saveDlg(true)}>Save &amp; edit repair</button>}
-          <button className="rbtn sm pri" onClick={() => void saveDlg()}>Save</button></div>
+          <button className="rbtn sm pri" onClick={() => void (dlg.kind === 'email' ? saveEmail() : saveDlg())}>Save</button></div>
       </div></div>}
     </div>);
 }
