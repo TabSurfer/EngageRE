@@ -38,6 +38,8 @@ export default function PropertyPage() {
   const { id } = useParams();
   const { profile } = useAuth();
   const [p, setP] = useState<Prop | null>(null);
+  const [msgOpen, setMsgOpenS] = useState<boolean>(() => { try { const v = localStorage.getItem('engage.msgOpen'); if (v !== null) return v === '1'; } catch { /* ignore */ } return window.innerWidth >= 1700; });
+  const setMsgOpen = (v: boolean) => { setMsgOpenS(v); try { localStorage.setItem('engage.msgOpen', v ? '1' : '0'); } catch { /* ignore */ } };
   const [opps, setOpps] = useState<Opp[]>([]);
   const [ocs, setOcs] = useState<OC[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
@@ -161,7 +163,7 @@ export default function PropertyPage() {
         <span style={{ flex: 1 }} /><button className="btn pri" onClick={() => setNewOpp(true)}>+ New opportunity</button>
       </div>
       {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 384px', gap: 14, alignItems: 'start' }}>
+      <div className="pgrid" style={{ display: 'grid', gridTemplateColumns: msgOpen ? 'minmax(0, 1fr) 384px' : 'minmax(0, 1fr) 44px', gap: 14, alignItems: 'start' }}>
       <div className="pp">
 
       {/* SECTION 1: status flag, special notes, opportunity selector, summary bar */}
@@ -362,7 +364,9 @@ export default function PropertyPage() {
         </div>
       </div>
       </div>
-      <div className="pp" style={{ position: 'sticky', top: 12 }}><Messages propertyId={p.id} people={people} profileId={profile?.id ?? null} /></div>
+      {msgOpen
+        ? <div className="pp" style={{ position: 'sticky', top: 12 }}><div style={{ textAlign: 'right', marginBottom: 4 }}><button className="link" title="Hide the messages panel to give the property more room" onClick={() => setMsgOpen(false)}>Hide messages ›</button></div><Messages propertyId={p.id} people={people} profileId={profile?.id ?? null} /></div>
+        : <button className="msgrail" title="Show messages" onClick={() => setMsgOpen(true)}><b>‹</b><span>Messages</span></button>}
       </div>
     </div>
   );
