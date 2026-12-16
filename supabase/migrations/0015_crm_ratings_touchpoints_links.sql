@@ -1,8 +1,8 @@
--- 0015: CRM upgrade. Website and social links, dated 1-5 star ratings with notes, and an activity log (touchpoints).
-alter table accounts add column website text, add column linkedin text, add column facebook text, add column instagram text;
-alter table contacts add column website text, add column linkedin text, add column facebook text, add column instagram text;
+-- 0015 (safe to run more than once): CRM upgrade. Website and social links, dated 1-5 star ratings with notes, and an activity log (touchpoints).
+alter table accounts add column if not exists website text, add column if not exists linkedin text, add column if not exists facebook text, add column if not exists instagram text;
+alter table contacts add column if not exists website text, add column if not exists linkedin text, add column if not exists facebook text, add column if not exists instagram text;
 
-create table crm_ratings (
+create table if not exists crm_ratings (
   id uuid primary key default gen_random_uuid(),
   account_id uuid references accounts (id) on delete cascade,
   contact_id uuid references contacts (id) on delete cascade,
@@ -12,10 +12,10 @@ create table crm_ratings (
   created_at timestamptz not null default now(),
   constraint crm_ratings_one_target check ((account_id is null) <> (contact_id is null))
 );
-create index crm_ratings_account_idx on crm_ratings (account_id);
-create index crm_ratings_contact_idx on crm_ratings (contact_id);
+create index if not exists crm_ratings_account_idx on crm_ratings (account_id);
+create index if not exists crm_ratings_contact_idx on crm_ratings (contact_id);
 
-create table crm_touchpoints (
+create table if not exists crm_touchpoints (
   id uuid primary key default gen_random_uuid(),
   account_id uuid references accounts (id) on delete cascade,
   contact_id uuid references contacts (id) on delete cascade,
@@ -25,14 +25,15 @@ create table crm_touchpoints (
   created_at timestamptz not null default now(),
   constraint crm_touchpoints_one_target check ((account_id is null) <> (contact_id is null))
 );
-create index crm_touchpoints_account_idx on crm_touchpoints (account_id);
-create index crm_touchpoints_contact_idx on crm_touchpoints (contact_id);
+create index if not exists crm_touchpoints_account_idx on crm_touchpoints (account_id);
+create index if not exists crm_touchpoints_contact_idx on crm_touchpoints (contact_id);
 
 do $$
 declare t text;
 begin
   foreach t in array array['crm_ratings', 'crm_touchpoints'] loop
     execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists %I on %I', t || '_sel', t); execute format('drop policy if exists %I on %I', t || '_ins', t); execute format('drop policy if exists %I on %I', t || '_upd', t); execute format('drop policy if exists %I on %I', t || '_del', t);
     execute format('create policy %I on %I for select using (can_view(''crm''))', t || '_sel', t);
     execute format('create policy %I on %I for insert with check (can_edit(''crm''))', t || '_ins', t);
     execute format('create policy %I on %I for update using (can_edit(''crm'')) with check (can_edit(''crm''))', t || '_upd', t);
