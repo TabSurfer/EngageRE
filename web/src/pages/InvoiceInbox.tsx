@@ -92,9 +92,14 @@ export default function InvoiceInbox() {
       return { email_id: x.email_id, sender_name: x.original_sender_name || null, sender_email: x.original_sender_email || null, email_date: dateOf(x.original_date), email_time: x.original_time || null, subject: x.original_subject || null, body: x.email_body || null, drive_folder_url: x.drive_folder_url || null, drive_file_url: x.drive_file_url || null, property_address: x.property_address || null, vendor_name: x.vendor_name || null, invoice_number: x.invoice_number ? x.invoice_number.replace(/\.0$/, '') : null, invoice_date: dateOf(x.invoice_date), due_date: dateOf(x.due_date), category: x.category || null, line_items: Array.isArray(li) ? li : [], total_amount: x.total_amount ? n(x.total_amount) : null, raw: x, created_by: profile?.id };
     });
     if (!out.length) { setErr('No rows with an email_id were found. Make sure the header row is included.'); return; }
-    const { data, error } = await supabase.from('email_inbox').upsert(out, { onConflict: 'email_id', ignoreDuplicates: true }).select('id');
-    if (error) { setErr(error.message); return; }
-    const added = data?.length ?? 0; setMsg(`${added} new ${added === 1 ? 'invoice' : 'invoices'} added${out.length - added ? `, ${out.length - added} already in the Inbox and skipped` : ''}.`); setPaste(''); setShow('new'); await load();
+    // rows already waiting in the Inbox are refreshed with the newer sheet values; rows already filed or skipped are left alone
+    const { data: have } = await supabase.from('email_inbox').select('email_id,status').in('email_id', out.map((x) => x.email_id));
+    const st = new Map(((have ?? []) as { email_id: string; status: string }[]).map((x) => [x.email_id, x.status]));
+    const fresh = out.filter((x) => !st.has(x.email_id)), refresh = out.filter((x) => st.get(x.email_id) === 'new'), left = out.length - fresh.length - refresh.length;
+    if (fresh.length) { const { error } = await supabase.from('email_inbox').insert(fresh); if (error) { setErr(error.message); return; } }
+    for (const x of refresh) { const { error } = await supabase.from('email_inbox').update({ ...x, created_by: undefined, updated_at: new Date().toISOString() }).eq('email_id', x.email_id); if (error) { setErr(error.message); return; } }
+    if (refresh.length) setDr((o) => { const c = { ...o }; rows.filter((r) => refresh.some((x) => x.email_id === r.email_id)).forEach((r) => delete c[r.id]); return c; });
+    setMsg(`${fresh.length} new ${fresh.length === 1 ? 'invoice' : 'invoices'} added${refresh.length ? `, ${refresh.length} updated with the newer sheet values` : ''}${left ? `, ${left} already filed or skipped and left alone` : ''}.`); setPaste(''); setShow('new'); await load();
   };
   const onFile = async (f: File | undefined) => { if (f) setPaste(await f.text()); };
 
@@ -125,7 +130,7 @@ export default function InvoiceInbox() {
       <div className="row"><h1 style={{ margin: 0 }}>Invoice Inbox</h1><span className="hint">Emailed invoices land here for review before anything is filed.</span></div>
       <div className="card pad stack">
         <b>Add invoices from the staging sheet</b>
-        <span className="hint">Copy the header row plus the rows you want from the sheet and paste below (or upload a .csv). Emails already in the Inbox are skipped, so pasting the same row twice is safe.</span>
+        <span className="hint">Copy the header row plus the rows you want from the sheet and paste below (or upload a .csv). You can paste all the rows at once. A row already waiting in the Inbox is refreshed with the newer values; one already filed or skipped is left alone, so pasting the same row twice is safe.</span>
         <textarea rows={4} style={{ width: '100%' }} placeholder="Paste rows here…" value={paste} onChange={(e) => setPaste(e.target.value)} />
         <div className="row"><button className="btn pri" disabled={!paste.trim()} onClick={() => void addRows()}>Add to Inbox</button><label className="btn" style={{ cursor: 'pointer' }}>Upload .csv<input type="file" accept=".csv,.tsv,.txt" style={{ display: 'none' }} onChange={(e) => void onFile(e.target.files?.[0])} /></label></div>
       </div>
