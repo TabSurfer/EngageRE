@@ -19,6 +19,8 @@ interface P { id: string; price: number; effective_date: string }
 interface O { id: string; buyer_name: string; buyer_agent_contact_id: string | null; offer_date: string; amount: number; seller_credit: number; emd: number; loan_type: string | null; escrow_days: number | null; status: string; data: Record<string, string> }
 interface Ct { id: string; name: string; email: string | null; phone: string | null; kinds: string[]; account_id: string | null }
 interface Ac { id: string; name: string; types: string[]; phone: string | null; default_agent_contact_id: string | null }
+/** "28840 Goetz Rd" becomes "Goetz": drops the number, a leading direction and the street type */
+const streetName = (st: string | undefined | null) => { const t = (st ?? '').replace(/^\d+[a-z]?\s+/i, '').split(/\s+/).filter(Boolean); if (t.length > 1 && /^(n|s|e|w|ne|nw|se|sw|north|south|east|west)\.?$/i.test(t[0])) t.shift(); if (t.length > 1 && /^(st|rd|dr|ave|blvd|ln|ct|way|pl|cir|ter|hwy|pkwy|trl|street|road|drive|avenue|boulevard|lane|court|place|circle|terrace)\.?$/i.test(t[t.length - 1])) t.pop(); return t.join(' '); };
 const n = (v: unknown) => Number(String(v ?? '').replace(/[^0-9.-]/g, '')) || 0;
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const today = () => iso(new Date());
@@ -28,7 +30,7 @@ const rel = (s: string) => { const k = dd(today(), s); return k === 0 ? 'today' 
 const pct = (x: number) => x.toFixed(1) + '%';
 
 type T = 'text' | 'date' | 'money' | 'num' | 'pct' | 'sel' | 'acct' | 'cont';
-type Fd = { k: string; l: string; t: T; o?: string[]; span?: number } | { head: string } | { calc: string; v: string } | { wide: string; v: string } | { lnk: string; href: string } | { gap: number };
+type Fd = { k: string; l: string; t: T; o?: string[]; span?: number; big?: boolean } | { bold: string; v: string } | { url: string; l: string } | { head: string } | { calc: string; v: string } | { wide: string; v: string } | { lnk: string; href: string } | { gap: number };
 
 export default function ListingPage() {
   const { id } = useParams(); const nav = useNavigate();
@@ -39,7 +41,7 @@ export default function ListingPage() {
   const [crit, setCrit] = useState<string[]>([]); const [rehab, setRehab] = useState<{ id: string; t: string; done: string | null } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({}); const [edit, setEdit] = useState<string | null>(null); const [draft, setDraft] = useState<Record<string, string>>({});
   const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null); const [qc, setQc] = useState(false);
-  const [err, setErr] = useState(''); const [ln, setLn] = useState<string | null>(null); const [psMore, setPsMore] = useState(true); const [noteTick, setNoteTick] = useState(0);
+  const [err, setErr] = useState(''); const [ln, setLn] = useState<string | null>(null); const [psMore, setPsMore] = useState(true); const [ue, setUe] = useState<{ k: string; v: string } | null>(null); const [noteTick, setNoteTick] = useState(0);
 
   const load = useCallback(async () => {
     const { data: r, error: e } = await supabase.from('listings').select('*').eq('id', id!).maybeSingle();
@@ -73,7 +75,7 @@ export default function ListingPage() {
   const client = trk.pur?.vest || dsv.bVest || '';
   const lh = trk.hist?.Listing; const lcAcct = acs.find((a) => a.id === lh?.co); const listCo = lcAcct?.name ?? lh?.co ?? '';
   const s7Agent = lh?.agent || lcAcct?.default_agent_contact_id || '';
-  const def: Record<string, string> = { agent: s7Agent, ...(acc ? { buyers: acc.data?.buyer || acc.buyer_name, offerdate: acc.offer_date, loan: acc.loan_type ?? '', deposit: String(acc.emd || ''), contract: String(acc.amount), credit: String(acc.seller_credit || ''), bagent: acc.buyer_agent_contact_id ?? '', lender: acc.data?.lender ?? '', lagent: acc.data?.lagent ?? '' } : {}) };
+  const def: Record<string, string> = { pname: streetName(prop?.street), agent: s7Agent, ...(acc ? { buyers: acc.data?.buyer || acc.buyer_name, offerdate: acc.offer_date, loan: acc.loan_type ?? '', deposit: String(acc.emd || ''), contract: String(acc.amount), credit: String(acc.seller_credit || ''), bagent: acc.buyer_agent_contact_id ?? '', lender: acc.data?.lender ?? '', lagent: acc.data?.lagent ?? '' } : {}) };
   const V = (k: string) => (draft[k] !== undefined && edit ? draft[k] : (col[k] || l.data?.[k] || '')); // saved
   const g = (k: string) => (edit && draft[k] !== undefined ? draft[k] : (col[k] || l.data?.[k] || def[k] || ''));
   const fromOffer = (k: string) => !(col[k] || l.data?.[k]) && !!def[k];
@@ -120,12 +122,14 @@ export default function ListingPage() {
       { head: 'Calculated' }, { calc: 'Sold vs list price', v: hasS && cur ? pct(sold / cur * 100) : DASH }, { calc: 'Days listed to close', v: g('listdate') && finalClose ? String(Math.max(0, dd(g('listdate'), finalClose))) : DASH },
       { calc: 'Net after commission & credit', v: hasS ? money(sold - cr - sold * n(g('commpct')) / 100) : DASH }, { calc: 'Gross vs price paid', v: hasS && buyPrice ? money(sold - cr - sold * n(g('commpct')) / 100 - buyPrice) : DASH }] },
     { id: 'pr', title: 'Property Profile', bg: '#EAF1FF', bd: '#BCD0F5', sub: client ? 'Client: ' + client : '', fields: [
-      { wide: 'Important information', v: crit.join(' · ') || '—' },
-      { head: 'Property (from the property record, Section 2)' }, { calc: 'Street address', v: [prop?.street, prop?.unit].filter(Boolean).join(' ') || DASH }, { calc: 'City / State / Zip', v: prop ? `${prop.city}, ${prop.state} ${prop.zip ?? ''}` : DASH }, { calc: 'County', v: prop?.county || DASH },
-      { calc: 'Property status', v: offSt || LST[l.status] }, { calc: 'Acquisition type', v: ({ nts: 'Trustee sale', mls_offer: 'MLS offer', direct_offer: 'Direct offer' } as Record<string, string>)[opp?.type ?? ''] ?? DASH },
-      { head: 'People & companies' }, { calc: 'Client (Vesting Final, Section 7)', v: client || DASH }, { calc: 'List company (Section 7)', v: listCo || DASH },
-      { k: 'agent', l: 'Listing agent', t: 'cont', o: ['Agent'] }, { k: 'saletype', l: 'Sale type', t: 'sel', o: ['Investor', 'Owner-occupant', 'Other'] }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text', span: 2 },
-      { head: 'Links' }, { lnk: 'Google map to property', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr) }, { k: 'urlStd', l: 'Standard photos', t: 'text' }, { k: 'urlLst', l: 'Listing photos', t: 'text' }, { k: 'urlBox', l: 'Professional photos', t: 'text' }] },
+      { k: 'pname', l: 'Property name', t: 'text', big: true }, { bold: 'Important Information', v: crit.join(' · ') || '—' },
+      { calc: 'Property Status', v: offSt || LST[l.status] }, { calc: 'Client', v: client || DASH },
+      { calc: 'Street Address', v: [prop?.street, prop?.unit].filter(Boolean).join(' ') || DASH }, { calc: 'List Company', v: listCo || DASH },
+      { calc: 'City', v: prop?.city || DASH }, { k: 'agent', l: 'Agent', t: 'cont', o: ['Agent'] },
+      { calc: 'State', v: prop?.state || DASH }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text' },
+      { calc: 'Zip', v: prop?.zip || DASH }, { k: 'saletype', l: 'Sale Type', t: 'sel', o: ['Investor', 'Owner-occupant', 'Other'] },
+      { calc: 'County', v: prop?.county || DASH }, { calc: 'Acquisition Type', v: ({ nts: 'Trustee sale', mls_offer: 'MLS offer', direct_offer: 'Direct offer' } as Record<string, string>)[opp?.type ?? ''] ?? DASH },
+      { head: 'Links' }, { url: 'urlStd', l: 'Standard Photos' }, { url: 'urlLst', l: 'Listing Photos' }, { url: 'urlBox', l: 'Professional Photos' }, { lnk: 'Google map to property', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr) }] },
     { id: 'ps', title: 'Property Summary', bg: '#E8F7EE', bd: '#AEDDC0', sub: [pd.beds && pd.beds + ' bd', pd.baths && pd.baths + ' ba', pd.sqft && pd.sqft + ' sf', pd.built && 'built ' + pd.built].filter(Boolean).join(' · '),
       hdr: <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '2px 18px', fontSize: 16, fontWeight: 800 }}>{([['Built', pd.built], ['Beds', pd.beds], ['Baths', pd.baths], ['Sq Ft', pd.sqft], ['Lot Sq', pd.lot], ['Parking', pd.garage]] as [string, string | undefined][]).map(([k, v]) => <span key={k}><span className="hint" style={{ fontWeight: 500, fontSize: 12 }}>{k} </span>{v || '—'}</span>)}</span>,
       pre: <div className="stack" style={{ gap: 8 }}>
@@ -189,11 +193,16 @@ export default function ListingPage() {
   const renderField = (f: Fd, i: number) => {
     if ('gap' in f) return <div key={i} style={{ gridColumn: '1 / -1', height: f.gap }} />;
     if ('head' in f) return <div key={i} style={{ gridColumn: '1 / -1', fontWeight: 700, fontSize: 12, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5B6784', borderBottom: '2px solid #E7EBF3', padding: '8px 0 4px' }}>{f.head}</div>;
+    const inl = openId === 'ld' || openId === 'ps' || openId === 'pr'; const rowSt: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(120px, 42%) minmax(0, 1fr)', alignItems: 'center', columnGap: 10, borderBottom: '1px solid ' + (openId === 'ps' ? '#CFE6D6' : openId === 'pr' ? '#D3DEF3' : '#EBD9A0'), minHeight: 40, padding: '4px 2px' };
     if ('wide' in f) return <div key={i} style={{ gridColumn: '1 / -1' }}><div className="hint">{f.wide}</div><b style={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{f.v}</b></div>;
-    if ('lnk' in f) return <div key={i}><div className="hint">{f.lnk}</div><a href={f.href} target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a></div>;
-    const inl = openId === 'ld' || openId === 'ps'; const rowSt: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(120px, 42%) minmax(0, 1fr)', alignItems: 'center', columnGap: 10, borderBottom: '1px solid ' + (openId === 'ps' ? '#CFE6D6' : '#EBD9A0'), minHeight: 40, padding: '4px 2px' };
+    if ('bold' in f) return <div key={i} style={rowSt}><b>{f.bold}</b><b style={{ overflowWrap: 'anywhere' }}>{f.v}</b></div>;
+    if ('url' in f) { const cur = g(f.url); const editing = ue?.k === f.url; return <div key={i} style={{ ...rowSt, gridColumn: '1 / -1' }}><span className="hint">{f.l}</span>
+      {editing ? <span className="row" style={{ gap: 6 }}><input style={{ flex: 1 }} autoFocus placeholder="https://…" value={ue!.v} onChange={(e) => setUe({ k: f.url, v: e.target.value })} /><button className="btn pri sm" onClick={() => { const v = ue!.v.trim(); if (v && !/^https?:\/\//i.test(v)) { setErr('The link must start with https://'); return; } setErr(''); void saveData({ [f.url]: v }); setUe(null); }}>Save</button><button className="btn sm" onClick={() => setUe(null)}>Cancel</button></span>
+        : <span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>{cur ? <a href={cur} target="_blank" rel="noopener noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 'min(420px, 60%)' }}>{cur}</a> : <span className="hint">—</span>}<button className="btn sm" onClick={() => setUe({ k: f.url, v: cur })}>Edit</button></span>}</div>; }
+    if ('lnk' in f) return <div key={i} style={{ ...rowSt, gridColumn: '1 / -1' }}><span className="hint">Google Map to Property</span><a href={f.href} target="_blank" rel="noopener noreferrer">Open in Google Maps</a></div>;
     if ('calc' in f) return inl ? <div key={i} style={rowSt}><span className="hint">{f.calc}</span><b>{f.v}</b></div> : <div key={i}><div className="hint">{f.calc}</div><b style={{ color: '#4C1D95' }}>{f.v}</b></div>;
     const span = f.span ? { gridColumn: `span ${f.span}` } : undefined; const val = g(f.k);
+    if (edit !== openId && f.big) return <div key={i} style={{ fontWeight: 800, fontSize: 17, padding: '4px 2px', borderBottom: '1px solid #D3DEF3' }}>{val || '—'}</div>;
     if (edit !== openId) { // read-only view
       let show: string = val;
       if (f.t === 'date') show = val ? fmtDate(val) : ''; else if (f.t === 'money') show = val ? money(n(val)) : ''; else if (f.t === 'pct') show = val ? val + '%' : '';
@@ -260,7 +269,7 @@ export default function ListingPage() {
           {np && <div className="row wrap" style={{ alignItems: 'flex-end' }}><label>Change date<input type="date" value={np.d} onChange={(e) => setNp({ ...np, d: e.target.value })} /></label><label>New list price<input value={np.p} onChange={(e) => setNp({ ...np, p: e.target.value })} /></label><button className="btn pri" onClick={() => void savePrice()}>Save</button><button className="btn" onClick={() => setNp(null)}>Cancel</button></div>}
           <table className="grid"><thead><tr><th>Date</th><th>Event</th><th>Price</th><th>Change</th><th /></tr></thead><tbody>
             {prices.map((p, i) => <tr key={p.id}><td>{fmtDate(p.effective_date)}</td><td>{i === 0 ? 'Listed' : p.price < prices[i - 1].price ? 'Price reduction' : 'Price increase'}</td><td>{money(p.price)}</td><td>{i ? money(p.price - prices[i - 1].price) : DASH}</td><td>{i > 0 && <button className="btn" onClick={() => void run(supabase.from('listing_prices').delete().eq('id', p.id))}>×</button>}</td></tr>)}</tbody></table></div></div>
-          : <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: c.id === 'ps' ? '0 56px' : '12px 16px' }}>{c.fields.map(renderField)}</div>}
+          : <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap: c.id === 'ps' || c.id === 'pr' ? '0 56px' : '12px 16px' }}>{c.fields.map(renderField)}</div>}
         {c.id === 'ld' && <div className="stack"><b>Listing notes</b><textarea rows={9} value={ln ?? l.listing_notes ?? ''} onChange={(e) => setLn(e.target.value)} placeholder="Paste or type the full property description / notes for everyone working this listing" />
           <div className="row"><span className="hint">{(ln ?? l.listing_notes ?? '').length.toLocaleString()} characters{ln !== null && ln !== (l.listing_notes ?? '') ? ' · unsaved changes' : ''}</span><span className="grow" /><button className="btn pri" disabled={ln === null || ln === (l.listing_notes ?? '')} onClick={() => { void run(supabase.from('listings').update({ listing_notes: ln || null }).eq('id', l.id)).then(() => setLn(null)); }}>Save notes</button></div>
           <div className="row hint" style={{ borderTop: '1px solid #EBD48A', paddingTop: 8 }}><span>Created {fmtDate(String((l as unknown as { created_at?: string }).created_at ?? '').slice(0, 10))}</span><span className="grow" /><span>Last modified {fmtDate(String((l as unknown as { updated_at?: string }).updated_at ?? '').slice(0, 10))}</span></div></div>}
@@ -273,7 +282,7 @@ export default function ListingPage() {
       <div className="hint"><Link to="/listings">← Listings</Link> / {prop && <Link to={`/properties/${prop.id}`}>{addr}</Link>} / Listing</div>
       <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><span className="tag">{offSt || LST[l.status]}</span><span className="grow" /><button className="btn" onClick={newOffer}>+ New offer</button></div>
       {err && <p className="err">{err}</p>}
-      {prCard(cards.find((c) => c.id === 'pr')!)}
+      {prCard(cards.find((c) => c.id === 'pr')!, 2)}
       {prCard(cards.find((c) => c.id === 'ps')!, 2)}
       <div className="card pad stack" style={{ background: '#FFF8DC', borderColor: '#EBD48A' }}>
         <div className="row wrap"><b style={{ fontSize: 17 }}>Listing Information</b><span className="tag">Agent workspace</span><span className="hint">Section 6 · Sales</span><span className="grow" />
