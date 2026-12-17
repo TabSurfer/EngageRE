@@ -11,6 +11,7 @@ import { fmtDate, isIso } from '../lib/dates';
 import DealTracker, { type Tracker } from './DealTracker';
 import Messages from '../components/Messages';
 import NtsCard from '../components/NtsCard';
+import OppBids from '../components/OppBids';
 import { fcOf } from '../lib/nts';
 import Photos from '../components/Photos';
 import NewOppModal from '../components/NewOppModal';
@@ -347,6 +348,7 @@ reload={() => void load()} />
             onAddPhoto={(url) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur.id, name: 'Photos from agent / wholesaler', url, doc_type: 'Photo link' }))}
             onSaveOpp={(v, hist) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), uw: v, askHist: hist } }).eq('id', cur.id))}
             onSaveShared={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, val: v.val, rehab: v.rehab } }).eq('id', p.id))} />}
+          <OppBids oppId={cur.id} county={p.county ?? ''} estimate={d.rehab ?? ''} canEdit purchased={cur.outcome !== 'open'} />
           <DealStages saved={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} cur={stageIndex(cur.stage, cur.outcome)}
             bought={cur.outcome === 'open' ? null : { price: cur.purchase_price, date: cur.purchase_date }} vendors={vendors} investors={investors}
             onSave={(v) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), ds: v } }).eq('id', cur.id))}

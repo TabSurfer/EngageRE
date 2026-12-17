@@ -71,6 +71,12 @@ export default function RehabPage() {
       supabase.from('opportunities').select('label,est_rehab').eq('id', r.opportunity_id).maybeSingle(),
       supabase.from('repair_requests').select('*').eq('rehab_id', r.id).order('code'),
       supabase.from('contacts').select('id,name,kinds').order('name')]);
+    // bids collected before purchase belong to the opportunity: adopt them into this rehab with fresh codes
+    const adopt = await supabase.from('repair_bids').select('id,code').eq('opportunity_id', r.opportunity_id).is('rehab_id', null).order('code');
+    if (!adopt.error && (adopt.data ?? []).length) {
+      const have = await supabase.from('repair_bids').select('code').eq('rehab_id', r.id); let top = Math.max(0, ...(have.data ?? []).map((x) => Number(String(x.code).replace(/\D/g, '')) || 0));
+      for (const a of adopt.data ?? []) await supabase.from('repair_bids').update({ rehab_id: r.id, code: 'BID-' + String(++top).padStart(4, '0') }).eq('id', a.id);
+    }
     const bq = await supabase.from('repair_bids').select('*').eq('rehab_id', r.id).order('code'); setBids(bq.error ? [] : (bq.data ?? []) as Bid[]);
     setProp(p.data as never); setOpp(o.data as never); const reps2 = (rr.data ?? []) as Repair[]; setReps(reps2); setPeople((c.data ?? []) as Contact[]);
     const ids = reps2.map((x) => x.id);
