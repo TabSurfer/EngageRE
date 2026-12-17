@@ -304,7 +304,7 @@ export default function PropertyPage() {
         </div>
       </div></div>
 
-      {valEdit && <div className="modal" onClick={() => setValEdit(false)}><div onClick={(e) => e.stopPropagation()}>
+      {valEdit && <div className="modal" onClick={() => setValEdit(false)}><div style={{ width: '77vw', maxWidth: 1100, minWidth: 'min(836px,100%)' }} onClick={(e) => e.stopPropagation()}>
         <div className="mh"><b style={{ fontSize: 15 }}>{addr}</b><span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '2px 14px', fontSize: 13 }}>{[['Built', d.built], ['Beds', d.beds], ['Baths', d.baths], ['Sq Ft', d.sqft], ['Lot Sq', d.lot], ['Parking', d.garage]].map(([k, v]) => <span key={k}><span style={{ opacity: 0.8 }}>{k} </span><b>{dash(v)}</b></span>)}</span><span style={{ fontSize: 12, opacity: 0.85 }}>Comp Notes &amp; ARV</span><span style={{ flex: 1 }} /><button onClick={() => setValEdit(false)} aria-label="Close" style={{ border: 'none', background: 'none', color: '#fff', fontSize: 20, cursor: 'pointer' }}>×</button></div>
         <div className="mb">
           <div className="form5" style={{ gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }}>
@@ -322,7 +322,7 @@ export default function PropertyPage() {
             <label>List price · DOM<span style={{ display: 'flex', gap: 6 }}><input className="in" value={vf.listPrice} onChange={vset('listPrice')} placeholder="Price" /><input className="in" style={{ maxWidth: 70 }} value={vf.dom} onChange={vset('dom')} placeholder="DOM" /></span></label>
           </div>
           <label>Access notes<input className="in" value={vf.access} onChange={vset('access')} placeholder="Access codes, gate codes, etc." /></label>
-          <label>Comp notes<textarea className="in" rows={8} value={vf.compNotes} onChange={vset('compNotes')} /></label>
+          <label>Comp notes<textarea className="in" rows={16} value={vf.compNotes} onChange={vset('compNotes')} /></label>
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}><button className="bt" onClick={() => setValEdit(false)}>Cancel</button><button className="bt pri" onClick={() => void saveVal()}>Save</button></div>
         </div></div></div>}
 
