@@ -30,7 +30,7 @@ export default function RepairsView() {
   return (
     <div className="stack">
       <div><h1 style={{ margin: 0 }}>Rehabs</h1><span className="hint">Repairs in progress across every rehab. Click a column heading to sort.</span></div>
-      <div className="row"><Link className="chip" to="/rehabs">Rehabs overview</Link><span className="chip on">Repairs in progress</span></div>
+      <div className="row"><Link className="chip" to="/rehabs">Rehabs overview</Link><span className="chip on">Repairs in progress</span><Link className="chip" to="/rehabs/bids">Bids</Link></div>
       <div className="card pad row wrap">
         {(['', 'Open', 'Complete', 'Pending repair'] as const).map((s) => <button key={s || 'all'} className={'chip' + (st === s ? ' on' : '')} onClick={() => setSt(s)}>{s || 'All'} ({s ? count(s) : raw.length})</button>)}
         <span className="grow" /><input style={{ width: 280 }} placeholder="Search number, address, description, updates" value={q} onChange={(e) => setQ(e.target.value)} /></div>

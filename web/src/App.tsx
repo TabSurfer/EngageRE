@@ -19,6 +19,7 @@ import OfferPage from './pages/OfferPage';
 import Crm from './pages/Crm';
 import InvoiceInbox from './pages/InvoiceInbox';
 import RepairsView from './pages/RepairsView';
+import BidsView from './pages/BidsView';
 import DriveLog from './pages/DriveLog';
 
 export default function App() {
@@ -43,6 +44,7 @@ export default function App() {
         <Route path="/open-offers" element={<OpenOffers />} />
         <Route path="/rehabs" element={<Rehabs />} />
         <Route path="/rehabs/repairs" element={<RepairsView />} />
+        <Route path="/rehabs/bids" element={<BidsView />} />
         <Route path="/rehabs/:id" element={<RehabPage />} />
         <Route path="/listings" element={<Listings />} />
         <Route path="/listings/:id" element={<ListingPage />} />
