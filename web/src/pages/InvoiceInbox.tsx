@@ -93,11 +93,12 @@ export default function InvoiceInbox() {
     });
     if (!out.length) { setErr('No rows with an email_id were found. Make sure the header row is included.'); return; }
     // rows already waiting in the Inbox are refreshed with the newer sheet values; rows already filed or skipped are left alone
-    const { data: have } = await supabase.from('email_inbox').select('email_id,status').in('email_id', out.map((x) => x.email_id));
-    const st = new Map(((have ?? []) as { email_id: string; status: string }[]).map((x) => [x.email_id, x.status]));
+    const { data: have } = await supabase.from('email_inbox').select('email_id,status,filed_as,repair_id').in('email_id', out.map((x) => x.email_id));
+    // a row filed as a repair whose repair has since been deleted counts as waiting again
+    const st = new Map(((have ?? []) as { email_id: string; status: string; filed_as: string | null; repair_id: string | null }[]).map((x) => [x.email_id, x.status === 'imported' && x.filed_as === 'repair' && !x.repair_id ? 'new' : x.status]));
     const fresh = out.filter((x) => !st.has(x.email_id)), refresh = out.filter((x) => st.get(x.email_id) === 'new'), left = out.length - fresh.length - refresh.length;
     if (fresh.length) { const { error } = await supabase.from('email_inbox').insert(fresh); if (error) { setErr(error.message); return; } }
-    for (const x of refresh) { const { error } = await supabase.from('email_inbox').update({ ...x, created_by: undefined, updated_at: new Date().toISOString() }).eq('email_id', x.email_id); if (error) { setErr(error.message); return; } }
+    for (const x of refresh) { const { error } = await supabase.from('email_inbox').update({ ...x, created_by: undefined, status: 'new', filed_as: null, repair_id: null, updated_at: new Date().toISOString() }).eq('email_id', x.email_id); if (error) { setErr(error.message); return; } }
     if (refresh.length) setDr((o) => { const c = { ...o }; rows.filter((r) => refresh.some((x) => x.email_id === r.email_id)).forEach((r) => delete c[r.id]); return c; });
     setMsg(`${fresh.length} new ${fresh.length === 1 ? 'invoice' : 'invoices'} added${refresh.length ? `, ${refresh.length} updated with the newer sheet values` : ''}${left ? `, ${left} already filed or skipped and left alone` : ''}.`); setPaste(''); setShow('new'); await load();
   };
@@ -125,6 +126,7 @@ export default function InvoiceInbox() {
     const { error } = await supabase.from('email_inbox').update({ status: 'imported', property_id: d.prop, opportunity_id: opp, repair_id: repairId, filed_as: filed, category: d.cat, updated_at: new Date().toISOString() }).eq('id', r.id);
     setBusy(''); if (error) setErr(error.message); else { setMsg(filed === 'repair' ? 'Filed as a Pending repair. Open the rehab to approve it.' : 'Filed on the property as an invoice attachment and a note.'); await load(); }
   };
+  const reopen = async (r: Row) => { await supabase.from('email_inbox').update({ status: 'new', filed_as: null, repair_id: null, updated_at: new Date().toISOString() }).eq('id', r.id); setDr((o) => { const c = { ...o }; delete c[r.id]; return c; }); setShow('new'); await load(); };
   const skip = async (r: Row, st: 'skipped' | 'new') => { await supabase.from('email_inbox').update({ status: st, updated_at: new Date().toISOString() }).eq('id', r.id); await load(); };
 
   return (
@@ -156,7 +158,7 @@ export default function InvoiceInbox() {
             <label>Vendor<span className="hint">{d.vendor ? 'Matched in the CRM' : 'Not in the CRM, saved as typed'}</span>{!d.vendor && <input value={d.vendorOther} onChange={(e) => setD(r.id, { vendorOther: e.target.value })} />}</label>
             <label style={{ gridColumn: '1/-1' }}>Extra note (optional)<input value={d.note} onChange={(e) => setD(r.id, { note: e.target.value })} /></label></div>}
           {r.status === 'new' && d && <div className="row"><button className="btn pri" disabled={busy === r.id || !d.prop} onClick={() => void approve(r)}>{d.cat === 'Rehab' && d.rehab ? 'Approve → Pending repair' : 'Approve → file on property'}</button>{d.cat === 'Rehab' && !d.rehab && d.prop && <span className="hint">No rehab on this property yet, so it will be filed as an invoice attachment and note.</span>}<button className="btn" onClick={() => void skip(r, 'skipped')}>Skip</button></div>}
-          {r.status === 'imported' && <div className="row"><span className="hint">Filed as {r.filed_as}.</span>{r.property_id && <Link to={`/properties/${r.property_id}`}>Open property →</Link>}</div>}
+          {r.status === 'imported' && <div className="row wrap"><span className="hint">Filed as {r.filed_as}.</span>{r.property_id && <Link to={`/properties/${r.property_id}`}>Open property →</Link>}<span className="grow" /><button className="btn sm" title="Put it back in the review list so it can be filed again. Anything already created from it stays." onClick={() => { if (window.confirm('Move this back to review? The repair, attachments and note already created from it are not removed.')) void reopen(r); }}>Move back to review</button></div>}
           {r.status === 'skipped' && <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => void skip(r, 'new')}>Move back to review</button>}
         </div>); })}
     </div>);
