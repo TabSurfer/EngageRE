@@ -284,7 +284,7 @@ export default function ListingPage() {
   return (
     <div className="stack">
       <div className="hint"><Link to="/listings">← Listings</Link> / {prop && <Link to={`/properties/${prop.id}`}>{addr}</Link>} / Listing</div>
-      <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><span className="tag">{offSt || LST[l.status]}</span><span className="grow" /><button className="btn" onClick={() => setOpen(Object.fromEntries([...cards.map((c) => c.id), 'of'].map((k) => [k, false])))}>Collapse all</button><button className="btn" onClick={() => setOpen(Object.fromEntries([...cards.map((c) => c.id), 'of'].map((k) => [k, true])))}>Show all</button><button className="btn" onClick={newOffer}>+ New offer</button></div>
+      <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><span className="tag">{offSt || LST[l.status]}</span><span className="grow" /><button className="btn" onClick={() => setOpen(Object.fromEntries([...cards.map((c) => c.id), 'of', 'esc'].map((k) => [k, false])))}>Collapse all</button><button className="btn" onClick={() => setOpen(Object.fromEntries([...cards.map((c) => c.id), 'of', 'esc'].map((k) => [k, true])))}>Show all</button><button className="btn" onClick={newOffer}>+ New offer</button></div>
       {err && <p className="err">{err}</p>}
       {prCard(cards.find((c) => c.id === 'pr')!, 2)}
       {prCard(cards.find((c) => c.id === 'ps')!, 2)}
@@ -303,7 +303,7 @@ export default function ListingPage() {
       </div>
       {rehab?.t && <div className="card pad"><b>Rehab notes for listing agent</b> <span className="hint">From Rehab</span><p style={{ margin: '4px 0' }}>{rehab.t}</p><Link to={`/rehabs/${rehab.id}`}>Edit on Rehab page</Link></div>}
       {OffersCard}
-      <ListingEscrow key={l.id} esc={(l.data as unknown as { esc?: EscData })?.esc} opened={g('open')} cp={g('cp')} scp={g('scp')} contractClose={cc} stageLabel={offSt || LST[l.status]} onSave={(e) => void saveData({ esc: e })} onOpened={(d) => void saveData({ open: d })}
+      <ListingEscrow key={l.id} esc={(l.data as unknown as { esc?: EscData })?.esc} opened={g('open')} cp={g('cp')} scp={g('scp')} contractClose={cc} stageLabel={offSt || LST[l.status]} onSave={(e) => void saveData({ esc: e })} onOpened={(d) => void saveData({ open: d })} open={open.esc ?? true} onToggle={() => setOpen({ ...open, esc: !(open.esc ?? true) })}
         top={<div className="esc-cols" style={{ columnGap: 40 }}><div className="stack" style={{ gap: 18 }}>{prCard(cards.find((c) => c.id === 'cp')!, 2)}{prCard(cards.find((c) => c.id === 'cd')!, 2)}</div><div className="stack" style={{ gap: 18 }}>{prCard(cards.find((c) => c.id === 'ct')!, 2)}{prCard(cards.find((c) => c.id === 'ac')!, 2)}</div></div>}
         bottom={prCard(cards.find((c) => c.id === 'fc')!, 4)} />
       <div className="card pad stack" style={{ background: '#FDECEC', borderColor: '#F2C9C9' }}>

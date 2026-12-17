@@ -20,8 +20,8 @@ const rollBiz = (t: Date) => { while (!isBiz(t)) t.setDate(t.getDate() + 1); ret
 const addBiz = (iso: string, n: number) => { const t = pd(iso); while (n > 0) { t.setDate(t.getDate() + 1); if (isBiz(t)) n--; } return t; };
 const addCal = (iso: string, n: number) => { const t = pd(iso); t.setDate(t.getDate() + n); return t; };
 
-export default function ListingEscrow({ esc, opened, cp, scp, contractClose, stageLabel, onSave, onOpened, top, bottom }: {
-  top?: React.ReactNode; bottom?: React.ReactNode;
+export default function ListingEscrow({ esc, opened, cp, scp, contractClose, stageLabel, onSave, onOpened, top, bottom, open = true, onToggle }: {
+  open?: boolean; onToggle?: () => void; top?: React.ReactNode; bottom?: React.ReactNode;
   esc: EscData | undefined; opened: string; cp: string; scp: string; contractClose: string; stageLabel: string; onSave: (e: EscData) => void; onOpened: (d: string) => void;
 }) {
   const E: EscData = esc ?? {}; const D = E.d ?? {}, R = E.r ?? {}, C = E.c ?? {}, X = E.x ?? {}, F = E.f ?? {};
@@ -48,14 +48,14 @@ export default function ListingEscrow({ esc, opened, cp, scp, contractClose, sta
 
   return (
     <div className="card pad stack esc" style={{ background: '#F5FCFD', borderColor: '#BFE6EA' }}>
-      <div className="row wrap"><b>Escrow &amp; Closing</b><span className="hint">{contractClose || opened ? '' : 'No accepted offer yet. Accepting an offer fills the contract and dates.'}</span></div>
+      <div className="row wrap" style={{ cursor: onToggle ? 'pointer' : undefined }} onClick={onToggle}><b>{open ? '▾' : '▸'} Escrow &amp; Closing</b><span className="hint">{contractClose || opened ? '' : 'No accepted offer yet. Accepting an offer fills the contract and dates.'}</span></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
         {tile('Listing stage', stageLabel || '—', 'from the stage bar')}
         {tile('Days in escrow', dIn === null ? '—' : String(dIn), opened ? 'opened ' + fmtD(pd(opened)) : 'enter Escrow opened date')}
         {tile('Contingencies due', ctgDue ? fmtD(ctgDue) : '—', ctgDue ? left(ctgDue) : 'needs escrow opened + contingency period', '#E1A301')}
         {tile('Close of escrow', coe ? fmtD(coe) : '—', coe ? (D[13] ? '' : 'from contract close · ') + left(coe) : 'set Close of escrow date')}</div>
       <div className="esc-prog" role="list" aria-label="Escrow progress">{steps.map(([l, ok, t]) => <div key={l} role="listitem" className={'esc-ps' + (ok ? ' done' : '')} title={(ok ? 'Complete: ' : 'Incomplete: ') + t}><i aria-hidden="true">{ok ? '✓' : ''}</i><span>{l}</span></div>)}</div>
-      {top}
+      {open && <>{top}
       <div className="row wrap" style={{ borderBottom: '2px solid #9FD3DA', paddingBottom: 3 }}><b style={{ textTransform: 'uppercase', fontSize: 12, letterSpacing: '.05em', color: '#0E7C8A' }}>Escrow milestones</b><span className="hint">{doneN} of {total} complete</span><span className="grow" /><span className="hint">Check off as completed</span></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 8 }}>
         <div className="stack" style={{ gap: 0 }}>
@@ -71,7 +71,7 @@ export default function ListingEscrow({ esc, opened, cp, scp, contractClose, sta
           {drow(MS[8], 8)}{flag('Signed disclosures back', 'sdb', 'sdb')}{drow(MS[9], 9)}{drow(MS[10], 10)}{drow(MS[12], 12)}{drow(MS[13], 13)}</div></div>
       <div className="stack"><b>Escrow notes</b><textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Type escrow notes here" />
         <div className="row"><span className="hint">{note !== (E.note ?? '') ? 'Unsaved changes · ' : E.noteAt ? 'Saved ' + E.noteAt + ' · ' : ''}{note.length.toLocaleString()} characters</span><span className="grow" /><button className="btn pri" disabled={note === (E.note ?? '')} onClick={saveNote}>Save notes</button></div></div>
-      {bottom}
+      {bottom}</>}
     </div>);
 }
 
