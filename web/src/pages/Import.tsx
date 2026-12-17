@@ -56,6 +56,8 @@ R-90801,9201-040-17,3105 Mesa Dr,Lake Elsinore,CA,92530,Riverside,SFR,4,3,2100,2
 const NTS_COLS: [keyof Fc, string][] = [['saleNo', 'TS Number'], ['saleDate', 'Sale Date'], ['saleTime', 'Sale Time'], ['place', 'Sale Place'], ['trustee', 'Trustee'], ['trusteePh', 'Trustee Phone'], ['loanPos', 'FCL Loan Position'],
   ['openBid', 'Published Bid'], ['winBid', 'Winning Bid $'], ['bene', 'FCL Lender'], ['defAmt', 'Default Amt'], ['trustor', 'Owner']];
 const NTS_ALT: Partial<Record<keyof Fc, string>> = { openBid: 'Opening Bid $', minBid: '1st Amount' };
+// Same TS Number on the property, else an Active sale on the same date (Radar sometimes shows a borrower name in TS Number before the real number is recorded)
+const findNts = (list: NtsLite[], pid: string, n: Fc) => list.find((o) => o.property_id === pid && fcOf(o.data).saleNo === n.saleNo) ?? list.find((o) => o.property_id === pid && o.outcome === 'open' && !!n.saleDate && fcOf(o.data).saleDate === n.saleDate);
 const normA = (a: string) => a.toUpperCase().replace(/[.,#]/g, ' ').replace(/\s+/g, ' ').trim();
 const normApn = (a: string) => a.toLowerCase().replace(/[^a-z0-9]/g, '');
 const iso = (v: string) => { const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : v; };
@@ -139,11 +141,12 @@ export default function Import() {
         (Object.keys(NTS_ALT) as (keyof Fc)[]).forEach((k) => { if (!(f as Record<string, string>)[k]) { const x = col(NTS_ALT[k]!); if (x) (f as Record<string, string>)[k] = x; } });
         const loan = col('FCL Loan Amt') || col('1st Amount'); if (loan) f.minBid = loan;
         ['minBid', 'openBid', 'winBid', 'defAmt'].forEach((k) => { const x = (f as Record<string, string>)[k]; if (x) (f as Record<string, string>)[k] = x.replace(/[$,]/g, ''); });
+        if (f.loanPos) { const m1 = f.loanPos.match(/\d/); if (m1) f.loanPos = m1[0]; else delete f.loanPos; } // Radar sometimes sends '1r'
         if (f.saleDate) f.saleDate = iso(f.saleDate); if (f.saleTime) f.saleTime = t24(f.saleTime);
         if (f.bene && /^no lender/i.test(f.bene)) delete f.bene;
         const fcl = col('Foreclosure?'); const isFcl = !h.includes('Foreclosure?') || /^(1|y|yes|true)$/i.test(fcl) || col('FCL Stage').toLowerCase() === 'auction';
         if (f.saleNo && f.saleDate && isFcl) {
-          ntsF = f; const have = match ? nts.find((o) => o.property_id === match!.id && fcOf(o.data).saleNo === f.saleNo) : undefined;
+          ntsF = f; const have = match ? findNts(nts, match.id, f) : undefined;
           ntsKind = have ? 'upd' : f.saleDate >= localToday() ? 'new' : 'past';
         }
       }
@@ -188,7 +191,7 @@ export default function Import() {
     }
     async function upsertOne(n: Fc, pid: string, a: string) {
       if (!n.saleNo) return;
-      const mine = lite.filter((o) => o.property_id === pid), hit = mine.find((o) => fcOf(o.data).saleNo === n.saleNo);
+      const mine = lite.filter((o) => o.property_id === pid), hit = findNts(lite, pid, n);
       if (hit) {
         const cur = fcOf(hit.data), next: Fc = { ...cur }; (Object.keys(n) as (keyof Fc)[]).forEach((k) => { if (k !== 'hist' && n[k]) (next as Record<string, unknown>)[k] = n[k]; });
         if (n.saleDate && cur.saleDate && (n.saleDate !== cur.saleDate || (n.saleTime && n.saleTime !== t24(cur.saleTime)))) next.hist = [...(cur.hist ?? []), { d: cur.saleDate, t: cur.saleTime, at: localToday() }];
