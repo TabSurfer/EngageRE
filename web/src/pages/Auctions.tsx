@@ -17,12 +17,12 @@ const PRESETS: [string, string][] = [['up', 'All upcoming'], ['2w', 'Next 2 week
 const rangeOf = (k: string, t: string): [string, string] => ({ up: [t, ''], '2w': [t, addD(t, 14)], '30': [t, addD(t, 30)], l30: [addD(t, -30), addD(t, -1)], l90: [addD(t, -90), addD(t, -1)], past: ['', addD(t, -1)], all: ['', ''] } as Record<string, [string, string]>)[k];
 type Col = 'fl' | 'note' | 'bid' | 'occ' | 'sale' | 'a' | 'c' | 'mb' | 'ob' | 'fclp' | 'yr' | 'sf' | 'lot' | 'st' | 'map' | 'title';
 const HEADS: [Col, string][] = [['fl', 'Flag'], ['note', 'Notes'], ['bid', 'Bid To'], ['occ', 'O'], ['sale', 'Time'], ['a', 'Address'], ['c', 'City'], ['mb', 'MB'], ['ob', 'OB'], ['fclp', 'FCL P'], ['yr', 'Yr'], ['sf', 'SqFt'], ['lot', 'Lot'], ['st', 'Status'], ['map', 'Map'], ['title', 'T']];
-const GRID = '28px minmax(130px,1fr) 92px 22px 70px minmax(160px,1.2fr) minmax(90px,.8fr) 92px 92px 54px 46px 58px 66px 96px 34px 26px';
+const W: Record<Col, string> = { fl: '28px', note: 'minmax(130px,1fr)', bid: '92px', occ: '22px', sale: '70px', a: 'minmax(160px,1.2fr)', c: 'minmax(90px,.8fr)', mb: '92px', ob: '92px', fclp: '54px', yr: '46px', sf: '58px', lot: '66px', st: '96px', map: '34px', title: '26px' };
 const KEY = 'engage.auctions';
 
-interface Prefs { day: string; from: string; to: string; preset: string; county: string; q: string; statuses: string[]; time: string; aps: string; sort: Col; dir: 1 | -1 }
+interface Prefs { day: string; from: string; to: string; preset: string; county: string; q: string; statuses: string[]; time: string; aps: string; sort: Col; dir: 1 | -1; hide: Col[]; view: 'table' | 'map' }
 const loadPrefs = (): Prefs => {
-  const t = localToday(), d: Prefs = { day: t, from: t, to: t, preset: '', county: '', q: '', statuses: ['open', 'purchased', 'third_party', 'reverted'], time: 'all', aps: '', sort: 'sale', dir: 1 };
+  const t = localToday(), d: Prefs = { day: t, from: t, to: t, preset: '', county: '', q: '', statuses: ['open', 'purchased', 'third_party', 'reverted'], time: 'all', aps: '', sort: 'sale', dir: 1, hide: [], view: 'table' };
   try { const x = JSON.parse(localStorage.getItem(KEY) ?? 'null'); if (x && typeof x === 'object') return { ...d, ...x, day: x.day ? t : '', from: x.day ? t : x.from, to: x.day ? t : x.to }; } catch { /* ignore */ }
   return d;
 };
@@ -55,6 +55,11 @@ export default function Auctions() {
   }, [base, P.time, P.sort, P.dir]); // eslint-disable-line react-hooks/exhaustive-deps
   const grouped = P.sort === 'sale' && P.dir === 1;
   const today = localToday();
+  const shown = HEADS.filter(([c]) => !P.hide.includes(c)); const [colsOpen, setColsOpen] = useState(false);
+  const addrFull = (r: NtsRow) => `${addrOf(r.properties)}, ${r.properties!.city}, CA ${r.properties!.zip ?? ''}`;
+  // Map view: one card per sale location and time, with a driving route through its properties (Google Maps takes 9 stops at a time)
+  const mapGroups = (() => { const m = new Map<string, NtsRow[]>(); rows.forEach((r) => { const f = fcOf(r.data), k = (f.saleDate ?? '') + ' ' + t24(f.saleTime) + ' ' + (f.place ?? ''); m.set(k, [...(m.get(k) ?? []), r]); }); return [...m.entries()]; })();
+  const route = (list: NtsRow[]) => { const a = list.map(addrFull); return 'https://www.google.com/maps/dir/' + a.map(encodeURIComponent).join('/'); };
 
   const chip = (on: boolean): React.CSSProperties => ({ padding: '4px 12px', borderRadius: 999, fontSize: 12.5, fontWeight: 600, cursor: 'pointer', border: '1px solid ' + (on ? '#1D4ED8' : '#9AA7BF'), background: on ? '#1D4ED8' : '#fff', color: on ? '#fff' : '#1F2937' });
   const advN = (P.preset || (P.from !== P.to) ? 1 : 0) + (P.statuses.length !== 4 || P.statuses.includes('canceled') ? 1 : 0) + (apnSet.size ? 1 : 0);
@@ -62,19 +67,25 @@ export default function Auctions() {
   const rowEl = (r: NtsRow) => {
     const p = r.properties!, f = fcOf(r.data), d = p.data ?? {}, b = bidTo(d, r.data, DEFAULT_TIER), [bg, fg] = (OUT_STYLE[r.outcome] ?? '#EEF1F6|#344054').split('|'), tf = titleFlag(d);
     const occ = d.occ === 'Occupied' ? 'O' : d.occ === 'Vacant' ? 'V' : '';
-    return <div key={r.id} style={{ display: 'grid', gridTemplateColumns: GRID, gap: 6, padding: '8px 16px', borderTop: '1px solid #E7EBF3', fontSize: 13, alignItems: 'center', background: r.outcome === 'purchased' ? '#DDF3E4' : r.outcome === 'open' ? (f.saleDate === today ? '#FFFBEB' : undefined) : '#FCE4E2' }}>
-      <span style={{ display: 'flex', justifyContent: 'center' }} title={p.flag}><i style={{ width: 12, height: 12, borderRadius: '50%', display: 'block', background: FL[p.flag] ?? 'transparent' }} /></span>
-      <span title={d.s1note} style={{ fontWeight: 700, fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: p.flag === 'red' ? '#B42318' : undefined }}>{d.s1note}</span>
-      <span style={{ fontWeight: 700, color: '#1E3A8A', borderLeft: '2px solid #C5D2EA', paddingLeft: 10 }} title={`Highest bid that still returns ${DEFAULT_TIER}%`}>{Number.isFinite(b) ? money(b) : '—'}</span>
-      <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, ...(occ ? { background: '#4B5563', color: '#fff' } : {}) }}>{occ}</span>
-      <button type="button" title="Edit sale date, status, flag and notes" onClick={() => setPop(r)} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', color: '#1D4ED8', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>{tm(f.saleTime).replace(' ', '\u00A0')}</button>
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Link to={`/properties/${p.id}`}><b>{addrOf(p)}</b></Link>{r.label !== 'NTS 1' && <span className="tag" style={{ marginLeft: 6 }} title="This property has more than one trustee sale">{r.label}</span>}</span>
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.city}</span><span>{money(f.minBid)}</span><span>{money(f.openBid)}</span>
-      <span>{Number(f.loanPos) > 1 ? <span style={{ display: 'inline-block', minWidth: 22, textAlign: 'center', padding: '2px 6px', borderRadius: 6, background: '#D92D20', color: '#fff', fontWeight: 700 }}>{f.loanPos}</span> : <b>{f.loanPos || '—'}</b>}</span>
-      <span>{d.built || '—'}</span><span>{num(d.sqft)}</span><span>{num(d.lot)}</span>
-      <span><span className="tag" style={{ background: bg, color: fg }}>{outLabel(r.outcome)}</span></span>
-      <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${addrOf(p)}, ${p.city}, ${p.zip ?? ''}`)} target="_blank" rel="noopener noreferrer" aria-label="Open in Google Maps">Map</a>
-      <span title={TCOL[tf][1]}><span style={{ display: 'inline-flex', width: 22, height: 22, borderRadius: '50%', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: '#fff', background: TCOL[tf][0] }}>T</span></span></div>;
+    const cells: Record<Col, React.ReactNode> = {
+      fl: <span style={{ display: 'flex', justifyContent: 'center' }} title={p.flag}><i style={{ width: 12, height: 12, borderRadius: '50%', display: 'block', background: FL[p.flag] ?? 'transparent' }} /></span>,
+      note: <span title={d.s1note} style={{ fontWeight: 700, fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: p.flag === 'red' ? '#B42318' : undefined }}>{d.s1note}</span>,
+      bid: <span style={{ fontWeight: 700, color: '#1E3A8A', borderLeft: '2px solid #C5D2EA', paddingLeft: 10 }} title={`Highest bid that still returns ${DEFAULT_TIER}%`}>{Number.isFinite(b) ? money(b) : '—'}</span>,
+      occ: <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, ...(occ ? { background: '#4B5563', color: '#fff' } : {}) }}>{occ}</span>,
+      sale: <button type="button" title="Edit sale date, status, flag and notes" onClick={() => setPop(r)} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', color: '#1D4ED8', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>{tm(f.saleTime).replace(' ', '\u00A0')}</button>,
+      a: <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Link to={`/properties/${p.id}`}><b>{addrOf(p)}</b></Link>{r.label !== 'NTS 1' && <span className="tag" style={{ marginLeft: 6 }} title="This property has more than one trustee sale">{r.label}</span>}</span>,
+      c: <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.city}</span>,
+      mb: <span>{money(f.minBid)}</span>,
+      ob: <span>{money(f.openBid)}</span>,
+      fclp: <span>{Number(f.loanPos) > 1 ? <span style={{ display: 'inline-block', minWidth: 22, textAlign: 'center', padding: '2px 6px', borderRadius: 6, background: '#D92D20', color: '#fff', fontWeight: 700 }}>{f.loanPos}</span> : <b>{f.loanPos || '—'}</b>}</span>,
+      yr: <span>{d.built || '—'}</span>,
+      sf: <span>{num(d.sqft)}</span>,
+      lot: <span>{num(d.lot)}</span>,
+      st: <span><span className="tag" style={{ background: bg, color: fg }}>{outLabel(r.outcome)}</span></span>,
+      map: <a href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${addrOf(p)}, ${p.city}, ${p.zip ?? ''}`)} target="_blank" rel="noopener noreferrer" aria-label="Open in Google Maps">Map</a>,
+      title: <span title={TCOL[tf][1]}><span style={{ display: 'inline-flex', width: 22, height: 22, borderRadius: '50%', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: '#fff', background: TCOL[tf][0] }}>T</span></span> };
+    const cols = HEADS.filter(([c]) => !P.hide.includes(c)).map(([c]) => c);
+    return <div key={r.id} style={{ display: 'grid', gridTemplateColumns: cols.map((c) => W[c]).join(' '), gap: 6, padding: '8px 16px', borderTop: '1px solid #E7EBF3', fontSize: 13, alignItems: 'center', background: r.outcome === 'purchased' ? '#DDF3E4' : r.outcome === 'open' ? (f.saleDate === today ? '#FFFBEB' : undefined) : '#FCE4E2' }}>{cols.map((c) => <span key={c} style={{ display: 'contents' }}>{cells[c]}</span>)}</div>;
   };
   const items: React.ReactNode[] = []; let ld = '', lg = '';
   rows.forEach((r) => {
@@ -110,14 +121,20 @@ export default function Auctions() {
       <div className="card pad row wrap"><span className="hint"><b>SALE TIME</b></span>
         <button style={chip(P.time === 'all')} onClick={() => set({ time: 'all' })}>All ({base.length})</button>
         {times.map((t) => <button key={t} style={chip(P.time === t)} onClick={() => set({ time: t })}>{tm(t)} ({base.filter((r) => t24(fcOf(r.data).saleTime) === t).length})</button>)}
-        <span className="grow" /><span className="hint">{rows.length} {rows.length === 1 ? 'property' : 'properties'}</span>{!grouped && <button className="btn sm" onClick={() => set({ sort: 'sale', dir: 1 })}>Group by date and time again</button>}</div>
+        <span className="grow" /><span className="hint">{rows.length} {rows.length === 1 ? 'property' : 'properties'}</span><div style={{ position: 'relative' }}><button className="btn sm" onClick={() => setColsOpen(!colsOpen)}>Columns</button>{colsOpen && <div className="card pad" style={{ position: 'absolute', right: 0, top: 34, zIndex: 20, width: 200, boxShadow: '0 6px 20px rgba(0,0,0,.18)' }}>{HEADS.map(([c, l]) => <label key={c} style={{ display: 'flex', gap: 8, padding: '2px 0' }}><input type="checkbox" checked={!P.hide.includes(c)} onChange={() => set({ hide: P.hide.includes(c) ? P.hide.filter((x) => x !== c) : [...P.hide, c] })} />{l}</label>)}<button className="btn sm" style={{ marginTop: 6 }} onClick={() => set({ hide: [] })}>Show all</button></div>}</div><button style={chip(P.view === 'table')} onClick={() => set({ view: 'table' })}>Table</button><button style={chip(P.view === 'map')} onClick={() => set({ view: 'map' })}>Map</button>{!grouped && <button className="btn sm" onClick={() => set({ sort: 'sale', dir: 1 })}>Group by date and time again</button>}</div>
       {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
-      <div className="card" style={{ overflow: 'hidden' }}><div style={{ overflowX: 'auto' }}><div style={{ minWidth: 1380 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: GRID, gap: 6, padding: '9px 16px', background: '#1E3A8A', color: '#fff', fontSize: 12, fontWeight: 700, alignItems: 'center' }}>
-          {HEADS.map(([c, l]) => <button key={c} type="button" onClick={() => set(P.sort === c ? { dir: (-P.dir) as 1 | -1 } : { sort: c, dir: 1 })} style={{ background: 'none', border: 'none', color: '#fff', font: 'inherit', textAlign: 'left', padding: 0, cursor: 'pointer' }}>{l}{P.sort === c ? (P.dir > 0 ? ' ↑' : ' ↓') : ''}</button>)}</div>
+      {P.view === 'map' && <div className="stack">{mapGroups.map(([k, list]) => { const f = fcOf(list[0].data); const chunks: NtsRow[][] = []; for (let n = 0; n < list.length; n += 9) chunks.push(list.slice(n, n + 9));
+        return <div key={k} className="card pad stack" style={{ gap: 8 }}><div className="row wrap"><b>{mdy(f.saleDate)} {tm(f.saleTime)} — {f.place || 'Place not set'}</b><span className="hint">({list.length})</span><span className="grow" />
+          {f.place && <a className="btn sm" target="_blank" rel="noopener noreferrer" href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(f.place)}>Sale location</a>}
+          {chunks.map((c, n) => <a key={n} className="btn sm pri" target="_blank" rel="noopener noreferrer" href={route(c)}>{chunks.length > 1 ? `Route ${n + 1} (${c.length} stops)` : `Route (${c.length} ${c.length === 1 ? 'stop' : 'stops'})`}</a>)}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(300px,1fr))', gap: 6 }}>{list.map((r) => <a key={r.id} target="_blank" rel="noopener noreferrer" href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addrFull(r))} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '4px 8px', border: '1px solid #E7EBF3', borderRadius: 6 }}><i style={{ width: 10, height: 10, borderRadius: '50%', background: FL[r.properties!.flag] ?? '#C5CBD6' }} /><span style={{ flex: 1 }}>{addrOf(r.properties)}, {r.properties!.city}</span><b>{money(bidTo(r.properties!.data ?? {}, r.data, DEFAULT_TIER))}</b></a>)}</div></div>; })}
+        {!mapGroups.length && <div className="hint">{loading ? 'Loading…' : 'No properties match these filters.'}</div>}<p className="hint">Map view opens each address or a driving route in Google Maps, one card per sale time and place (up to 9 stops per route). Bid To is shown on the right.</p></div>}
+      {P.view === 'table' && <div className="card" style={{ overflow: 'hidden' }}><div style={{ overflowX: 'auto' }}><div style={{ minWidth: 1100 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: shown.map(([c]) => W[c]).join(' '), gap: 6, padding: '9px 16px', background: '#1E3A8A', color: '#fff', fontSize: 12, fontWeight: 700, alignItems: 'center' }}>
+          {shown.map(([c, l]) => <button key={c} type="button" onClick={() => set(P.sort === c ? { dir: (-P.dir) as 1 | -1 } : { sort: c, dir: 1 })} style={{ background: 'none', border: 'none', color: '#fff', font: 'inherit', textAlign: 'left', padding: 0, cursor: 'pointer' }}>{l}{P.sort === c ? (P.dir > 0 ? ' ↑' : ' ↓') : ''}</button>)}</div>
         {items}
         {!rows.length && <div className="hint" style={{ padding: '22px 16px' }}>{loading ? 'Loading…' : 'No properties match these filters.'}</div>}
-      </div></div></div>
+      </div></div></div>}
       <p className="hint">Click a column heading to sort (sorting by anything other than Time turns grouping off). Click a time to change the sale date, status, flag or notes. Bid To is the highest bid that still returns {DEFAULT_TIER}% (tiers: {BID_TIERS.join(', ')}%), from the comp value, rehab and costs on the property, rounded down to $1,000. The first-column dot is the Section 1 flag. FCL P is red when the foreclosing loan is not the 1st. T is the title flag: grey no title info, green clear to bid, red bad title. A purchased row turns green; other closed statuses turn red.</p>
       {pop && <AuctionPop row={pop} onClose={() => setPop(null)} onSaved={() => { setPop(null); void load(); }} />}
     </div>);
