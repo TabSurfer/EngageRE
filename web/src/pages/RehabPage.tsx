@@ -34,11 +34,14 @@ function Copy({ text }: { text: string }) {
   const go = (e: React.MouseEvent) => { e.stopPropagation(); void navigator.clipboard?.writeText(text).catch(() => undefined); setOk(true); setTimeout(() => setOk(false), 1300); };
   return <button className={'cp' + (ok ? ' ok' : '')} title="Copy folder name" onClick={go}>{ok ? 'Copied ✓' : 'Copy'}</button>;
 }
+interface Bid { id: string; code: string; scope: string | null; description: string; vendor_contact_id: string | null; vendor_other: string | null; amount: number; bid_date: string | null; status: 'requested' | 'received' | 'approved' | 'declined'; doc_url: string | null; notes: string | null; repair_id: string | null }
+const BSL: Record<Bid['status'], string> = { requested: 'Bid requested', received: 'Bid received', approved: 'Approved', declined: 'Not selected' };
 type Dlg = null
   | { kind: 'repair'; r: Repair | null }
   | { kind: 'adj'; r: Repair; x: Adj | null }
   | { kind: 'pay'; r: Repair; x: Pay | null }
-  | { kind: 'email' };
+  | { kind: 'email' }
+  | { kind: 'bid'; b: Bid | null };
 
 export default function RehabPage() {
   const { id } = useParams(); const [sp] = useSearchParams(); const wantRepair = sp.get('repair'); const [jumped, setJumped] = useState('');
@@ -53,6 +56,7 @@ export default function RehabPage() {
   const expand = (id: string) => { setOpen((o) => new Set(o).add(id)); setFocusId(id); };
   const toggle = (id: string) => setOpen((o) => { const c = new Set(o); if (c.has(id)) c.delete(id); else c.add(id); return c; });
   const [edit, setEdit] = useState(false); const [f, setF] = useState<Record<string, string>>({});
+  const [bids, setBids] = useState<Bid[]>([]);
   const [dlg, setDlg] = useState<Dlg>(null); const [df, setDf] = useState<Record<string, string | boolean>>({}); const [dwarn, setDwarn] = useState('');
   const [err, setErr] = useState('');
 
@@ -65,6 +69,7 @@ export default function RehabPage() {
       supabase.from('opportunities').select('label,est_rehab').eq('id', r.opportunity_id).maybeSingle(),
       supabase.from('repair_requests').select('*').eq('rehab_id', r.id).order('code'),
       supabase.from('contacts').select('id,name,kinds').order('name')]);
+    const bq = await supabase.from('repair_bids').select('*').eq('rehab_id', r.id).order('code'); setBids(bq.error ? [] : (bq.data ?? []) as Bid[]);
     setProp(p.data as never); setOpp(o.data as never); const reps2 = (rr.data ?? []) as Repair[]; setReps(reps2); setPeople((c.data ?? []) as Contact[]);
     const ids = reps2.map((x) => x.id);
     if (ids.length) {
@@ -120,7 +125,7 @@ export default function RehabPage() {
     return b !== 0 ? `Status can only be Complete - Inv Sent to Accounting when the balance is $0.00. Current balance: ${m2(b)} (approved ${m2(ap)} − paid ${m2(pd)}).` : '';
   };
   const saveDlg = async (andRepair = false) => {
-    if (!dlg || dlg.kind === 'email') return;
+    if (!dlg || dlg.kind === 'email' || dlg.kind === 'bid') return;
     if (dlg.kind === 'repair') {
       if (!String(df.desc).trim()) { setDwarn('Enter a description.'); return; }
       const prob = statusProblem(dlg.r, String(df.status), String(df.amt)); if (prob) { setDwarn(prob); return; }
@@ -140,6 +145,35 @@ export default function RehabPage() {
       if (ok) { const r = dlg.r; setDlg(null); if (andRepair) { const { data } = await supabase.from('repair_requests').select('*').eq('id', r.id).maybeSingle(); if (data) openRepair(data as Repair); } }
     }
   };
+  // ---- bids ----
+  const nextBid = () => 'BID-' + String(Math.max(0, ...bids.map((x) => Number(x.code.replace(/\D/g, '')) || 0)) + 1).padStart(4, '0');
+  const openBid = (b: Bid | null) => { setDf({ scope: b?.scope ?? '', desc: b?.description ?? '', vendor: b?.vendor_other ? OTHER_VENDOR : b?.vendor_contact_id ?? '', vendorOther: b?.vendor_other ?? '', amt: b && b.amount ? String(b.amount) : '', date: b?.bid_date ?? today(), status: b?.status ?? 'requested', link: b?.doc_url ?? '', notes: b?.notes ?? '' }); setDwarn(''); setDlg({ kind: 'bid', b }); };
+  const saveBid = async () => {
+    if (dlg?.kind !== 'bid') return;
+    if (!String(df.desc).trim()) { setDwarn('Enter a description of the work.'); return; }
+    if (df.status === 'received' && n(df.amt) <= 0) { setDwarn('A received bid needs the bid amount.'); return; }
+    if (df.link && !/^https?:\/\//i.test(String(df.link).trim())) { setDwarn('The bid link must start with https://'); return; }
+    const other = df.vendor === OTHER_VENDOR;
+    const row = { scope: String(df.scope).trim() || null, description: String(df.desc).trim(), vendor_contact_id: df.vendor && !other ? String(df.vendor) : null, vendor_other: other ? String(df.vendorOther).trim() || null : null, amount: n(df.amt), bid_date: String(df.date) || null, status: String(df.status), doc_url: String(df.link).trim() || null, notes: String(df.notes).trim() || null, updated_at: new Date().toISOString() };
+    if (dlg.b) { if (await run(supabase.from('repair_bids').update(row).eq('id', dlg.b.id))) setDlg(null); return; }
+    const code = nextBid();
+    if (!(await run(supabase.from('repair_bids').insert({ ...row, rehab_id: rh!.id, code })))) return;
+    if (row.doc_url) await supabase.from('documents').insert({ property_id: rh!.property_id, opportunity_id: rh!.opportunity_id, name: `Bid – ${row.description} (${code})`, url: row.doc_url, doc_type: 'Bid' });
+    setDlg(null);
+  };
+  // approving a bid creates the repair, carries the vendor, description and amount over, and marks the other bids for the same job as not selected
+  const approveBid = async (b: Bid) => {
+    if (n(b.amount) <= 0) { setErr('Enter the bid amount before approving it.'); return; }
+    if (!window.confirm(`Approve ${b.code} for ${m2(n(b.amount))} and create a new repair?${b.scope ? ' Other bids for "' + b.scope + '" will be marked Not selected.' : ''}`)) return;
+    const { data, error } = await supabase.from('repair_requests').insert({ rehab_id: rh!.id, code: nextCode(), description: b.description, vendor_contact_id: b.vendor_contact_id, vendor_other: b.vendor_other, status: 'requested', approved_amount: n(b.amount), initial_request_date: today(), notes: `Created from ${b.code}.${b.notes ? ' ' + b.notes : ''}` }).select('id').single();
+    if (error) { setErr(error.message); return; }
+    const rid = (data as { id: string }).id;
+    await supabase.from('repair_bids').update({ status: 'approved', repair_id: rid, updated_at: new Date().toISOString() }).eq('id', b.id);
+    if (b.scope) await supabase.from('repair_bids').update({ status: 'declined', updated_at: new Date().toISOString() }).eq('rehab_id', rh!.id).eq('scope', b.scope).in('status', ['requested', 'received']).neq('id', b.id);
+    await load(); expand(rid);
+  };
+  const setBidStatus = (b: Bid, st: Bid['status']) => void run(supabase.from('repair_bids').update({ status: st, updated_at: new Date().toISOString() }).eq('id', b.id));
+  const delBid = (b: Bid) => { if (window.confirm(`Delete ${b.code}? A repair already created from it is not deleted.`)) void run(supabase.from('repair_bids').delete().eq('id', b.id)); };
   const openEmail = () => { setDf({ vendor: '', vendorOther: '', from: '', date: today(), subject: '', desc: '', amt: '', link: '', body: '' }); setDwarn(''); setDlg({ kind: 'email' }); };
   // if the sender's address is already in the CRM, pick that vendor for them
   const matchSender = async () => {
@@ -208,6 +242,23 @@ export default function RehabPage() {
       </div>
       <div className="card pad"><b>Rehab notes for listing agent</b><p>{rh.notes_for_listing_agent || <span className="hint">None yet. Add them with Edit rehab; they show on the Listing page.</span>}</p></div>
 
+      <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>Bids</h3><span className="rtag bid">{bids.length}</span>{bids.some((x) => x.status === 'requested' || x.status === 'received') && <span className="hint">Outstanding {m2(bids.filter((x) => x.status === 'requested' || x.status === 'received').reduce((a, x) => a + n(x.amount), 0))} · not counted as approved until a bid is approved</span>}<span style={{ flex: 1 }} /><button className="rbtn sm pri" onClick={() => openBid(null)}>+ Add bid</button></div>
+      {bids.length > 0 && <div className="card pad" style={{ padding: 0 }}>{(() => { const sorted = [...bids].sort((a, b) => (a.scope ? 0 : 1) - (b.scope ? 0 : 1) || (a.scope ?? '').localeCompare(b.scope ?? '') || a.code.localeCompare(b.code)); const live = (x: Bid) => x.status === 'requested' || x.status === 'received'; const low = (x: Bid) => !!x.scope && live(x) && n(x.amount) > 0 && bids.filter((y) => y.scope === x.scope && live(y) && n(y.amount) > 0).length > 1 && n(x.amount) === Math.min(...bids.filter((y) => y.scope === x.scope && live(y) && n(y.amount) > 0).map((y) => n(y.amount)));
+        return sorted.map((x, i) => <div key={x.id}>
+          {x.scope && sorted[i - 1]?.scope !== x.scope && <div className="lbl" style={{ padding: '8px 14px 2px', background: '#F4F7FC' }}>Job: {x.scope} · {bids.filter((y) => y.scope === x.scope).length} {bids.filter((y) => y.scope === x.scope).length === 1 ? 'bid' : 'bids to compare'}</div>}
+          <div style={{ display: 'grid', gridTemplateColumns: '84px minmax(0,1.6fr) minmax(0,1fr) 110px 100px 120px auto', gap: 10, alignItems: 'center', padding: '8px 14px', borderTop: '1px solid #E8ECF4', opacity: x.status === 'declined' ? .6 : 1 }}>
+            <b>{x.code}</b><span style={{ overflowWrap: 'anywhere' }}>{x.description}{x.notes ? <span className="hint"> · {x.notes.slice(0, 80)}</span> : null}</span><span>{vname({ vendor_contact_id: x.vendor_contact_id, vendor_other: x.vendor_other } as Repair) || '—'}</span>
+            <span className="num"><b>{n(x.amount) ? m2(n(x.amount)) : '—'}</b>{low(x) && <span className="rtag ok" style={{ marginLeft: 6 }}>Lowest</span>}</span><span className="hint">{x.bid_date ? fd(x.bid_date) : ''}</span>
+            <span><span className={'rtag ' + (x.status === 'approved' ? 'ok' : x.status === 'declined' ? '' : 'wait')}>{BSL[x.status]}</span></span>
+            <span className="ra" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+              {x.doc_url && <a className="rbtn sm" href={x.doc_url} target="_blank" rel="noopener noreferrer">Bid file</a>}
+              {x.status === 'requested' && <button className="rbtn sm" onClick={() => openBid({ ...x, status: 'received' })}>Received</button>}
+              {live(x) && <button className="rbtn sm pri" onClick={() => void approveBid(x)}>Approve</button>}
+              {live(x) && <button className="rbtn sm" onClick={() => setBidStatus(x, 'declined')}>Decline</button>}
+              {x.status === 'approved' && x.repair_id && <button className="rbtn sm" onClick={() => expand(x.repair_id!)}>Go to {reps.find((r) => r.id === x.repair_id)?.code ?? 'repair'}</button>}
+              <button className="rbtn sm" onClick={() => openBid(x)}>Edit</button><button className="rbtn sm" onClick={() => delBid(x)}>Delete</button></span></div></div>); })()}</div>}
+      {!bids.length && <div className="hint">No bids yet. Use + Add bid for a quote you want to compare before it becomes a repair.</div>}
+
       <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>Repairs in progress / Tasks</h3><span className="rtag bid">{reps.length}</span><button className="rbtn sm" onClick={() => setOpen(new Set(reps.map((x) => x.id)))}>View all</button><button className="rbtn sm" onClick={() => setOpen(new Set())}>Collapse all</button><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={openEmail}>+ Log vendor email</button><button className="rbtn pri sm" onClick={() => openRepair(null)}>+ New repair</button></div>
       {reps.length > 0 && <div className="subh hd lbl"><span /><span>Repair</span><span>Description · vendor</span><span>Status</span><span className="num">Approved</span><span className="num">Paid</span><span className="num">Balance</span><span /></div>}
       {reps.map((x) => {
@@ -252,8 +303,17 @@ export default function RehabPage() {
       <p className="hint">Scope planned in Section 6 is copied in at purchase. Payments here are not yet posted to Accounting; that arrives with the Accounting release.</p>
 
       {dlg && <div className="rp-modal" onClick={() => setDlg(null)}><div className="box" onClick={(e) => e.stopPropagation()}>
-        <div className="dh">{dlg.kind === 'email' ? 'Log vendor email' : dlg.kind === 'repair' ? (dlg.r ? 'Edit ' + dlg.r.code : 'New repair in progress') : dlg.kind === 'adj' ? (dlg.x ? 'Edit ' + aId(dlg.x) : 'New adjustment – ' + dlg.r.code) : (dlg.x ? 'Edit ' + pId(dlg.x) : 'New payment / draw – ' + dlg.r.code)}</div>
+        <div className="dh">{dlg.kind === 'bid' ? (dlg.b ? 'Edit ' + dlg.b.code : 'New bid') : dlg.kind === 'email' ? 'Log vendor email' : dlg.kind === 'repair' ? (dlg.r ? 'Edit ' + dlg.r.code : 'New repair in progress') : dlg.kind === 'adj' ? (dlg.x ? 'Edit ' + aId(dlg.x) : 'New adjustment – ' + dlg.r.code) : (dlg.x ? 'Edit ' + pId(dlg.x) : 'New payment / draw – ' + dlg.r.code)}</div>
         <div className="db">
+          {dlg.kind === 'bid' && <>
+            <div className="full note" style={{ margin: 0 }}>A bid is a quote. Approve it later to create a repair with the same vendor, description and amount. Give bids for the same job the same <b>Job / scope</b> so they show side by side.</div>
+            {inp('scope', 'Job / scope (optional, e.g. Pool resurfacing)', 'text', 'full')}{inp('desc', 'Description of the work', 'text', 'full')}
+            <label>Vendor<CrmSelect kind="contact" tags={VENDOR_TAGS} county={prop?.county ?? ''} allowOther value={String(df.vendor ?? '')} onChange={(v) => setD('vendor', v)} onCreated={() => void load()} /></label>
+            {df.vendor === OTHER_VENDOR ? inp('vendorOther', 'Vendor name (not in CRM)') : <span />}
+            {inp('amt', 'Bid amount', 'number')}{inp('date', 'Bid date', 'date')}
+            <label>Status<select value={String(df.status)} onChange={(e) => setD('status', e.target.value)}><option value="requested">Bid requested</option><option value="received">Bid received</option>{dlg.b && dlg.b.status !== 'requested' && dlg.b.status !== 'received' && <option value={dlg.b.status}>{BSL[dlg.b.status]}</option>}</select></label>
+            {inp('link', 'Bid file link (https://…)')}
+            <label className="full upd">Notes<textarea value={String(df.notes)} onChange={(e) => setD('notes', e.target.value)} /></label></>}
           {dlg.kind === 'email' && <><div className="full note" style={{ margin: 0 }}>Saves a <b>Pending repair</b> with the amount, files the invoice link under Attachments, and adds a note with the email details. Approve it later to open the payment form.</div>
             <label className="full">Sender (name or email)<input value={String(df.from ?? '')} onChange={(e) => setD('from', e.target.value)} onBlur={() => void matchSender()} /></label>{inp('date', 'Date of email', 'date')}{inp('subject', 'Subject')}
             {inp('desc', 'Description (e.g. Trash out)', 'text', 'full')}
@@ -281,7 +341,7 @@ export default function RehabPage() {
         </div>
         <div className="df"><button className="rbtn sm" onClick={() => setDlg(null)}>Cancel</button>
           {dlg.kind === 'pay' && <button className="rbtn sm" onClick={() => void saveDlg(true)}>Save &amp; edit repair</button>}
-          <button className="rbtn sm pri" onClick={() => void (dlg.kind === 'email' ? saveEmail() : saveDlg())}>Save</button></div>
+          <button className="rbtn sm pri" onClick={() => void (dlg.kind === 'bid' ? saveBid() : dlg.kind === 'email' ? saveEmail() : saveDlg())}>Save</button></div>
       </div></div>}
     </div>);
 }
