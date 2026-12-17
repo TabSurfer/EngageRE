@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
@@ -61,7 +61,7 @@ export default function PropertyPage() {
   const [err, setErr] = useState('');
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState<Record<string, string>>({});
-  const nav = (useLocation().state ?? {}) as { from?: string; fromLabel?: string; opp?: string };
+  const nav = (useLocation().state ?? {}) as { from?: string; fromLabel?: string; opp?: string; section?: string };
   const [sel, setSel] = useState(nav.opp ?? '');
   const [newOpp, setNewOpp] = useState(false);
   const [pop, setPop] = useState(false);
@@ -88,6 +88,10 @@ export default function PropertyPage() {
     if (ids.length) { const r = await supabase.from('opportunity_contacts').select('*').in('opportunity_id', ids).order('sort'); setOcs((r.data ?? []) as OC[]); } else setOcs([]);
   }, [id]);
   useEffect(() => { void load(); }, [load]);
+  // a mention that points at a section opens the property scrolled there; every property you open is remembered for the Recently viewed list on Today
+  const scrolled = useRef(false);
+  useEffect(() => { if (!p || !nav.section || scrolled.current) return; scrolled.current = true; setTimeout(() => document.getElementById(nav.section!)?.scrollIntoView({ behavior: 'smooth' }), 300); }, [p]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!p) return; try { const k = 'engage.recent', a = JSON.parse(localStorage.getItem(k) ?? '[]') as { id: string; a: string; t: number }[]; localStorage.setItem(k, JSON.stringify([{ id: p.id, a: `${p.street}, ${p.city}`, t: Date.now() }, ...a.filter((x) => x.id !== p.id)].slice(0, 15))); } catch { /* ignore */ } }, [p?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     void supabase.from('list_items').select('kind,value').in('kind', ['county', 'lost_reason', 'document_type']).order('sort').then(({ data }) => {
       const by = (k: string) => (data ?? []).filter((i) => i.kind === k).map((i) => i.value as string);
@@ -185,7 +189,7 @@ export default function PropertyPage() {
       <div className="pp">
 
       {/* SECTION 1: status flag, special notes, opportunity selector, summary bar */}
-      <div className="sec" style={{ position: 'relative', zIndex: 8 }}>
+      <div className="sec" id="sec1" style={{ position: 'relative', zIndex: 8 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 20px', padding: '10px 16px', borderBottom: '1px solid #E1E6F0' }}>
           <span className="no">1</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="lbl">Status flag</span><span className="tagx" style={{ background: flag[1], color: '#0F172A', fontSize: 12, padding: '4px 11px' }}><span style={{ width: 8, height: 8, borderRadius: '50%', background: flag[2] }} />{flag[0]}</span></div>
@@ -350,6 +354,7 @@ export default function PropertyPage() {
         onAddDoc={(d) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...d }))} />
       {finOpen && cur && <CostsFinancing oppId={cur.id} label={cur.label} isNts={isNts} prop={d as Record<string, unknown>} opp={oppD} onClose={() => setFinOpen(false)} onSaved={() => void load()} />}
       {/* SECTION 3: opportunity and contacts */}
+      <div id="sec3" />
       {cur ? <OppSection o={cur} contacts={ocs.filter((c) => c.opportunity_id === cur.id)} lost={lost} owner={people[(cur as unknown as { owner_id: string }).owner_id] ?? ''}
           onLost={(r) => op(() => supabase.rpc('mark_lost', { p_opportunity: cur.id, p_reason: r }))}
 reload={() => void load()} />
@@ -379,7 +384,7 @@ reload={() => void load()} />
         </div></div>}
 
       {/* SECTION 6: activity and records */}
-      <div className="sec">
+      <div className="sec" id="sec6">
         <div className="sech" style={{ paddingBottom: 0, borderBottom: 'none' }}><span className="no">6</span><b>Activity &amp; records</b></div>
         <div style={{ display: 'flex', gap: 2, borderBottom: '1px solid #DDE3EE', padding: '0 12px' }}>
           {([['rehab', 'Rehab'], ['sales', 'Sales'], ['notes', `Notes (${notesO.length})`], ['docs', `Documents & photo links (${docsO.length})`], ['drives', `Drive Log (${drivesO.length})`]] as const).map(([k, l]) => <button key={k} className={'stab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>
