@@ -8,6 +8,7 @@ import QuickContact from '../components/QuickContact';
 import { QuickLinksBar } from '../components/QuickLinks';
 import CrmSelect from '../components/CrmSelect';
 import ListingDocs from '../components/ListingDocs';
+import PreListStage from '../components/PreListStage';
 import ListingEscrow, { type EscData } from '../components/ListingEscrow';
 
 const OSL: Record<string, string> = { new: 'New Offer', countered: 'Countered', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', withdrawn: 'Withdrawn' };
@@ -291,20 +292,7 @@ export default function ListingPage() {
         <div className="row wrap"><b style={{ fontSize: 17 }}>Listing Information</b><span className="tag">Agent workspace</span><span className="hint">Section 6 · Sales</span><span className="grow" />
           <button className="btn" onClick={() => setNoteTick((x) => x + 1)}>New note</button><button className="btn pri" onClick={() => startEdit('ld')}>Edit listing</button></div>
         <div className="row wrap"><b>{addr}</b><span className="tag">{offSt || LST[l.status]}</span></div>
-        {(() => {
-          // the stage between purchase and listing: Eviction, Rehab or Hold, with its end date and a countdown to listing
-          const hist = ((opp?.data?.trk as { hist?: Record<string, { start?: string; end?: string; status?: string }> } | undefined)?.hist ?? {});
-          const items: { k: string; st: string; end: string; lab: string; link?: string }[] = [];
-          if (rehab && (rehab.start || rehab.orig || rehab.ext || rehab.done)) items.push({ k: 'Rehab', st: rehab.done ? 'Done' : rehab.start ? 'In progress' : 'Not started', end: rehab.done ?? rehab.ext ?? rehab.orig ?? '', lab: rehab.done ? 'Completed' : rehab.ext ? 'Extended to' : 'Original end', link: `/rehabs/${rehab.id}` });
-          for (const k of ['Eviction', 'Hold']) { const h = hist[k]; if (!h || (!h.start && !h.end)) continue; const st = h.status && h.status !== 'Auto' ? h.status : h.end ? 'Done' : h.start ? 'In progress' : 'Not started'; items.push({ k, st, end: h.end ?? '', lab: st === 'Done' ? 'Completed' : 'Est. end' }); }
-          return <div className="row wrap" style={{ gap: 10, alignItems: 'center' }}><span className="hint">Purchased {opp?.purchase_date ? fmtDate(opp.purchase_date) : ''} →</span>
-            {!items.length && <span className="hint">no Eviction, Rehab or Hold stage set</span>}
-            {items.map((x) => { const live = x.st !== 'Done' && !!x.end, left = live ? dd(today(), x.end) : null, flag = left !== null && left <= 7;
-              return <span key={x.k} className="row" style={{ gap: 8, border: '1px solid ' + (flag ? '#F4B4AE' : '#E7EBF3'), background: flag ? '#FEF3F2' : '#fff', borderRadius: 8, padding: '4px 10px' }}>
-                {x.link ? <Link to={x.link}><b>{x.k}</b></Link> : <b>{x.k}</b>}<span className={'tag' + (x.st === 'Done' ? ' st-purchased' : '')}>{x.st}</span>
-                {x.end && <span className="hint">{x.lab} {fmtDate(x.end)}</span>}
-                {left !== null && <span>Est. days to list <b style={flag ? { color: '#B42318' } : undefined}>{left}</b>{flag && <b style={{ color: '#B42318' }} title="One week or less (or past due)"> ⚑</b>}</span>}</span>; })}</div>;
-        })()}
+        <PreListStage purchaseDate={opp?.purchase_date} data={opp?.data} rehab={rehab ? { id: rehab.id, start_date: rehab.start, orig_end_date: rehab.orig, ext_end_date: rehab.ext, actual_end_date: rehab.done } : null} />
         <div className="row wrap"><div className="lpipe">{STAGES.map((s2, i) => { const on = l.status === s2, done = STAGES.indexOf(l.status as (typeof STAGES)[number]) > i; return <div key={s2} className={'st' + (done ? ' done' : on ? ' on' : '')} onClick={() => void setStage(s2)}>{done ? '✓ ' : ''}{LST[s2]}{(() => { const dt = s2 === 'active' ? l.list_date : s2 === 'pending' ? l.pending_date : s2 === 'closed' ? l.actual_coe : null; return dt && (done || on) ? <div style={{ fontSize: 10.5, fontWeight: 400 }}>{fmtDate(dt)}</div> : null; })()}</div>; })}</div>
           {OFFS.map((s2) => <button key={s2} className={'chip' + (offSt === s2 ? ' on' : '')} style={offSt === s2 ? { background: '#FEECEB', borderColor: '#F4B4AE', color: '#B42318' } : undefined} onClick={() => void setOff(offSt === s2 ? '' : s2)}>{s2}</button>)}</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 10 }}>
