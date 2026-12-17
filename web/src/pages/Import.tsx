@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { displayName } from '../lib/types';
 import { parseCsv } from '../lib/csv';
+import { fcOf, t24, type Fc } from '../lib/nts';
+import { localToday } from '../lib/dates';
 
 // Where each piece of a row goes. Property fields are columns on the property; data fields live in the property's profile (Section 2).
 type FieldKey = 'radar_id' | 'apn' | 'street' | 'city' | 'state' | 'zip' | 'county' | 'owner_name' | 'use' | 'sqft' | 'lot' | 'built' | 'beds' | 'baths' | 'stories' | 'garage' | 'pool' | 'legal' | 'lastXfer' | 'xferAmt' | 'taxVal' | 'taxYr' | 'ownerOcc' | 'radarVal' | 'radarEquity' | 'radarListed' | 'radarListPrice' | 'radarDom' | 'rooms';
@@ -50,26 +52,33 @@ R-90801,9201-040-17,3105 Mesa Dr,Lake Elsinore,CA,92530,Riverside,SFR,4,3,2100,2
 ,,,,,,,,,,,,,,,,,,
 "Data provided by Property Radar. Values are estimates and are not appraisals."
 `;
+// Property Radar foreclosure columns -> the NTS opportunity's Section 3 fields. Radar is the source for sale date, time, place and bids.
+const NTS_COLS: [keyof Fc, string][] = [['saleNo', 'TS Number'], ['saleDate', 'Sale Date'], ['saleTime', 'Sale Time'], ['place', 'Sale Place'], ['trustee', 'Trustee'], ['trusteePh', 'Trustee Phone'], ['loanPos', 'FCL Loan Position'],
+  ['openBid', 'Published Bid'], ['winBid', 'Winning Bid $'], ['bene', 'FCL Lender'], ['defAmt', 'Default Amt'], ['trustor', 'Owner']];
+const NTS_ALT: Partial<Record<keyof Fc, string>> = { openBid: 'Opening Bid $', minBid: '1st Amount' };
 const normA = (a: string) => a.toUpperCase().replace(/[.,#]/g, ' ').replace(/\s+/g, ' ').trim();
 const normApn = (a: string) => a.toLowerCase().replace(/[^a-z0-9]/g, '');
 const iso = (v: string) => { const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : v; };
 
 interface Existing { id: string; street: string; city: string; zip: string | null; owner_name: string | null; apn: string | null; radar_id: string | null; data: Record<string, string> | null }
 type Kind = 'new' | 'upd' | 'dup' | 'review' | 'blocked';
-interface RowR { n: number; v: Partial<Record<FieldKey, string>>; kind: Kind; why: string; match?: Existing; inc: boolean }
+type NtsKind = 'new' | 'upd' | 'same' | 'past' | 'none';
+interface RowR { n: number; v: Partial<Record<FieldKey, string>>; kind: Kind; why: string; match?: Existing; inc: boolean; nts?: Fc; ntsKind?: NtsKind; extra?: Fc[] }
+interface NtsLite { id: string; property_id: string; label: string; outcome: string; data: Record<string, unknown> | null }
 interface Hist { id: string; source: string; file_name: string | null; created_at: string; created_by: string | null; new_count: number; updated_count: number; skipped_count: number }
 const TAG: Record<Kind, [string, string]> = { new: ['New', '#E6F6EC'], upd: ['Update', '#E6ECFA'], dup: ['Duplicate in file', '#EEF1F6'], review: ['Needs review', '#FFF6DB'], blocked: ['Cannot import', '#FEECEB'] };
 
 export default function Import() {
-  const [source, setSource] = useState<'radar' | 'other'>('radar');
+  const [source, setSource] = useState<'radar' | 'crr' | 'auction' | 'other'>('radar');
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [fileName, setFileName] = useState(''); const [err, setErr] = useState('');
   const [grid, setGrid] = useState<string[][]>([]); const [map, setMap] = useState<Partial<Record<FieldKey, string>>>({}); 
   const [rows, setRows] = useState<RowR[]>([]); const [noAddr, setNoAddr] = useState(0);
   const [counties, setCounties] = useState<string[]>([]); const [existing, setExisting] = useState<Existing[]>([]);
-  const [tab, setTab] = useState<Kind | 'all'>('all'); const [busy, setBusy] = useState(''); const [done, setDone] = useState<{ added: string[]; updated: string[]; unchanged: string[]; failed: string[] } | null>(null);
+  const [tab, setTab] = useState<Kind | 'all'>('all'); const [busy, setBusy] = useState(''); const [done, setDone] = useState<{ added: string[]; updated: string[]; unchanged: string[]; failed: string[]; ntsNew: string[]; ntsUpd: string[] } | null>(null);
   const [hist, setHist] = useState<Hist[]>([]); const [people, setPeople] = useState<Record<string, string>>({});
   const file = useRef<HTMLInputElement>(null);
+  const [ntsLite, setNtsLite] = useState<NtsLite[]>([]);
 
   const loadHist = useCallback(async () => {
     const [h, p] = await Promise.all([supabase.from('import_runs').select('*').order('created_at', { ascending: false }).limit(10), supabase.from('profiles').select('id,email,full_name')]);
@@ -96,26 +105,51 @@ export default function Import() {
     const ex = await supabase.from('properties').select('id,street,city,zip,owner_name,apn,radar_id,data');
     if (ex.error) { setBusy(''); setErr(ex.error.message); return; }
     const E = (ex.data ?? []) as Existing[]; setExisting(E);
+    const nts: NtsLite[] = []; let ntsErr = '';
+    if (source === 'radar' && g[0].some((x) => x.trim() === 'TS Number')) for (let a = 0; a < 20000; a += 1000) {
+      const q = await supabase.from('opportunities').select('id,property_id,label,outcome,data').eq('type', 'nts').order('created_at').range(a, a + 999);
+      if (q.error) { ntsErr = q.error.message; break; } nts.push(...((q.data ?? []) as NtsLite[])); if ((q.data ?? []).length < 1000) break;
+    }
+    if (ntsErr) { setBusy(''); setErr(ntsErr); return; }
+    setNtsLite(nts);
     const h = g[0].map((x) => x.trim()); const get = (r: string[], k: FieldKey) => { const col = m[k]; const i = col ? h.indexOf(col) : -1; return i >= 0 ? (r[i] ?? '').trim() : ''; };
     const byRadar = new Map(E.filter((e) => e.radar_id).map((e) => [e.radar_id!, e])); const byApn = new Map(E.filter((e) => e.apn).map((e) => [normApn(e.apn!), e])); const byAddr = new Map(E.map((e) => [normA(e.street) + '|' + normA(e.city), e]));
-    const seen = new Set<string>(); const out: RowR[] = []; let na = 0;
+    const seen = new Map<string, number>(); const out: RowR[] = []; let na = 0;
     g.slice(1).forEach((r, i) => {
       const v: Partial<Record<FieldKey, string>> = {}; FIELDS.forEach((f) => { let x = get(r, f.k); if (x) { if (MONEY.includes(f.k)) x = x.replace(/[$,]/g, ''); if (f.k === 'lastXfer') x = iso(x); v[f.k] = x; } });
       if (!v.street) { na++; return; }
       if (v.county) { const c = v.county.replace(/\s+county$/i, '').trim().toLowerCase(); const hit = counties.find((x) => x.toLowerCase() === c || x.toLowerCase().replace(/\s+county$/, '') === c); if (hit) v.county = hit; }
       if (v.state) v.state = v.state.trim().toUpperCase();
       const rid = v.radar_id ?? '', apn = v.apn ? normApn(v.apn) : ''; const ak = normA(v.street) + '|' + normA(v.city ?? '');
-      let kind: Kind = 'new', why = 'Not in the system yet'; let match: Existing | undefined;
+      let kind: Kind = 'new', why = 'Not in the system yet'; let match: Existing | undefined; let dupOf: number | undefined;
       const key = rid || apn || ak;
-      if (seen.has(key)) { kind = 'dup'; why = 'Same property appears earlier in this file'; }
+      if (seen.has(key)) { kind = 'dup'; why = 'Same property appears earlier in this file'; dupOf = seen.get(key); }
       else if (rid && byRadar.has(rid)) { kind = 'upd'; match = byRadar.get(rid); why = 'Already in the system (matched on Radar ID). Missing data will be filled in; existing data is kept.'; }
       else if (apn && byApn.has(apn)) { kind = 'upd'; match = byApn.get(apn); why = 'Already in the system (matched on APN). Missing data will be filled in; existing data is kept.'; }
       else if (byAddr.has(ak)) { kind = 'upd'; match = byAddr.get(ak); why = 'Already in the system (matched on address). Missing data will be filled in; existing data is kept.'; }
       else if (!v.city) { kind = 'blocked'; why = 'No city'; }
       else if (!v.county || !counties.includes(v.county)) { kind = 'blocked'; why = v.county ? `County "${v.county}" is not in the Settings county list` : 'No county in the file'; }
       else if (!rid && !apn) { kind = 'review'; why = 'No Radar ID or APN, so it cannot be matched. Include it to add it as new.'; }
-      seen.add(key);
-      out.push({ n: i + 2, v, kind, why, match, inc: kind === 'new' || kind === 'upd' });
+      if (!seen.has(key)) seen.set(key, out.length);
+      // foreclosure columns -> NTS opportunity (Property Radar files only)
+      let ntsF: Fc | undefined; let ntsKind: NtsKind = 'none';
+      if (source === 'radar' && h.includes('TS Number')) {
+        const col = (name: string) => { const x = h.indexOf(name); return x >= 0 ? (r[x] ?? '').trim() : ''; };
+        const f: Fc = {}; NTS_COLS.forEach(([k, name]) => { const x = col(name); if (x) (f as Record<string, string>)[k] = x; });
+        (Object.keys(NTS_ALT) as (keyof Fc)[]).forEach((k) => { if (!(f as Record<string, string>)[k]) { const x = col(NTS_ALT[k]!); if (x) (f as Record<string, string>)[k] = x; } });
+        const loan = col('FCL Loan Amt') || col('1st Amount'); if (loan) f.minBid = loan;
+        ['minBid', 'openBid', 'winBid', 'defAmt'].forEach((k) => { const x = (f as Record<string, string>)[k]; if (x) (f as Record<string, string>)[k] = x.replace(/[$,]/g, ''); });
+        if (f.saleDate) f.saleDate = iso(f.saleDate); if (f.saleTime) f.saleTime = t24(f.saleTime);
+        if (f.bene && /^no lender/i.test(f.bene)) delete f.bene;
+        const fcl = col('Foreclosure?'); const isFcl = !h.includes('Foreclosure?') || /^(1|y|yes|true)$/i.test(fcl) || col('FCL Stage').toLowerCase() === 'auction';
+        if (f.saleNo && f.saleDate && isFcl) {
+          ntsF = f; const have = match ? nts.find((o) => o.property_id === match!.id && fcOf(o.data).saleNo === f.saleNo) : undefined;
+          ntsKind = have ? 'upd' : f.saleDate >= localToday() ? 'new' : 'past';
+        }
+      }
+      // a second row for the same property with a different TS Number is a second NTS on that property
+      if (kind === 'dup' && ntsF && dupOf !== undefined && out[dupOf].nts?.saleNo !== ntsF.saleNo) { out[dupOf].extra = [...(out[dupOf].extra ?? []), ntsF]; why = 'Same property as an earlier row. Its sale (TS ' + ntsF.saleNo + ') is added as a second NTS on that property.'; }
+      out.push({ n: i + 2, v, kind, why, match, inc: kind === 'new' || kind === 'upd', nts: kind === 'dup' ? undefined : ntsF, ntsKind: kind === 'dup' ? 'none' : ntsKind });
     });
     setRows(out); setNoAddr(na); setStep(2); setTab('all'); setBusy('');
   }
@@ -125,7 +159,8 @@ export default function Import() {
   const toDo = rows.filter((r) => r.inc && r.kind !== 'dup' && r.kind !== 'blocked');
 
   async function run() {
-    setBusy('Importing…'); setErr(''); const added: string[] = [], updated: string[] = [], unchanged: string[] = [], failed: string[] = [];
+    setBusy('Importing…'); setErr(''); const added: string[] = [], updated: string[] = [], unchanged: string[] = [], failed: string[] = [], ntsNew: string[] = [], ntsUpd: string[] = [];
+    const lite = ntsLite.slice();
     // Fills in what is missing. Anything already on the record is left alone.
     const patchFor = (r: RowR, cur: Existing | null) => {
       const have: Record<string, string> = { ...(cur?.data ?? {}) }; const data: Record<string, string> = {}; let changed = false;
@@ -146,13 +181,34 @@ export default function Import() {
       return { changed: changed || Object.keys(col).length > 0, patch: { ...col, ...(changed ? { data: { ...have, ...data } } : {}) } };
     };
     const clean = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined));
+    // An NTS is matched on its TS Number. The same TS Number updates the sale (a changed date keeps the old one in the history);
+    // a new TS Number on a property makes the next NTS. A sale date already in the past is not created, so the Update List stays about real sales.
+    async function upsertNts(r: RowR, pid: string, a: string) {
+      for (const n of ([r.nts, ...(r.extra ?? [])].filter(Boolean) as Fc[]).sort((x, y) => (x.saleDate ?? '') < (y.saleDate ?? '') ? -1 : 1)) await upsertOne(n, pid, a);
+    }
+    async function upsertOne(n: Fc, pid: string, a: string) {
+      if (!n.saleNo) return;
+      const mine = lite.filter((o) => o.property_id === pid), hit = mine.find((o) => fcOf(o.data).saleNo === n.saleNo);
+      if (hit) {
+        const cur = fcOf(hit.data), next: Fc = { ...cur }; (Object.keys(n) as (keyof Fc)[]).forEach((k) => { if (k !== 'hist' && n[k]) (next as Record<string, unknown>)[k] = n[k]; });
+        if (n.saleDate && cur.saleDate && (n.saleDate !== cur.saleDate || (n.saleTime && n.saleTime !== t24(cur.saleTime)))) next.hist = [...(cur.hist ?? []), { d: cur.saleDate, t: cur.saleTime, at: localToday() }];
+        if (n.openBid && n.openBid !== cur.openBid) next.openBidDate = localToday();
+        if (JSON.stringify(next) === JSON.stringify(cur)) return;
+        const e = await supabase.from('opportunities').update({ data: { ...(hit.data ?? {}), fc: next } }).eq('id', hit.id); if (e.error) throw e.error; hit.data = { ...(hit.data ?? {}), fc: next }; ntsUpd.push(a); return;
+      }
+      if ((n.saleDate ?? '') < localToday()) return;
+      const label = `NTS ${mine.length + 1}`; const f: Fc = { ...n, ...(n.openBid ? { openBidDate: localToday() } : {}) };
+      const ins = await supabase.from('opportunities').insert({ property_id: pid, type: 'nts', label, lead_source: 'Trustee sale (NTS)', data: { fc: f } }).select('id,property_id,label,outcome,data').single();
+      if (ins.error) throw ins.error; lite.push(ins.data as NtsLite); ntsNew.push(`${a} (${label}, sale ${n.saleDate})`);
+    }
     let i = 0, finished = 0;
     async function one(r: RowR) {
       const a = `${r.v.street}, ${r.v.city}`;
       try {
         if (r.match) {
-          const pf = patchFor(r, r.match); if (!pf.changed) { unchanged.push(a); return; }
-          const e = await supabase.from('properties').update(clean(pf.patch)).eq('id', r.match.id); if (e.error) throw e.error; updated.push(a); return;
+          const pf = patchFor(r, r.match);
+          if (pf.changed) { const e = await supabase.from('properties').update(clean(pf.patch)).eq('id', r.match.id); if (e.error) throw e.error; updated.push(a); } else unchanged.push(a);
+          await upsertNts(r, r.match.id, a); return;
         }
         const res = await supabase.rpc('add_property', { p_street: r.v.street, p_city: r.v.city, p_state: r.v.state || 'CA', p_zip: r.v.zip || null, p_apn: r.v.apn || null, p_owner: r.v.owner_name || null, p_county: r.v.county });
         if (res.error) throw res.error;
@@ -161,12 +217,13 @@ export default function Import() {
         const pf = patchFor(r, cur);
         if (pf.changed) { const e = await supabase.from('properties').update(clean(pf.patch)).eq('id', out.property_id); if (e.error) throw e.error; }
         if (out.status === 'exists') (pf.changed ? updated : unchanged).push(a); else added.push(a);
+        await upsertNts(r, out.property_id, a);
       } catch (x) { failed.push(`${a}: ${(x as { message?: string }).message ?? 'failed'}`); }
     }
     const queue = toDo.slice(); const worker = async () => { while (i < queue.length) { const r = queue[i++]; await one(r); finished++; setBusy(`Importing ${finished} of ${queue.length}…`); } };
     await Promise.all([worker(), worker(), worker(), worker()]);
-    await supabase.from('import_runs').insert({ source: source === 'radar' ? 'Property Radar' : 'CSV', file_name: fileName, new_count: added.length, updated_count: updated.length, skipped_count: rows.length - toDo.length + failed.length });
-    setDone({ added, updated, unchanged, failed }); setStep(3); setBusy(''); void loadHist();
+    await supabase.from('import_runs').insert({ source: source === 'radar' ? 'Property Radar' : source === 'crr' ? 'County Records Research' : source === 'auction' ? 'Auction.com' : 'CSV', file_name: fileName, new_count: added.length, updated_count: updated.length, skipped_count: rows.length - toDo.length + failed.length });
+    setDone({ added, updated, unchanged, failed, ntsNew, ntsUpd }); setStep(3); setBusy(''); void loadHist();
   }
   const reset = () => { setStep(1); setGrid([]); setRows([]); setFileName(''); setDone(null); setErr(''); setMap({}); if (file.current) file.current.value = ''; };
 
@@ -179,12 +236,13 @@ export default function Import() {
       {err && <p className="err">{err}</p>}
 
       {step === 1 && <div className="card pad stack">
-        <div className="row"><b>Source</b><button className={'chip' + (source === 'radar' ? ' on' : '')} onClick={() => { setSource('radar'); reset(); }}>Property Radar</button><button className={'chip' + (source === 'other' ? ' on' : '')} onClick={() => { setSource('other'); reset(); }}>Other CSV (Salesforce, spreadsheets…)</button></div>
+        <div className="row"><b>Source</b><button className={'chip' + (source === 'radar' ? ' on' : '')} onClick={() => { setSource('radar'); reset(); }}>Property Radar</button><button className={'chip' + (source === 'other' ? ' on' : '')} onClick={() => { setSource('crr'); reset(); }}>County Records Research</button><button className={'chip' + (source === 'auction' ? ' on' : '')} onClick={() => { setSource('auction'); reset(); }}>Auction.com</button><button className={'chip' + (source === 'other' ? ' on' : '')} onClick={() => { setSource('other'); reset(); }}>Other CSV (Salesforce, spreadsheets…)</button></div>
+        {(source === 'crr' || source === 'auction') && <div className="hint">{source === 'crr' ? 'County Records Research' : 'Auction.com'} files are matched column by column for now. Send a sample export and the field matching and NTS rules for this source will be built in.</div>}
         <div onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); onFile(e.dataTransfer.files[0]); }} onClick={() => file.current?.click()} style={{ border: '2px dashed #B8C4DD', borderRadius: 12, padding: 28, textAlign: 'center', cursor: 'pointer', background: '#F7F9FD' }}>
           <b>{source === 'radar' ? 'Drop the Property Radar CSV here, or click to choose it' : 'Drop a CSV here, or click to choose it'}</b><div className="hint">{source === 'radar' ? 'CSV exported from Property Radar. Excel files: save as CSV first.' : 'You will match its columns to property fields on the next screen. Excel files: save as CSV first.'}</div></div>
         <input ref={file} type="file" accept=".csv,text/csv" hidden onChange={(e) => onFile(e.target.files?.[0])} />
         {source === 'radar' && <div className="row"><button className="btn" onClick={() => readText(SAMPLE, 'sample-property-radar.csv')}>Try with a sample file</button><span className="hint">Sample rows with new, duplicate and unmatched properties. County must exist in Settings; the sample uses San Bernardino, Riverside, San Diego and Orange.</span></div>}
-        {source === 'other' && grid.length > 0 && <div className="stack"><b>Match columns in {fileName}</b>
+        {source !== 'radar' && grid.length > 0 && <div className="stack"><b>Match columns in {fileName}</b>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 10 }}>{FIELDS.map((f) => <label key={f.k}>{f.label}{['street', 'city', 'county'].includes(f.k) ? ' *' : ''}<select value={map[f.k] ?? ''} onChange={(e) => setMap({ ...map, [f.k]: e.target.value || undefined })}><option value="">— not in file —</option>{heads.map((h) => <option key={h}>{h}</option>)}</select></label>)}</div>
           <div className="row"><button className="btn pri" onClick={() => void review(grid, map)}>Review import</button><span className="hint">* required. Street, city and county are needed to add a new property.</span></div></div>}
         {busy && <span className="hint">{busy}</span>}
@@ -202,17 +260,17 @@ export default function Import() {
             {shown.map((r) => <tr key={r.n} style={r.kind === 'dup' || r.kind === 'blocked' ? { opacity: .6 } : undefined}>
               <td><input type="checkbox" disabled={r.kind === 'dup' || r.kind === 'blocked'} checked={r.inc && r.kind !== 'dup' && r.kind !== 'blocked'} onChange={(e) => setRows(rows.map((x) => (x.n === r.n ? { ...x, inc: e.target.checked } : x)))} /></td>
               <td><b>{r.v.street}</b></td><td>{[r.v.city, r.v.state, r.v.zip].filter(Boolean).join(' ')}</td><td>{r.v.county}</td><td>{r.v.radar_id}{r.v.radar_id && r.v.apn ? ' / ' : ''}{r.v.apn}</td>
-              <td><span className="tag" style={{ background: TAG[r.kind][1] }}>{TAG[r.kind][0]}</span> <span className="hint">{r.why}</span></td></tr>)}
+              <td><span className="tag" style={{ background: TAG[r.kind][1] }}>{TAG[r.kind][0]}</span> <span className="hint">{r.why}</span>{r.ntsKind && r.ntsKind !== 'none' && <div><span className="tag" style={{ background: r.ntsKind === 'past' ? '#FEECEB' : '#EEE8FB' }}>NTS</span> <span className="hint">{r.ntsKind === 'new' ? `New sale ${r.nts?.saleDate} (TS ${r.nts?.saleNo}) becomes the next NTS` : r.ntsKind === 'upd' ? `Updates the NTS for TS ${r.nts?.saleNo}` : `Sale date ${r.nts?.saleDate} has passed, so no NTS is created`}</span></div>}</td></tr>)}
             {!shown.length && <tr><td colSpan={6} className="hint">No rows in this group.</td></tr>}</tbody></table></div>
         </div>
         <details className="card pad"><summary><b>Columns found</b> <span className="hint">{heads.filter((h) => Object.values(source === 'radar' ? radarMap : map).includes(h)).length} of {heads.length} will be imported</span></summary>
-          <div className="row wrap" style={{ marginTop: 8 }}>{heads.map((h) => { const f = FIELDS.find((x) => (source === 'radar' ? radarMap : map)[x.k] === h); return <span key={h} className="tag" style={{ background: f ? '#E6F6EC' : '#EEF1F6' }}>{h}{f ? ` → ${f.label}` : ' (not imported)'}</span>; })}</div>
-          <p className="hint">Foreclosure (NTS) columns are not imported yet.</p></details>
+          <div className="row wrap" style={{ marginTop: 8 }}>{heads.map((h) => { const f = FIELDS.find((x) => (source === 'radar' ? radarMap : map)[x.k] === h); const nf = source === 'radar' && NTS_COLS.some((c) => c[1] === h) || ['FCL Loan Amt', '1st Amount', 'Opening Bid $'].includes(h); return <span key={h} className="tag" style={{ background: f || nf ? '#E6F6EC' : '#EEF1F6' }}>{h}{f ? ` → ${f.label}` : nf ? ' → NTS sale details' : ' (not imported)'}</span>; })}</div>
+          <p className="hint">Property Radar foreclosure columns (TS Number, sale date, time, place, trustee, loan position, Published Bid, Winning Bid) become the NTS opportunity's Section 3 sale details. Min bid comes from FCL Loan Amt.</p></details>
       </>}
 
       {step === 3 && done && <div className="card pad stack">
         <b style={{ fontSize: 16 }}>Import finished</b>
-        <span>{done.added.length} added · {done.updated.length} updated with missing data · {done.unchanged.length} already complete{done.failed.length ? ` · ${done.failed.length} failed` : ''}. Added properties have no opportunity; find them in <Link to="/properties">Properties</Link> and create one when you are ready.</span>
+        <span>{done.added.length} added · {done.updated.length} updated with missing data · {done.unchanged.length} already complete{done.failed.length ? ` · ${done.failed.length} failed` : ''}. {done.ntsNew.length + done.ntsUpd.length > 0 && <b>NTS: {done.ntsNew.length} new, {done.ntsUpd.length} updated. See <Link to="/auctions">Auctions</Link>. </b>} Added properties have no opportunity; find them in <Link to="/properties">Properties</Link> and create one when you are ready.</span>
         {done.failed.length > 0 && <div className="err">{done.failed.map((f) => <div key={f}>{f}</div>)}</div>}
         <div style={{ maxHeight: 300, overflow: 'auto' }}><table className="grid"><tbody>{done.added.map((a) => <tr key={'a' + a}><td>{a}</td><td><span className="tag" style={{ background: TAG.new[1] }}>Added</span></td></tr>)}{done.updated.map((a) => <tr key={'u' + a}><td>{a}</td><td><span className="tag" style={{ background: TAG.upd[1] }}>Filled in</span></td></tr>)}{done.unchanged.map((a) => <tr key={'c' + a}><td>{a}</td><td><span className="tag">Already complete</span></td></tr>)}</tbody></table></div>
         <div className="row"><button className="btn pri" onClick={reset}>Import another file</button><Link className="btn" to="/properties" style={{ textDecoration: 'none' }}>Go to Properties</Link></div>

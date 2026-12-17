@@ -15,6 +15,8 @@ import Rehabs from './pages/Rehabs';
 import RehabPage from './pages/RehabPage';
 import Listings from './pages/Listings';
 import OffersView from './pages/OffersView';
+import Auctions from './pages/Auctions';
+import UpdateList from './pages/UpdateList';
 import ListingPage from './pages/ListingPage';
 import OfferPage from './pages/OfferPage';
 import Crm from './pages/Crm';
@@ -47,6 +49,8 @@ export default function App() {
         <Route path="/rehabs/repairs" element={<RepairsView />} />
         <Route path="/rehabs/bids" element={<BidsView />} />
         <Route path="/rehabs/:id" element={<RehabPage />} />
+        <Route path="/auctions" element={<Auctions />} />
+        <Route path="/auctions/update" element={<UpdateList />} />
         <Route path="/listings" element={<Listings />} />
         <Route path="/listings/offers" element={<OffersView />} />
         <Route path="/listings/:id" element={<ListingPage />} />

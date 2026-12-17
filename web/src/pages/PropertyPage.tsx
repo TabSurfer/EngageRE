@@ -10,6 +10,8 @@ import DealStages from './DealStages';
 import { fmtDate, isIso } from '../lib/dates';
 import DealTracker, { type Tracker } from './DealTracker';
 import Messages from '../components/Messages';
+import NtsCard from '../components/NtsCard';
+import { fcOf } from '../lib/nts';
 import Photos from '../components/Photos';
 import NewOppModal from '../components/NewOppModal';
 import QuickContact from '../components/QuickContact';
@@ -96,7 +98,9 @@ export default function PropertyPage() {
 
   const d = p.data ?? {};
   const isArch = (o: Opp) => !!(o.data as { archived?: boolean } | null)?.archived;
-  const vis = opps.filter((o) => !isArch(o)), arch = opps.filter(isArch);
+  // open NTS sales go soonest first (a sale already past comes first, it needs attention); everything else keeps its order
+  const ntsKey = (o: Opp) => (o.type === 'nts' && o.outcome === 'open' ? fcOf(o.data as Record<string, unknown>).saleDate ?? '9999' : '');
+  const vis = opps.filter((o) => !isArch(o)).map((o, i) => [o, i] as const).sort(([a, i], [b, j]) => { const x = ntsKey(a), y = ntsKey(b); return x && y && x !== y ? (x < y ? -1 : 1) : i - j; }).map(([o]) => o), arch = opps.filter(isArch);
   const cur = opps.find((o) => o.id === sel) ?? vis.find((o) => o.outcome === 'purchased' || o.outcome === 'rental') ?? vis.find((o) => o.outcome === 'open') ?? vis[vis.length - 1] ?? opps[opps.length - 1] ?? null;
   const mine = (x: { opportunity_id?: string | null }) => !x.opportunity_id || x.opportunity_id === cur?.id;
   const notesO = notes.filter(mine), docsO = docs.filter(mine), drivesO = drives; // drive logs belong to the whole property
@@ -327,6 +331,7 @@ export default function PropertyPage() {
           onLost={(r) => op(() => supabase.rpc('mark_lost', { p_opportunity: cur.id, p_reason: r }))}
 reload={() => void load()} />
         : <div className="sec"><div className="sech"><span className="no">3</span><b>Opportunity &amp; contacts</b></div><div className="sbody"><span className="hint">No opportunities on this property yet. Use + New opportunity.</span></div></div>}
+      {cur && cur.type === 'nts' && <NtsCard oppId={cur.id} data={cur.data as Record<string, unknown> | null} canEdit onSaved={() => void load()} />}
 
       {/* SECTION 4: title data (property) and deeds, insurance, utilities, HOA (this opportunity) */}
       <TitleData title={(p.data as unknown as { title?: TitleInfo }).title} dd={cur?.data?.dd} ddLabel={cur?.label ?? 'No opportunity'}
