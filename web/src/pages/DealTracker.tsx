@@ -65,7 +65,7 @@ export default function DealTracker({ label, outcome, price, date, county, ds, u
       <div className="sech"><span className="no">7</span><b>Deal tracker</b><span className="tagx" style={{ background: tag[1], color: tag[2], fontSize: 12, padding: '4px 10px' }}>{tag[0]}</span><span className="tagx sh">{label}</span><span style={{ flex: 1 }} />
         {bought && (!edit ? <>{!t.resc && <button className="bt" onClick={() => { const d = window.prompt('Purchase rescinded on (YYYY-MM-DD)', today()); if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) onSave({ ...t, resc: d }, price, date); }}>Rescinded</button>}</>
           : <><button className="bt" onClick={cancel}>Cancel</button><button className="bt pri" onClick={save}>Save</button></>)}</div>
-      {!bought ? <div className="sbody"><span className="hint">The purchase section fills in after Acquisition Escrow, once this opportunity is marked purchased (Section 1 · Edit, or Section 3 · Mark purchased).</span></div> : <div className="sbody">
+      {!bought ? <div className="sbody"><span className="hint">The purchase section fills in after Acquisition Escrow, once this opportunity is marked purchased (click Purchased in the Stage bar in Section 1).</span></div> : <div className="sbody">
         {t.resc && <div className="crit" style={{ background: '#FEECEB', border: '1px solid #F6B8B3', color: '#7A1710' }}><b>Rescinded.</b> Purchase rescinded on {fmtDate(t.resc)}. This closes the record. Nothing is deleted; the purchase details stay on this opportunity. <button className="link" onClick={() => onSave({ ...t, resc: '' }, price, date)}>Undo</button></div>}
 
         <div style={{ border: '1px solid #E1E6F0', borderRadius: 10, overflow: 'hidden' }}>

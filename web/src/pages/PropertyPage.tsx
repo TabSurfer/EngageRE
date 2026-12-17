@@ -38,7 +38,7 @@ export default function PropertyPage() {
   const { id } = useParams();
   const { profile } = useAuth();
   const [p, setP] = useState<Prop | null>(null);
-  const [moreInfo, setMoreInfo] = useState(false);
+  const [moreInfo, setMoreInfo] = useState(false); const [buy, setBuy] = useState<{ price: string; date: string } | null>(null);
   const [msgOpen, setMsgOpenS] = useState<boolean>(() => { try { const v = localStorage.getItem('engage.msgOpen'); if (v !== null) return v === '1'; } catch { /* ignore */ } return window.innerWidth >= 1700; });
   const setMsgOpen = (v: boolean) => { setMsgOpenS(v); try { localStorage.setItem('engage.msgOpen', v ? '1' : '0'); } catch { /* ignore */ } };
   const [opps, setOpps] = useState<Opp[]>([]);
@@ -312,7 +312,9 @@ export default function PropertyPage() {
         <div className="sbody" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {cur ? <>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' }}>
-            <div style={{ flex: 1, minWidth: 0 }}><StageBar stage={cur.stage} outcome={cur.outcome} onStage={(st) => op(() => supabase.from('opportunities').update({ stage: st, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))} /></div>
+            <div style={{ flex: 1, minWidth: 0 }}><StageBar onBuy={() => setBuy({ price: '', date: new Date().toISOString().slice(0, 10) })} stage={cur.stage} outcome={cur.outcome} onStage={(st) => op(() => supabase.from('opportunities').update({ stage: st, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))} /></div>
+            {buy && cur.outcome === 'open' && <div className="row wrap" style={{ flexBasis: '100%', gap: 8 }}><b style={{ fontSize: 13 }}>Mark purchased</b><input className="in" style={{ maxWidth: 160 }} placeholder="Purchase price" autoFocus value={buy.price} onChange={(e) => setBuy({ ...buy, price: e.target.value })} /><input className="in" style={{ maxWidth: 160 }} type="date" value={buy.date} onChange={(e) => setBuy({ ...buy, date: e.target.value })} />
+              <button className="bt pri" disabled={!Number(buy.price.replace(/[^0-9.]/g, ''))} onClick={() => { const pr = Number(buy.price.replace(/[^0-9.]/g, '')); setSel(cur.id); void op(() => supabase.rpc('mark_purchased', { p_opportunity: cur.id, p_price: pr, p_date: buy.date })); setBuy(null); }}>Save</button><button className="bt" onClick={() => setBuy(null)}>Cancel</button><span className="hint">Marking it purchased creates the rehab and the purchase section.</span></div>}
             <label className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><span className="lbl">Opportunity owner</span>
               <select value={(cur as unknown as { owner_id: string | null }).owner_id ?? ''} onChange={(e) => op(() => supabase.from('opportunities').update({ owner_id: e.target.value || null }).eq('id', cur.id))}>
                 <option value="">Unassigned</option>{Array.from(new Set([...mgrs, (cur as unknown as { owner_id: string | null }).owner_id ?? ''])).filter(Boolean).map((id) => <option key={id} value={id}>{people[id] ?? 'Unknown'}</option>)}</select></label>
@@ -323,7 +325,7 @@ export default function PropertyPage() {
       {/* SECTION 3: opportunity and contacts */}
       {cur ? <OppSection o={cur} contacts={ocs.filter((c) => c.opportunity_id === cur.id)} lost={lost} owner={people[(cur as unknown as { owner_id: string }).owner_id] ?? ''}
           onLost={(r) => op(() => supabase.rpc('mark_lost', { p_opportunity: cur.id, p_reason: r }))}
-          onBought={(price, date) => { setSel(cur.id); void op(() => supabase.rpc('mark_purchased', { p_opportunity: cur.id, p_price: price, p_date: date })); }} reload={() => void load()} />
+reload={() => void load()} />
         : <div className="sec"><div className="sech"><span className="no">3</span><b>Opportunity &amp; contacts</b></div><div className="sbody"><span className="hint">No opportunities on this property yet. Use + New opportunity.</span></div></div>}
 
       {/* SECTION 4: title data (property) and deeds, insurance, utilities, HOA (this opportunity) */}
@@ -376,20 +378,20 @@ export default function PropertyPage() {
   );
 }
 
-function StageBar({ stage, outcome, onStage }: { stage: string; outcome: string; onStage: (s: string) => void }) {
+function StageBar({ stage, outcome, onStage, onBuy }: { stage: string; outcome: string; onStage: (s: string) => void; onBuy: () => void }) {
   const idx = stageIndex(stage, outcome), open = outcome === 'open';
   const steps = [...STAGES, outcome === 'rental' ? 'Purchased · Rental' : 'Purchased'];
   return (<div className="row wrap" style={{ gap: 6 }}><span className="lbl">Stage</span>
     {steps.map((t, i) => { const done = i < idx || (i === 5 && idx === 5), cur = i === idx && i < 5; return (
-      <button key={t} disabled={!open || i === 5} onClick={() => onStage(t)} className="chip" style={{ cursor: open && i < 5 ? 'pointer' : 'default', ...(done ? { background: '#E6F6EC', borderColor: '#AEDDC0', color: '#0B6B3A' } : cur ? { background: '#1D4ED8', borderColor: '#1D4ED8', color: '#fff' } : {}) }}>
+      <button key={t} disabled={!open} title={i === 5 && open ? 'Mark this opportunity purchased' : undefined} onClick={() => (i === 5 ? onBuy() : onStage(t))} className="chip" style={{ cursor: open ? 'pointer' : 'default', ...(done ? { background: '#E6F6EC', borderColor: '#AEDDC0', color: '#0B6B3A' } : cur ? { background: '#1D4ED8', borderColor: '#1D4ED8', color: '#fff' } : {}) }}>
         {done ? '✓ ' : <span style={{ opacity: .7 }}>{i + 1} </span>}{t}</button>); })}</div>);
 }
 
 const ROLES = ['Listing agent', 'Agent', 'Brokerage / broker', 'Owner of record', 'Co-owner / spouse', 'Representative (POA / attorney)', 'Heir / executor', 'REO asset manager', 'Wholesaler', 'Referrer (fee payee)', 'Property manager', 'Tenant', 'Other'];
 type CD = { id?: string; role: string; name: string; company: string; phone: string; email: string; is_primary: boolean; contact_id?: string | null };
-function OppSection({ o, contacts, lost, owner, onLost, onBought, reload }: { o: Opp; contacts: OC[]; lost: string[]; owner: string; onLost: (r: string) => void; onBought: (price: number, date: string) => void; reload: () => void }) {
-  const [mode, setMode] = useState<'' | 'lost' | 'bought'>('');
-  const [reason, setReason] = useState(''); const [price, setPrice] = useState(''); const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+function OppSection({ o, contacts, lost, owner, onLost, reload }: { o: Opp; contacts: OC[]; lost: string[]; owner: string; onLost: (r: string) => void; reload: () => void }) {
+  const [mode, setMode] = useState<'' | 'lost'>('');
+  const [reason, setReason] = useState('');
   const [openS, setOpenS] = useState(false); const [edit, setEdit] = useState(false); const [err, setErr] = useState('');
   const [f, setF] = useState<Record<string, string>>({}); const [dd2, setDd2] = useState<Record<string, string>>({}); const [cs, setCs] = useState<CD[]>([]); const [crm, setCrm] = useState<{ id: string; name: string; phone: string | null; email: string | null; account_id: string | null; kinds: string[] }[]>([]);
   const [accts, setAccts] = useState<Record<string, string>>({}); const [leads, setLeads] = useState<string[]>([]); const [qc, setQc] = useState<number | null>(null);
@@ -430,15 +432,13 @@ function OppSection({ o, contacts, lost, owner, onLost, onBought, reload }: { o:
         {primary && <><span style={{ fontSize: 12 }}><span className="k">{primary.role}:</span> <b>{primary.name}</b></span>{primary.phone && <span style={{ fontSize: 12 }}><span className="k">Phone:</span> <b>{primary.phone}</b></span>}</>}
         <span style={{ fontSize: 12 }}><span className="k">Status:</span> <b>{open ? o.stage : o.outcome}</b></span>
         <span style={{ flex: 1 }} />
-        {open && !edit && mode === '' && <><button className="bt pri" onClick={() => { setOpenS(true); setMode('bought'); }}>Mark purchased</button><button className="bt" onClick={() => { setOpenS(true); setMode('lost'); }}>Mark lost</button></>}
+        {open && !edit && mode === '' && <><button className="bt" onClick={() => { setOpenS(true); setMode('lost'); }}>Mark lost</button></>}
         {!edit ? <button className="bt" onClick={() => { setOpenS(true); startEdit(); }}>Edit</button> : <><button className="bt" onClick={() => setEdit(false)}>Cancel</button><button className="bt pri" onClick={() => void save()}>Save</button></>}
         <button className="bt" aria-expanded={openS} aria-label="Expand or collapse Opportunity and contacts" style={{ width: 28, padding: 0 }} onClick={() => setOpenS(!openS)}>{openS ? '▾' : '▸'}</button></div>
       {openS && <div className="sbody">
         {err && <p className="err">{err}</p>}
         {mode === 'lost' && <div className="row wrap"><select value={reason} onChange={(e) => setReason(e.target.value)}><option value="">Lost reason</option>{lost.map((r) => <option key={r}>{r}</option>)}</select>
           <button className="bt pri" disabled={!reason} onClick={() => { onLost(reason); setMode(''); }}>Save</button><button className="bt" onClick={() => setMode('')}>Cancel</button></div>}
-        {mode === 'bought' && <div className="row wrap"><input className="in" style={{ maxWidth: 160 }} placeholder="Purchase price" value={price} onChange={(e) => setPrice(e.target.value)} /><input className="in" style={{ maxWidth: 160 }} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          <button className="bt pri" disabled={!Number(price.replace(/[^0-9.]/g, ''))} onClick={() => { onBought(Number(price.replace(/[^0-9.]/g, '')), date); setMode(''); }}>Save</button><button className="bt" onClick={() => setMode('')}>Cancel</button></div>}
         {!edit ? <>
           <div className="two"><div>
             <div className="pk"><span className="k">Opportunity owner</span><span className="v">{owner || '—'}</span></div>
