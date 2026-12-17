@@ -5,6 +5,8 @@ import { money } from '../lib/underwriting';
 import { QuickLinksBar } from '../components/QuickLinks';
 import CrmSelect, { OTHER_VENDOR } from '../components/CrmSelect';
 import { useAuth } from '../lib/auth';
+import { BID_DAYS, bidDue, mdy } from '../lib/bids';
+import { localToday } from '../lib/dates';
 const VENDOR_TAGS = ['Contractor', 'Vendor', 'Trash out', 'Landscaping', 'Concrete', 'Paving', 'Architect', 'Pool', 'Solar', 'Sign vendor'];
 
 import '../rehab.css';
@@ -34,7 +36,7 @@ function Copy({ text }: { text: string }) {
   const go = (e: React.MouseEvent) => { e.stopPropagation(); void navigator.clipboard?.writeText(text).catch(() => undefined); setOk(true); setTimeout(() => setOk(false), 1300); };
   return <button className={'cp' + (ok ? ' ok' : '')} title="Copy folder name" onClick={go}>{ok ? 'Copied ✓' : 'Copy'}</button>;
 }
-interface Bid { id: string; code: string; scope: string | null; description: string; vendor_contact_id: string | null; vendor_other: string | null; amount: number; bid_date: string | null; status: 'requested' | 'received' | 'approved' | 'declined'; doc_url: string | null; notes: string | null; repair_id: string | null; days_to_complete: number | null }
+interface Bid { id: string; code: string; scope: string | null; description: string; vendor_contact_id: string | null; vendor_other: string | null; amount: number; bid_date: string | null; status: 'requested' | 'received' | 'approved' | 'declined'; doc_url: string | null; notes: string | null; repair_id: string | null; days_to_complete: number | null; response_days: number | null; received_date: string | null }
 const BSL: Record<Bid['status'], string> = { requested: 'Bid requested', received: 'Bid received', approved: 'Approved', declined: 'Not selected' };
 type Dlg = null
   | { kind: 'repair'; r: Repair | null }
@@ -147,7 +149,7 @@ export default function RehabPage() {
   };
   // ---- bids ----
   const nextBid = () => 'BID-' + String(Math.max(0, ...bids.map((x) => Number(x.code.replace(/\D/g, '')) || 0)) + 1).padStart(4, '0');
-  const openBid = (b: Bid | null) => { setDf({ scope: b?.scope ?? '', desc: b?.description ?? '', vendor: b?.vendor_other ? OTHER_VENDOR : b?.vendor_contact_id ?? '', vendorOther: b?.vendor_other ?? '', amt: b && b.amount ? String(b.amount) : '', date: b?.bid_date ?? today(), status: b?.status ?? 'requested', days: b?.days_to_complete != null ? String(b.days_to_complete) : '', link: b?.doc_url ?? '', notes: b?.notes ?? '' }); setDwarn(''); setDlg({ kind: 'bid', b }); };
+  const openBid = (b: Bid | null) => { setDf({ scope: b?.scope ?? '', desc: b?.description ?? '', vendor: b?.vendor_other ? OTHER_VENDOR : b?.vendor_contact_id ?? '', vendorOther: b?.vendor_other ?? '', amt: b && b.amount ? String(b.amount) : '', date: b?.bid_date ?? today(), status: b?.status ?? 'requested', days: b?.days_to_complete != null ? String(b.days_to_complete) : '', rdays: b?.response_days != null ? String(b.response_days) : '', link: b?.doc_url ?? '', notes: b?.notes ?? '' }); setDwarn(''); setDlg({ kind: 'bid', b }); };
   const saveBid = async () => {
     if (dlg?.kind !== 'bid') return;
     if (!String(df.desc).trim()) { setDwarn('Enter a description of the work.'); return; }
@@ -155,7 +157,8 @@ export default function RehabPage() {
     if (df.link && !/^https?:\/\//i.test(String(df.link).trim())) { setDwarn('The bid link must start with https://'); return; }
     if (String(df.days).trim() && !/^\d+$/.test(String(df.days).trim())) { setDwarn('Days to complete must be a whole number.'); return; }
     const other = df.vendor === OTHER_VENDOR;
-    const row = { days_to_complete: String(df.days).trim() ? Number(df.days) : null, scope: String(df.scope).trim() || null, description: String(df.desc).trim(), vendor_contact_id: df.vendor && !other ? String(df.vendor) : null, vendor_other: other ? String(df.vendorOther).trim() || null : null, amount: n(df.amt), bid_date: String(df.date) || null, status: String(df.status), doc_url: String(df.link).trim() || null, notes: String(df.notes).trim() || null, updated_at: new Date().toISOString() };
+    const rec = df.status === 'received' ? (dlg.b?.received_date ?? localToday()) : null;
+    const row = { response_days: String(df.rdays).trim() ? Number(df.rdays) : null, received_date: rec, days_to_complete: String(df.days).trim() ? Number(df.days) : null, scope: String(df.scope).trim() || null, description: String(df.desc).trim(), vendor_contact_id: df.vendor && !other ? String(df.vendor) : null, vendor_other: other ? String(df.vendorOther).trim() || null : null, amount: n(df.amt), bid_date: String(df.date) || null, status: String(df.status), doc_url: String(df.link).trim() || null, notes: String(df.notes).trim() || null, updated_at: new Date().toISOString() };
     if (dlg.b) { if (await run(supabase.from('repair_bids').update(row).eq('id', dlg.b.id))) setDlg(null); return; }
     const code = nextBid();
     if (!(await run(supabase.from('repair_bids').insert({ ...row, rehab_id: rh!.id, code })))) return;
@@ -247,13 +250,13 @@ export default function RehabPage() {
       {bids.length > 0 && <div className="card pad" style={{ padding: 0 }}>{(() => { const sorted = [...bids].sort((a, b) => (a.scope ? 0 : 1) - (b.scope ? 0 : 1) || (a.scope ?? '').localeCompare(b.scope ?? '') || a.code.localeCompare(b.code)); const live = (x: Bid) => x.status === 'requested' || x.status === 'received'; const low = (x: Bid) => !!x.scope && live(x) && n(x.amount) > 0 && bids.filter((y) => y.scope === x.scope && live(y) && n(y.amount) > 0).length > 1 && n(x.amount) === Math.min(...bids.filter((y) => y.scope === x.scope && live(y) && n(y.amount) > 0).map((y) => n(y.amount)));
         return sorted.map((x, i) => <div key={x.id}>
           {x.scope && sorted[i - 1]?.scope !== x.scope && <div className="lbl" style={{ padding: '8px 14px 2px', background: '#F4F7FC' }}>Job: {x.scope} · {bids.filter((y) => y.scope === x.scope).length} {bids.filter((y) => y.scope === x.scope).length === 1 ? 'bid' : 'bids to compare'}</div>}
-          <div style={{ display: 'grid', gridTemplateColumns: '84px minmax(0,1.6fr) minmax(0,1fr) 110px 100px 120px auto', gap: 10, alignItems: 'center', padding: '8px 14px', borderTop: '1px solid #E8ECF4', opacity: x.status === 'declined' ? .6 : 1 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '84px minmax(0,1.6fr) minmax(0,1fr) 110px 170px 120px auto', gap: 10, alignItems: 'center', padding: '8px 14px', borderTop: '1px solid #E8ECF4', opacity: x.status === 'declined' ? .6 : 1 }}>
             <b>{x.code}</b><span style={{ overflowWrap: 'anywhere' }}>{x.description}{x.days_to_complete != null ? <span className="hint"> · {x.days_to_complete} {x.days_to_complete === 1 ? 'day' : 'days'}</span> : null}{x.notes ? <span className="hint"> · {x.notes.slice(0, 80)}</span> : null}</span><span>{vname({ vendor_contact_id: x.vendor_contact_id, vendor_other: x.vendor_other } as Repair) || '—'}</span>
-            <span className="num"><b>{n(x.amount) ? m2(n(x.amount)) : '—'}</b>{low(x) && <span className="rtag ok" style={{ marginLeft: 6 }}>Lowest</span>}</span><span className="hint">{x.bid_date ? fd(x.bid_date) : ''}</span>
+            <span className="num"><b>{n(x.amount) ? m2(n(x.amount)) : '—'}</b>{low(x) && <span className="rtag ok" style={{ marginLeft: 6 }}>Lowest</span>}</span><span style={{ fontSize: 12 }}>{x.bid_date ? <span className="hint">Bid {fd(x.bid_date)}</span> : null}{(() => { const d = bidDue(x); return d ? <div style={d.received ? { color: '#0B5A31' } : d.overdue ? { color: '#B42318', fontWeight: 700 } : undefined}>{d.received ? 'Received ' + (d.rec ? mdy(d.rec) : '') : (d.overdue ? 'Overdue ' + d.late + (d.late === 1 ? ' day' : ' days') + ' · was due ' : 'Response due ') + mdy(d.due)}</div> : null; })()}</span>
             <span><span className={'rtag ' + (x.status === 'approved' ? 'ok' : x.status === 'declined' ? '' : 'wait')}>{BSL[x.status]}</span></span>
             <span className="ra" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
               {x.doc_url && <a className="rbtn sm" href={x.doc_url} target="_blank" rel="noopener noreferrer">Bid file</a>}
-              {x.status === 'requested' && <button className="rbtn sm" onClick={() => openBid({ ...x, status: 'received' })}>Received</button>}
+              {x.status === 'requested' && <button className="rbtn sm" title="Enter the amount and mark the bid received" onClick={() => openBid({ ...x, status: 'received' })}>Received</button>}
               {live(x) && <button className="rbtn sm pri" onClick={() => void approveBid(x)}>Approve</button>}
               {live(x) && <button className="rbtn sm" onClick={() => setBidStatus(x, 'declined')}>Decline</button>}
               {x.status === 'approved' && x.repair_id && <button className="rbtn sm" onClick={() => expand(x.repair_id!)}>Go to {reps.find((r) => r.id === x.repair_id)?.code ?? 'repair'}</button>}
@@ -312,6 +315,7 @@ export default function RehabPage() {
             <label>Vendor<CrmSelect kind="contact" tags={VENDOR_TAGS} county={prop?.county ?? ''} allowOther value={String(df.vendor ?? '')} onChange={(v) => setD('vendor', v)} onCreated={() => void load()} /></label>
             {df.vendor === OTHER_VENDOR ? inp('vendorOther', 'Vendor name (not in CRM)') : <span />}
             {inp('amt', 'Bid amount', 'number')}{inp('date', 'Bid date', 'date')}
+            <label>Response expected in<select value={String(df.rdays ?? '')} onChange={(e) => setD('rdays', e.target.value)}><option value="">— no reminder —</option>{BID_DAYS.map((d) => <option key={d} value={d}>{d} {d === 1 ? 'day' : 'days'}</option>)}</select></label>
             <label>Days to complete<input type="text" inputMode="numeric" pattern="[0-9]*" placeholder="e.g. 14" value={String(df.days ?? '')} onChange={(e) => setD('days', e.target.value.replace(/\D/g, '').slice(0, 4))} /></label>
             <label>Status<select value={String(df.status)} onChange={(e) => setD('status', e.target.value)}><option value="requested">Bid requested</option><option value="received">Bid received</option>{dlg.b && dlg.b.status !== 'requested' && dlg.b.status !== 'received' && <option value={dlg.b.status}>{BSL[dlg.b.status]}</option>}</select></label>
             {inp('link', 'Bid file link (https://…)')}
