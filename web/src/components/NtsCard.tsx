@@ -42,7 +42,7 @@ export default function NtsCard({ oppId, data, canEdit, onSaved }: { oppId: stri
                 {edit ? <select value={t.pos} onChange={(e) => up({ pos: e.target.value })}>{ORD.map((o) => <option key={o}>{o}</option>)}</select> : <b>{t.pos}</b>}
                 {edit ? <input type="checkbox" checked={t.p} title="Loan going to sale" onChange={(e) => up({ p: e.target.checked })} /> : <span title={t.p ? 'Loan going to sale' : ''} style={{ color: '#D97706', fontSize: 16 }}>{t.p ? '★' : ''}</span>}
                 {edit ? <input inputMode="decimal" value={t.amt} onChange={(e) => up({ amt: e.target.value.replace(/[^0-9.]/g, '') })} /> : <span>{m(t.amt)}</span>}
-                {edit ? <input type="date" value={t.date} onChange={(e) => up({ date: e.target.value })} /> : <span>{mdy(t.date) || '—'}</span>}
+                {edit ? <input type="date" value={t.date} onChange={(e) => up({ date: e.target.value })} /> : <span>{t.date ? `${t.date.slice(5, 7)}/${t.date.slice(8, 10)}/${t.date.slice(2, 4)}` : '—'}</span>}
                 {edit ? <button className="btn sm" onClick={() => setF({ ...f, tds: (f.tds ?? []).filter((_, k) => k !== i) })}>Remove</button> : <span />}</span>; })}</div>
           {edit && (f.tds ?? []).length < 5 && <button className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => setF({ ...f, tds: [...(f.tds ?? []), { pos: ORD[(f.tds ?? []).length], amt: '', date: '', p: false }] })}>+ Add trust deed</button>}
           {!(f.tds ?? []).length && !edit && <span className="hint">None yet. The ★ marks the loan going to sale.</span>}</div>
