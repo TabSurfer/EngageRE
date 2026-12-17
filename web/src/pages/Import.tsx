@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { displayName } from '../lib/types';
 import { parseCsv } from '../lib/csv';
-import { fcOf, t24, type Fc } from '../lib/nts';
+import { fcOf, t24, buildTds, addPrior, ORD, type Fc, type Td } from '../lib/nts';
 import { localToday } from '../lib/dates';
 
 // Where each piece of a row goes. Property fields are columns on the property; data fields live in the property's profile (Section 2).
@@ -54,10 +54,10 @@ R-90801,9201-040-17,3105 Mesa Dr,Lake Elsinore,CA,92530,Riverside,SFR,4,3,2100,2
 `;
 // Property Radar foreclosure columns -> the NTS opportunity's Section 3 fields. Radar is the source for sale date, time, place and bids.
 const NTS_COLS: [keyof Fc, string][] = [['saleNo', 'TS Number'], ['saleDate', 'Sale Date'], ['saleTime', 'Sale Time'], ['place', 'Sale Place'], ['trustee', 'Trustee'], ['trusteePh', 'Trustee Phone'], ['loanPos', 'FCL Loan Position'],
-  ['openBid', 'Published Bid'], ['winBid', 'Winning Bid $'], ['bene', 'FCL Lender'], ['defAmt', 'Default Amt'], ['trustor', 'Owner']];
-const NTS_ALT: Partial<Record<keyof Fc, string>> = { openBid: 'Opening Bid $', minBid: '1st Amount' };
-// Same TS Number on the property, else an Active sale on the same date (Radar sometimes shows a borrower name in TS Number before the real number is recorded)
-const findNts = (list: NtsLite[], pid: string, n: Fc) => list.find((o) => o.property_id === pid && fcOf(o.data).saleNo === n.saleNo) ?? list.find((o) => o.property_id === pid && o.outcome === 'open' && !!n.saleDate && fcOf(o.data).saleDate === n.saleDate);
+  ['openBid', 'Opening Bid $'], ['minBid', 'Published Bid'], ['winBid', 'Winning Bid $'], ['bene', 'FCL Lender'], ['defAmt', 'Default Amt'], ['trustor', 'Owner']];
+const NTS_EXTRA = ['1st Amount', '2nd Amount', '3rd Amount', '4th Amount', '5th Amount', '1st Rec Date', '2nd Rec Date', '3rd Rec Date', '4th Rec Date', '5th Rec Date', 'FCL Loan Amt', 'FCL Loan Date', 'Prior Sale Date'];
+// An NTS is the same sale when the property and the TS Number match. A different TS Number is a new NTS.
+const findNts = (list: NtsLite[], pid: string, n: Fc) => list.find((o) => o.property_id === pid && fcOf(o.data).saleNo === n.saleNo);
 const normA = (a: string) => a.toUpperCase().replace(/[.,#]/g, ' ').replace(/\s+/g, ' ').trim();
 const normApn = (a: string) => a.toLowerCase().replace(/[^a-z0-9]/g, '');
 const iso = (v: string) => { const m = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : v; };
@@ -138,10 +138,10 @@ export default function Import() {
       if (source === 'radar' && h.includes('TS Number')) {
         const col = (name: string) => { const x = h.indexOf(name); return x >= 0 ? (r[x] ?? '').trim() : ''; };
         const f: Fc = {}; NTS_COLS.forEach(([k, name]) => { const x = col(name); if (x) (f as Record<string, string>)[k] = x; });
-        (Object.keys(NTS_ALT) as (keyof Fc)[]).forEach((k) => { if (!(f as Record<string, string>)[k]) { const x = col(NTS_ALT[k]!); if (x) (f as Record<string, string>)[k] = x; } });
-        const loan = col('FCL Loan Amt') || col('1st Amount'); if (loan) f.minBid = loan;
         ['minBid', 'openBid', 'winBid', 'defAmt'].forEach((k) => { const x = (f as Record<string, string>)[k]; if (x) (f as Record<string, string>)[k] = x.replace(/[$,]/g, ''); });
-        if (f.loanPos) { const m1 = f.loanPos.match(/\d/); if (m1) f.loanPos = m1[0]; else delete f.loanPos; } // Radar sometimes sends '1r'
+        if (f.loanPos) { const m1 = f.loanPos.match(/\d/); if (m1) f.loanPos = m1[0]; else delete f.loanPos; }
+        const fp = Number((f.loanPos ?? '').match(/\d/)?.[0] ?? 0); const tds = buildTds(col, fp); if (tds.length) f.tds = tds;
+        const ps = col('Prior Sale Date'); if (ps) f.priorSale = ps; // Radar sometimes sends '1r'
         if (f.saleDate) f.saleDate = iso(f.saleDate); if (f.saleTime) f.saleTime = t24(f.saleTime);
         if (f.bene && /^no lender/i.test(f.bene)) delete f.bene;
         const fcl = col('Foreclosure?'); const isFcl = !h.includes('Foreclosure?') || /^(1|y|yes|true)$/i.test(fcl) || col('FCL Stage').toLowerCase() === 'auction';
@@ -193,7 +193,10 @@ export default function Import() {
       if (!n.saleNo) return;
       const mine = lite.filter((o) => o.property_id === pid), hit = findNts(lite, pid, n);
       if (hit) {
-        const cur = fcOf(hit.data), next: Fc = { ...cur }; (Object.keys(n) as (keyof Fc)[]).forEach((k) => { if (k !== 'hist' && n[k]) (next as Record<string, unknown>)[k] = n[k]; });
+        const cur = fcOf(hit.data), next: Fc = { ...cur }; (Object.keys(n) as (keyof Fc)[]).forEach((k) => { if (k !== 'hist' && k !== 'tds' && k !== 'priorSale' && n[k]) (next as Record<string, unknown>)[k] = n[k]; });
+        // trust deeds: imported positions replace the same position, positions only entered by hand are kept
+        if (n.tds) { const keep = (cur.tds ?? []).filter((t) => !n.tds!.some((x) => x.pos === t.pos)); next.tds = [...n.tds, ...keep].sort((x: Td, y: Td) => ORD.indexOf(x.pos) - ORD.indexOf(y.pos)); }
+        if (n.priorSale) next.priorSale = addPrior(cur.priorSale, n.priorSale);
         if (n.saleDate && cur.saleDate && (n.saleDate !== cur.saleDate || (n.saleTime && n.saleTime !== t24(cur.saleTime)))) next.hist = [...(cur.hist ?? []), { d: cur.saleDate, t: cur.saleTime, at: localToday() }];
         if (n.openBid && n.openBid !== cur.openBid) next.openBidDate = localToday();
         if (JSON.stringify(next) === JSON.stringify(cur)) return;
@@ -267,8 +270,8 @@ export default function Import() {
             {!shown.length && <tr><td colSpan={6} className="hint">No rows in this group.</td></tr>}</tbody></table></div>
         </div>
         <details className="card pad"><summary><b>Columns found</b> <span className="hint">{heads.filter((h) => Object.values(source === 'radar' ? radarMap : map).includes(h)).length} of {heads.length} will be imported</span></summary>
-          <div className="row wrap" style={{ marginTop: 8 }}>{heads.map((h) => { const f = FIELDS.find((x) => (source === 'radar' ? radarMap : map)[x.k] === h); const nf = source === 'radar' && NTS_COLS.some((c) => c[1] === h) || ['FCL Loan Amt', '1st Amount', 'Opening Bid $'].includes(h); return <span key={h} className="tag" style={{ background: f || nf ? '#E6F6EC' : '#EEF1F6' }}>{h}{f ? ` → ${f.label}` : nf ? ' → NTS sale details' : ' (not imported)'}</span>; })}</div>
-          <p className="hint">Property Radar foreclosure columns (TS Number, sale date, time, place, trustee, loan position, Published Bid, Winning Bid) become the NTS opportunity's Section 3 sale details. Min bid comes from FCL Loan Amt.</p></details>
+          <div className="row wrap" style={{ marginTop: 8 }}>{heads.map((h) => { const f = FIELDS.find((x) => (source === 'radar' ? radarMap : map)[x.k] === h); const nf = source === 'radar' && NTS_COLS.some((c) => c[1] === h) || NTS_EXTRA.includes(h); return <span key={h} className="tag" style={{ background: f || nf ? '#E6F6EC' : '#EEF1F6' }}>{h}{f ? ` → ${f.label}` : nf ? ' → NTS sale details' : ' (not imported)'}</span>; })}</div>
+          <p className="hint">Property Radar foreclosure columns become the NTS opportunity's Section 3 details: Published Bid is the Min Bid, Opening Bid $ is the Open Bid, 1st to 5th Amount and Rec Date fill the Trust Deeds, FCL Loan Position is the foreclosing position (it gets the star), and Prior Sale Date is added under BK #.</p></details>
       </>}
 
       {step === 3 && done && <div className="card pad stack">

@@ -2,11 +2,12 @@ import { supabase } from './supabase';
 import { UW_DEFAULT, model, num } from './underwriting';
 
 // NTS (trustee sale) opportunity data. Everything about the foreclosure lives in opportunities.data.fc (Section 3).
+export interface Td { pos: string; amt: string; date: string; p: boolean }
 export interface SaleHist { d: string; t?: string; at: string }
 export interface Fc {
   saleDate?: string; saleTime?: string; place?: string; trustor?: string; owner?: string; trustee?: string; trusteePh?: string; saleNo?: string; bene?: string; benePh?: string; bk?: string;
   loanBal?: string; loanPos?: string; minBid?: string; openBid?: string; openBidDate?: string; nod?: string; nts?: string; defAmt?: string; winBid?: string;
-  sr?: string; taxes?: string; liens?: string; hist?: SaleHist[];
+  sr?: string; taxes?: string; liens?: string; hist?: SaleHist[]; tds?: Td[]; priorSale?: string;
 }
 export const fcOf = (d: Record<string, unknown> | null | undefined): Fc => ((d?.fc ?? {}) as Fc);
 
@@ -63,3 +64,16 @@ export const titleFlag = (pd: Record<string, unknown> | null | undefined): 'none
   const s = String(((pd?.title as { f?: Record<string, string> } | undefined)?.f?.status) ?? '').toLowerCase();
   return !s ? 'none' : /clear|good|ok/.test(s) ? 'clear' : /bad|issue|problem|cloud/.test(s) ? 'bad' : 'none';
 };
+
+export const ORD = ['1st', '2nd', '3rd', '4th', '5th'];
+/** Trust deeds from a Radar row. 1st..5th Amount + Rec Date fill the rows. The row at the Foreclosing loan position gets the star. If that position has no amount of its own,
+ *  the foreclosing loan (FCL Loan Amt / FCL Loan Date) is added as its own row with no star. A position with no amount stays blank. */
+export function buildTds(get: (name: string) => string, fclPos: number): Td[] {
+  const out: Td[] = []; const clean = (v: string) => v.replace(/[$,]/g, '').trim();
+  for (let i = 0; i < 5; i++) { const amt = clean(get(`${ORD[i]} Amount`)); if (!amt) continue; out.push({ pos: ORD[i], amt, date: get(`${ORD[i]} Rec Date`).trim(), p: fclPos === i + 1 }); }
+  const fa = clean(get('FCL Loan Amt'));
+  if (fclPos >= 1 && fclPos <= 5 && fa && !out.some((t) => t.pos === ORD[fclPos - 1])) { out.push({ pos: ORD[fclPos - 1], amt: fa, date: get('FCL Loan Date').trim(), p: false }); out.sort((a, b) => ORD.indexOf(a.pos) - ORD.indexOf(b.pos)); }
+  return out;
+}
+/** Prior Sale Date goes under BK #; a new date is appended after a comma. */
+export const addPrior = (cur: string | undefined, d: string) => !d ? cur ?? '' : !cur ? d : cur.split(',').map((x) => x.trim()).includes(d) ? cur : cur + ', ' + d;
