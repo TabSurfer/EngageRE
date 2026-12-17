@@ -4,6 +4,10 @@ import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
 import CrmSelect from '../components/CrmSelect';
+import { COUNTER_DAYS, RESPOND_DAYS, counters, offerClock, type Counter } from '../lib/offers';
+import { addDays } from '../lib/dealstages';
+import { localToday } from '../lib/dates';
+import { mdy } from '../lib/bids';
 
 const OS: [string, string][] = [['new', 'New Offer'], ['countered', 'Countered'], ['accepted', 'Accepted'], ['rejected', 'Rejected'], ['expired', 'Expired'], ['withdrawn', 'Withdrawn']];
 const LOANS = ['Conventional', 'FHA', 'VA', 'Cash', 'Other'];
@@ -49,6 +53,34 @@ export default function OfferPage() {
     setEdit(false); setErr(''); await load();
   };
   const accepted = o.status === 'accepted';
+  const cs = counters(o.data), clock = offerClock(o);
+  // counter log: saved straight away (not part of Edit offer); money fields save when you leave them
+  const setCs = async (next: Counter[], persist: boolean, status?: string) => {
+    setO({ ...o, data: { ...D, counters: next }, ...(status ? { status } : {}) } as unknown as Offer);
+    if (!persist) return;
+    const { error } = await supabase.from('listing_offers').update({ data: { ...D, counters: next }, ...(status ? { status } : {}), updated_at: new Date().toISOString() }).eq('id', o.id);
+    if (error) { setErr(error.message); await load(); } else setErr('');
+  };
+  const chg = (i: number, p: Partial<Counter>, persist = true) => void setCs(cs.map((c, j) => (j === i ? { ...c, ...p } : c)), persist);
+  const sendCounter = () => void setCs([...cs, { sent: localToday(), amt: '', days: RESPOND_DAYS, recv: '', bamt: '' }], true, 'countered');
+  const counterLog = (
+    <div className="stack" style={{ gap: 10 }}>
+      {cs.map((c, i) => { const due = c.sent && !c.recv ? addDays(c.sent, c.days ?? RESPOND_DAYS) : '', late = due && due < localToday() ? Math.round((Date.parse(localToday()) - Date.parse(due)) / 86400000) : 0;
+        return <div key={i} style={{ border: '1px solid #E7EBF3', borderRadius: 10, padding: 10 }}>
+          <div className="row" style={{ marginBottom: 6 }}><b>Counter {i + 1}</b>
+            {due && <span className="hint">Buyer response due {mdy(due)}{late > 0 && <> <b style={{ color: '#B42318' }} title="Buyer response overdue">{late}d</b></>}</span>}
+            {c.recv && <span style={{ color: '#0B5A31', fontSize: 12 }}>Buyer responded {mdy(c.recv)}</span>}<span className="grow" />
+            {c.sent && !c.recv && <button className="btn sm" onClick={() => chg(i, { recv: localToday() })}>Buyer responded</button>}
+            <button className="btn sm" style={{ color: '#B42318' }} onClick={() => { if (window.confirm('Remove this counter?')) void setCs(cs.filter((_, j) => j !== i), true); }}>Remove</button></div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
+            <label>Our counter sent<input type="date" value={c.sent} onChange={(e) => chg(i, { sent: e.target.value })} /></label>
+            <label>Our counter amount<input inputMode="decimal" value={c.amt} placeholder="$" onChange={(e) => chg(i, { amt: e.target.value }, false)} onBlur={() => chg(i, {})} /></label>
+            <label>Days for buyer to respond<select value={c.days ?? RESPOND_DAYS} onChange={(e) => chg(i, { days: Number(e.target.value) })}>{COUNTER_DAYS.map((d) => <option key={d} value={d}>{d} {d === 1 ? 'day' : 'days'}</option>)}</select></label>
+            <label>Buyer response received<input type="date" value={c.recv} onChange={(e) => chg(i, { recv: e.target.value })} /></label>
+            <label>Buyer counter amount<input inputMode="decimal" value={c.bamt} placeholder="$" onChange={(e) => chg(i, { bamt: e.target.value }, false)} onBlur={() => chg(i, {})} /></label></div></div>; })}
+      {!cs.length && <span className="hint">No counters yet. Send one and choose how many days the buyer has to respond.</span>}
+      {!accepted && <div><button className="btn" onClick={sendCounter}>+ Send counter</button></div>}
+    </div>);
   const act = async (p: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await p; setErr(error?.message ?? ''); await load(); };
   const clone = async () => {
     const { data, error } = await supabase.from('listing_offers').insert({ listing_id: o.listing_id, buyer_name: o.buyer_name + ' (copy)', buyer_agent_contact_id: o.buyer_agent_contact_id, offer_date: new Date().toISOString().slice(0, 10), amount: o.amount, seller_credit: o.seller_credit, emd: o.emd, loan_type: o.loan_type, escrow_days: o.escrow_days, data: o.data }).select('id').single();
@@ -76,7 +108,7 @@ export default function OfferPage() {
   return (
     <div className="stack">
       <div className="hint"><Link to="/listings">Listings</Link> / <Link to={`/listings/${lid}`}>{addr?.t ?? 'Listing'}</Link> / Offer</div>
-      <div className="row"><h1 style={{ margin: 0 }}>Offer · {S.name}</h1><span className={'tag' + (accepted ? ' st-purchased' : '')}>{OS.find((s) => s[0] === o.status)?.[1]}</span><span className="grow" />
+      <div className="row"><h1 style={{ margin: 0 }}>Offer · {S.name}</h1><span className={'tag' + (accepted ? ' st-purchased' : '')}>{OS.find((s) => s[0] === o.status)?.[1]}</span>{clock && <span className="hint">{clock.who === 'us' ? 'Our response due ' : 'Buyer response due '}{mdy(clock.due)}{clock.overdue && <> <b style={{ color: '#B42318' }}>{clock.late}d</b></>}</span>}<span className="grow" />
         {!edit && (accepted ? <button className="btn" onClick={() => void act(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <select value="" onChange={(e) => { const v = e.target.value; if (v === 'accept') void act(supabase.rpc('accept_offer', { p_offer: o.id })); else if (v) void act(supabase.from('listing_offers').update({ status: v === 'counter' ? 'countered' : 'rejected' }).eq('id', o.id)); }}><option value="">Respond to offer…</option><option value="counter">Counter</option><option value="accept">Accept</option><option value="reject">Reject</option></select>)}
         <button className="btn" onClick={() => void clone()}>Clone</button><button className="btn" style={{ color: '#B42318' }} onClick={() => void del()}>Delete</button>
         {edit && <button className="btn" onClick={() => setEdit(false)}>Cancel</button>}
@@ -89,7 +121,7 @@ export default function OfferPage() {
         <div className="stack">
           {sec('Buyer & financing', <>{field(['buyer', 'Buyer name', 'text'])}{field(['buyerType', 'Buyer type', 'sel', ['Owner Occupied', 'Investor', 'Second Home']])}{field(['preq', 'Prequalified', 'sel', ['PreQualled', 'Pre-Approved', 'Cash', 'None']])}{field(['loanType', 'Loan type', 'sel', LOANS])}{field(['preqAmt', 'Prequalified amount', 'money'])}{field(['funds', 'Funds verified', 'sel', ['Yes', 'No']])}</>)}
           {sec('Property & deal dates', <><div style={{ display: 'grid', gridTemplateColumns: '170px 1fr', gap: 10, padding: '7px 0', borderBottom: '1px solid #E7EBF3' }}><span className="hint">Property</span>{addr ? <Link to={`/properties/${addr.pid}`}>{addr.t}</Link> : '—'}</div>{field(['shown', 'Date shown', 'date'])}</>)}
-          {sec('Counter', <>{field(['counterSent', 'Seller counter sent', 'date'])}{field(['bcDate', 'Buyer counter received', 'date'])}{field(['bcAmount', 'Buyer counter amount', 'money'])}</>)}
+          {sec('Counter offers', counterLog)}
         </div></div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
         {sec('Buyer agent', <>{pick('agent', 'Buyer agent', 'contact', ['Agent', 'Outside agent'])}{calcRow('Agent phone', agent?.phone)}{calcRow('Agent email', agent?.email)}{field(['aphone2', 'Agent phone 2', 'tel'])}{field(['aemail2', 'Agent email 2', 'email'])}</>)}

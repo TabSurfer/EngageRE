@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
+import ListingTabs from '../components/ListingTabs';
 
 export const LST: Record<string, string> = { coming_soon: 'Coming Soon', active: 'Active', pending: 'Pending', closed: 'Closed', off_market: 'Off market' };
 const ORDER = ['coming_soon', 'active', 'pending', 'closed', 'off_market'];
@@ -52,6 +53,7 @@ export default function Listings() {
   return (
     <div className="stack">
       <div><h1 style={{ margin: 0 }}>Listings</h1><span className="hint">By stage. Coming Soon is any property assigned to an agent that is not listed yet. Click an address to open the full listing.</span></div>
+      <ListingTabs active="overview" />
       {todo.length > 0 && <div className="card pad stack"><b>Purchased, not listed yet</b>
         {todo.map((o) => <div key={o.id} className="row"><Link to={`/properties/${o.properties?.id}`}>{o.properties?.street}, {o.properties?.city}</Link><span className="hint">{o.label}</span><span className="grow" /><button className="btn pri" onClick={() => void create(o)}>Create listing</button></div>)}</div>}
       <div className="card pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
