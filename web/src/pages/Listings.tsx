@@ -4,10 +4,11 @@ import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
 import ListingTabs from '../components/ListingTabs';
+import { localToday } from '../lib/dates';
 
 export const LST: Record<string, string> = { coming_soon: 'Coming Soon', active: 'Active', pending: 'Pending', closed: 'Closed', off_market: 'Off market' };
 const ORDER = ['coming_soon', 'active', 'pending', 'closed', 'off_market'];
-interface Raw { id: string; status: string; list_date: string | null; pending_date: string | null; est_coe: string | null; actual_coe: string | null; closed_price: number | null; mls_number: string | null;
+interface Raw { id: string; status: string; list_date: string | null; pending_date: string | null; est_coe: string | null; actual_coe: string | null; closed_price: number | null; mls_number: string | null; data: Record<string, string> | null;
   agent: { name: string } | null; properties: { id: string; street: string; unit: string | null; city: string; county: string | null; flag: string } | null;
   listing_offers: { status: string }[] }
 interface Pr { listing_id: string; original_price: number | null; current_price: number | null; days_on_market: number | null }
@@ -20,7 +21,7 @@ export default function Listings() {
   const [error, setError] = useState('');
   const [county, setCounty] = useState(''); const [agent, setAgent] = useState(''); const [attn, setAttn] = useState(false); const [q, setQ] = useState(''); const [st, setSt] = useState(''); const [group, setGroup] = useState(true);
   const load = useCallback(async () => {
-    const a = await supabase.from('listings').select('id,status,list_date,pending_date,est_coe,actual_coe,closed_price,mls_number,agent:agent_contact_id(name),properties(id,street,unit,city,county,flag),listing_offers(status)');
+    const a = await supabase.from('listings').select('id,status,list_date,pending_date,est_coe,actual_coe,closed_price,mls_number,data,agent:agent_contact_id(name),properties(id,street,unit,city,county,flag),listing_offers(status)');
     if (a.error) setError(a.error.message); else setRaw((a.data ?? []) as unknown as Raw[]);
     const p = await supabase.from('listing_prices_current').select('*'); const x: Record<string, Pr> = {}; (p.data ?? []).forEach((r) => { x[(r as Pr).listing_id] = r as Pr; }); setPr(x);
     const o = await supabase.from('opportunities').select('id,label,properties(id,street,city),listings(id)').in('outcome', ['purchased', 'rental']);
@@ -34,9 +35,10 @@ export default function Listings() {
   };
   const rows = useMemo(() => raw.filter((r) => r.properties).map((r) => {
     const p = pr[r.id], coe = r.est_coe && !r.actual_coe ? r.est_coe : null, late = !!coe && coe < today() && r.status === 'pending';
-    return { r, p, addr: `${r.properties!.street}${r.properties!.unit ? ' ' + r.properties!.unit : ''}`, late, offers: r.listing_offers.length, newOffers: r.listing_offers.filter((o) => o.status === 'new' || o.status === 'countered').length };
+    const exp = r.status === 'active' ? r.data?.expdate ?? '' : '', expLeft = exp ? Math.round((Date.parse(exp) - Date.parse(localToday())) / 86400000) : null;
+    return { r, p, exp, expLeft, expSoon: expLeft !== null && expLeft <= 10, addr: `${r.properties!.street}${r.properties!.unit ? ' ' + r.properties!.unit : ''}`, late, offers: r.listing_offers.length, newOffers: r.listing_offers.filter((o) => o.status === 'new' || o.status === 'countered').length };
   }), [raw, pr]);
-  const base = rows.filter((x) => (!county || x.r.properties!.county === county) && (!agent || x.r.agent?.name === agent) && (!attn || x.late) &&
+  const base = rows.filter((x) => (!county || x.r.properties!.county === county) && (!agent || x.r.agent?.name === agent) && (!attn || x.late || x.expSoon) &&
     (!q.trim() || `${x.addr} ${x.r.properties!.city} ${x.r.mls_number ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())));
   const shown = base.filter((x) => !st || x.r.status === st);
   const uniq = (f: (x: (typeof rows)[number]) => string | undefined) => [...new Set(rows.map(f).filter(Boolean) as string[])].sort();
@@ -47,9 +49,9 @@ export default function Listings() {
       <td>{x.p?.original_price ? money(x.p.original_price) : '—'}</td><td>{x.p?.current_price ? money(x.p.current_price) : '—'}</td>
       <td style={x.p?.original_price && x.p.current_price && x.p.current_price < x.p.original_price ? { color: '#B42318' } : undefined}>{x.p?.original_price && x.p.current_price && x.p.current_price !== x.p.original_price ? money(x.p.current_price - x.p.original_price) : '—'}</td>
       <td>{x.p?.days_on_market ?? '—'}</td><td>{x.offers}{x.newOffers ? <span className="tag" style={{ marginLeft: 6 }}>{x.newOffers} open</span> : null}</td>
-      <td>{fmtDate(x.r.pending_date ?? '')}</td><td style={x.late ? { color: '#B42318', fontWeight: 700 } : undefined}>{fmtDate(x.r.actual_coe ?? x.r.est_coe ?? '')}</td>
+      <td style={{ whiteSpace: 'nowrap' }}>{x.exp ? <>{fmtDate(x.exp)}{x.expSoon && <> <b style={{ color: '#B42318' }} title={x.expLeft! < 0 ? 'Listing expired' : 'Listing expires within 10 days'}>{x.expLeft}d</b></>}</> : '—'}</td><td>{fmtDate(x.r.pending_date ?? '')}</td><td style={x.late ? { color: '#B42318', fontWeight: 700 } : undefined}>{fmtDate(x.r.actual_coe ?? x.r.est_coe ?? '')}</td>
       <td>{x.r.closed_price ? money(x.r.closed_price) : '—'}</td></tr>);
-  const cols = 14;
+  const cols = 15;
   return (
     <div className="stack">
       <div><h1 style={{ margin: 0 }}>Listings</h1><span className="hint">By stage. Coming Soon is any property assigned to an agent that is not listed yet. Click an address to open the full listing.</span></div>
@@ -59,7 +61,7 @@ export default function Listings() {
       <div className="card pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
         <label>County<select value={county} onChange={(e) => setCounty(e.target.value)}><option value="">All counties</option>{uniq((x) => x.r.properties!.county ?? undefined).map((c) => <option key={c}>{c}</option>)}</select></label>
         <label>Agent<select value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">All agents</option>{uniq((x) => x.r.agent?.name).map((c) => <option key={c}>{c}</option>)}</select></label>
-        <label>Needs attention<select value={attn ? 'y' : ''} onChange={(e) => setAttn(e.target.value === 'y')}><option value="">All</option><option value="y">COE date passed</option></select></label>
+        <label>Needs attention<select value={attn ? 'y' : ''} onChange={(e) => setAttn(e.target.value === 'y')}><option value="">All</option><option value="y">COE passed or listing expiring</option></select></label>
         <label>Search<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Address, city, MLS #" /></label>
       </div>
       <div className="card pad row wrap">
@@ -71,7 +73,7 @@ export default function Listings() {
       </div>
       {error && <p className="err">{error}</p>}
       <table className="grid">
-        <thead><tr>{['Flag', 'Address', 'City', 'County', 'Stage', 'Agent', 'Original price', 'List price', 'Change', 'DOM', 'Offers', 'Pending', 'COE', 'Closed price'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
+        <thead><tr>{['Flag', 'Address', 'City', 'County', 'Stage', 'Agent', 'Original price', 'List price', 'Change', 'DOM', 'Offers', 'Expires', 'Pending', 'COE', 'Closed price'].map((h) => <th key={h}>{h}</th>)}</tr></thead>
         <tbody>
           {group ? ORDER.filter((s) => shown.some((x) => x.r.status === s)).map((s) => [
             <tr key={'h' + s}><td colSpan={cols} style={{ background: '#F3F6FB', fontWeight: 700 }}>{LST[s]} <span className="hint">({shown.filter((x) => x.r.status === s).length})</span></td></tr>,
@@ -79,6 +81,6 @@ export default function Listings() {
           {!shown.length && <tr><td colSpan={cols} className="hint">No listings match these filters.</td></tr>}
         </tbody>
       </table>
-      <p className="hint">Red COE dates have passed without the listing closing. DOM is days on market (to the pending date once an offer is accepted). The dot is the Section 1 status flag.</p>
+      <p className="hint">A red number next to an Expires date is the days left on the listing agreement (10 or fewer; negative means expired). Red COE dates have passed without the listing closing. DOM is days on market (to the pending date once an offer is accepted). The dot is the Section 1 status flag.</p>
     </div>);
 }

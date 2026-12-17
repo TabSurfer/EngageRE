@@ -38,7 +38,7 @@ export default function ListingPage() {
   const [prop, setProp] = useState<{ unit: string | null; owner_name: string | null; id: string; street: string; city: string; state: string; zip: string; county: string | null; apn: string | null; data: Record<string, string> | null; access_codes: string | null; access_notes: string | null } | null>(null);
   const [opp, setOpp] = useState<{ purchase_price: number | null; purchase_date: string | null; label: string; type: string; data: Record<string, unknown> | null } | null>(null);
   const [cts, setCts] = useState<Ct[]>([]); const [acs, setAcs] = useState<Ac[]>([]);
-  const [crit, setCrit] = useState<string[]>([]); const [rehab, setRehab] = useState<{ id: string; t: string; done: string | null } | null>(null);
+  const [crit, setCrit] = useState<string[]>([]); const [rehab, setRehab] = useState<{ id: string; t: string; done: string | null; start: string | null; orig: string | null; ext: string | null } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({}); const [edit, setEdit] = useState<string | null>(null); const [draft, setDraft] = useState<Record<string, string>>({});
   const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null); const [qc, setQc] = useState(false);
   const [err, setErr] = useState(''); const [ln, setLn] = useState<string | null>(null); const [psMore, setPsMore] = useState(true); const [ue, setUe] = useState<{ k: string; v: string } | null>(null); const [noteTick, setNoteTick] = useState(0);
@@ -53,11 +53,11 @@ export default function ListingPage() {
       supabase.from('listing_offers').select('*').eq('listing_id', r.id).order('offer_date', { ascending: false }),
       supabase.from('contacts').select('id,name,email,phone,kinds,account_id').order('name'), supabase.from('accounts').select('id,name,types,phone,default_agent_contact_id').order('name'),
       supabase.from('notes').select('body').eq('property_id', r.property_id).eq('pin', 'Critical'),
-      supabase.from('rehabs').select('id,notes_for_listing_agent,actual_end_date').eq('opportunity_id', r.opportunity_id).maybeSingle(),
+      supabase.from('rehabs').select('id,notes_for_listing_agent,actual_end_date,start_date,orig_end_date,ext_end_date').eq('opportunity_id', r.opportunity_id).maybeSingle(),
       supabase.from('opportunities').select('purchase_price,purchase_date,label,type,data').eq('id', r.opportunity_id).maybeSingle()]);
     setProp(p.data as never); setPrices((pr.data ?? []) as P[]); setOffers((of.data ?? []) as O[]); setCts((c.data ?? []) as Ct[]); setAcs((a.data ?? []) as Ac[]); setOpp(op.data as never);
     setCrit(((nt.data ?? []) as { body: string }[]).map((x) => x.body));
-    const R = rh.data as { id: string; notes_for_listing_agent: string | null; actual_end_date: string | null } | null; setRehab(R ? { id: R.id, t: R.notes_for_listing_agent ?? '', done: R.actual_end_date } : null);
+    const R = rh.data as { id: string; notes_for_listing_agent: string | null; actual_end_date: string | null; start_date: string | null; orig_end_date: string | null; ext_end_date: string | null } | null; setRehab(R ? { id: R.id, t: R.notes_for_listing_agent ?? '', done: R.actual_end_date, start: R.start_date, orig: R.orig_end_date, ext: R.ext_end_date } : null);
   }, [id]);
   useEffect(() => { void load(); }, [load]);
   if (!l) return <div className="card pad">{err || 'Loading…'}</div>;
@@ -173,7 +173,7 @@ export default function ListingPage() {
     });
     await run(supabase.from('listings').update({ ...upd, data }).eq('id', l.id)); setEdit(null); setDraft({});
   };
-  const setStage = (s: string) => run(supabase.from('listings').update({ status: s, data: { ...(l.data ?? {}), offSt: '' } }).eq('id', l.id));
+  const setStage = (s: string) => run(supabase.from('listings').update({ status: s, ...(s === 'active' && !l.list_date ? { list_date: today() } : {}), data: { ...(l.data ?? {}), offSt: '' } }).eq('id', l.id));
   const setOff = (s: string) => run(supabase.from('listings').update({ status: s ? 'off_market' : 'active', data: { ...(l.data ?? {}), offSt: s } }).eq('id', l.id));
 
   const savePrice = async () => { if (!np?.d || !n(np.p)) { setErr('Enter a date and a price.'); return; } await run(supabase.from('listing_prices').insert({ listing_id: l.id, price: n(np.p), effective_date: np.d })); setNp(null); };
@@ -213,6 +213,7 @@ export default function ListingPage() {
     if (f.t === 'sel') inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="" />{f.o!.map((x) => <option key={x}>{x}</option>)}</select>;
     else if (f.t === 'cont') inp = <CrmSelect kind="contact" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
     else if (f.t === 'acct') inp = <CrmSelect kind="account" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
+    else if (f.k === 'expdate') inp = <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><select title="Add days to the list date (today if there is no list date)" style={{ width: 78 }} value="" onChange={(e) => { if (e.target.value) set(addDays(g('listdate') || today(), Number(e.target.value))); }}><option value="">+ days</option>{[30, 60, 90, 120].map((d) => <option key={d} value={d}>+ {d}</option>)}</select><input type="date" value={val} onChange={(e) => set(e.target.value)} /></span>;
     else inp = <input type={f.t === 'date' ? 'date' : 'text'} placeholder={f.ph} value={val} onChange={(e) => set(e.target.value)} />;
     if (inl) return <div key={i} style={rowSt}><span className="hint">{f.l}</span>{inp}</div>;
     return <div key={i} style={span}><label>{f.l}{inp}</label></div>;
@@ -290,7 +291,21 @@ export default function ListingPage() {
         <div className="row wrap"><b style={{ fontSize: 17 }}>Listing Information</b><span className="tag">Agent workspace</span><span className="hint">Section 6 · Sales</span><span className="grow" />
           <button className="btn" onClick={() => setNoteTick((x) => x + 1)}>New note</button><button className="btn pri" onClick={() => startEdit('ld')}>Edit listing</button></div>
         <div className="row wrap"><b>{addr}</b><span className="tag">{offSt || LST[l.status]}</span></div>
-        <div className="row wrap"><div className="lpipe">{STAGES.map((s2, i) => { const on = l.status === s2, done = STAGES.indexOf(l.status as (typeof STAGES)[number]) > i; return <div key={s2} className={'st' + (done ? ' done' : on ? ' on' : '')} onClick={() => void setStage(s2)}>{done ? '✓ ' : ''}{LST[s2]}</div>; })}</div>
+        {(() => {
+          // the stage between purchase and listing: Eviction, Rehab or Hold, with its end date and a countdown to listing
+          const hist = ((opp?.data?.trk as { hist?: Record<string, { start?: string; end?: string; status?: string }> } | undefined)?.hist ?? {});
+          const items: { k: string; st: string; end: string; lab: string; link?: string }[] = [];
+          if (rehab && (rehab.start || rehab.orig || rehab.ext || rehab.done)) items.push({ k: 'Rehab', st: rehab.done ? 'Done' : rehab.start ? 'In progress' : 'Not started', end: rehab.done ?? rehab.ext ?? rehab.orig ?? '', lab: rehab.done ? 'Completed' : rehab.ext ? 'Extended to' : 'Original end', link: `/rehabs/${rehab.id}` });
+          for (const k of ['Eviction', 'Hold']) { const h = hist[k]; if (!h || (!h.start && !h.end)) continue; const st = h.status && h.status !== 'Auto' ? h.status : h.end ? 'Done' : h.start ? 'In progress' : 'Not started'; items.push({ k, st, end: h.end ?? '', lab: st === 'Done' ? 'Completed' : 'Est. end' }); }
+          return <div className="row wrap" style={{ gap: 10, alignItems: 'center' }}><span className="hint">Purchased {opp?.purchase_date ? fmtDate(opp.purchase_date) : ''} →</span>
+            {!items.length && <span className="hint">no Eviction, Rehab or Hold stage set</span>}
+            {items.map((x) => { const live = x.st !== 'Done' && !!x.end, left = live ? dd(today(), x.end) : null, flag = left !== null && left <= 7;
+              return <span key={x.k} className="row" style={{ gap: 8, border: '1px solid ' + (flag ? '#F4B4AE' : '#E7EBF3'), background: flag ? '#FEF3F2' : '#fff', borderRadius: 8, padding: '4px 10px' }}>
+                {x.link ? <Link to={x.link}><b>{x.k}</b></Link> : <b>{x.k}</b>}<span className={'tag' + (x.st === 'Done' ? ' st-purchased' : '')}>{x.st}</span>
+                {x.end && <span className="hint">{x.lab} {fmtDate(x.end)}</span>}
+                {left !== null && <span>Est. days to list <b style={flag ? { color: '#B42318' } : undefined}>{left}</b>{flag && <b style={{ color: '#B42318' }} title="One week or less (or past due)"> ⚑</b>}</span>}</span>; })}</div>;
+        })()}
+        <div className="row wrap"><div className="lpipe">{STAGES.map((s2, i) => { const on = l.status === s2, done = STAGES.indexOf(l.status as (typeof STAGES)[number]) > i; return <div key={s2} className={'st' + (done ? ' done' : on ? ' on' : '')} onClick={() => void setStage(s2)}>{done ? '✓ ' : ''}{LST[s2]}{(() => { const dt = s2 === 'active' ? l.list_date : s2 === 'pending' ? l.pending_date : s2 === 'closed' ? l.actual_coe : null; return dt && (done || on) ? <div style={{ fontSize: 10.5, fontWeight: 400 }}>{fmtDate(dt)}</div> : null; })()}</div>; })}</div>
           {OFFS.map((s2) => <button key={s2} className={'chip' + (offSt === s2 ? ' on' : '')} style={offSt === s2 ? { background: '#FEECEB', borderColor: '#F4B4AE', color: '#B42318' } : undefined} onClick={() => void setOff(offSt === s2 ? '' : s2)}>{s2}</button>)}</div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 10 }}>
         {tile('List price', cur ? money(cur) : DASH, orig ? 'Original ' + money(orig) : '')}{tile('Days on market', dom === null ? DASH : String(dom), g('pending') ? 'list date to pending' : 'since list date')}{tile('List date', g('listdate') ? fmtDate(g('listdate')) : DASH, 'MLS# ' + (g('mls') || DASH))}
