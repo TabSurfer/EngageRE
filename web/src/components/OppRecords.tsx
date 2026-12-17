@@ -23,7 +23,7 @@ const Head = ({ title, tag, to, link }: { title: string; tag: React.ReactNode; t
   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}><h3 style={{ margin: 0, fontSize: 14 }}>{title}</h3>{tag}<span style={{ flex: 1 }} /><Link to={to} style={{ fontSize: 13, fontWeight: 600 }}>{link}</Link></div>);
 
 interface Rh { id: string; start_date: string | null; orig_end_date: string | null; ext_end_date: string | null; actual_end_date: string | null; manager: { name: string } | null; crew: { name: string } | null }
-interface Rep { id: string; code: string; description: string; vendor_contact_id: string | null; status: string; approved_amount: number }
+interface Rep { id: string; code: string; description: string; vendor_contact_id: string | null; status: string; approved_amount: number; pending?: boolean; vendor_other?: string | null }
 
 export function RehabTab({ opp, propertyId }: { opp: OppLite; propertyId: string }) {
   const [rh, setRh] = useState<Rh | null | undefined>(undefined); const [reps, setReps] = useState<Rep[]>([]); const [adj, setAdj] = useState<Record<string, number>>({}); const [paid, setPaid] = useState<Record<string, number>>({});
@@ -36,7 +36,7 @@ export function RehabTab({ opp, propertyId }: { opp: OppLite; propertyId: string
     const s5 = Number(String((pr.data as { data: Record<string, string> | null } | null)?.data?.rehab ?? '').replace(/[^0-9.]/g, '')) || 0;
     setEst(s5 || (o.data as { est_rehab: number | null } | null)?.est_rehab || null);
     if (!r) { setRh(null); setReps([]); return; }
-    const rr = await supabase.from('repair_requests').select('id,code,description,vendor_contact_id,status,approved_amount').eq('rehab_id', (r as unknown as Rh).id).order('code');
+    const rr = await supabase.from('repair_requests').select('id,code,description,vendor_contact_id,status,approved_amount,pending,vendor_other').eq('rehab_id', (r as unknown as Rh).id).order('code');
     setErr(rr.error?.message ?? '');
     const list = (rr.data ?? []) as Rep[]; setReps(list);
     const ids = list.map((x) => x.id);
@@ -59,7 +59,7 @@ export function RehabTab({ opp, propertyId }: { opp: OppLite; propertyId: string
   const end = rh.ext_end_date ?? rh.orig_end_date, t = today();
   const st = rh.actual_end_date ? ['Completed', '#E6F6EC', '#0B6B3A'] : !rh.start_date || rh.start_date > t ? ['Not started', '#FFF3E0', '#8A4300'] : end && end < t ? ['Late', '#FDE7E7', '#9B1C1C'] : ['In progress', '#E6ECFA', '#1D4ED8'];
   const apr = (x: Rep) => n(x.approved_amount) + (adj[x.id] ?? 0);
-  const scope = reps.reduce((a, x) => a + apr(x), 0), actual = reps.reduce((a, x) => a + (paid[x.id] ?? 0), 0);
+  const scope = reps.filter((x) => !x.pending).reduce((a, x) => a + apr(x), 0), actual = reps.reduce((a, x) => a + (paid[x.id] ?? 0), 0);
   const since = rh.start_date && rh.start_date <= t ? days(rh.start_date, t) : null;
   const total = rh.start_date && rh.actual_end_date ? days(rh.start_date, rh.actual_end_date) : null;
   const SL: Record<string, [string, string, string]> = { requested: ['Open', '#FFF3E0', '#8A4300'], approved: ['Open', '#FFF3E0', '#8A4300'], in_progress: ['Open', '#FFF3E0', '#8A4300'], complete: ['Complete', '#E6ECFA', '#1D4ED8'], complete_paid: ['Complete - Inv Sent', '#E6F6EC', '#0B6B3A'] };
@@ -71,7 +71,7 @@ export function RehabTab({ opp, propertyId }: { opp: OppLite; propertyId: string
       {err && <p className="err">Could not load the repairs: {err}</p>}
       <div className="tbl"><div className="th lbl"><span style={{ width: 70 }}>Repair</span><span style={{ flex: 2 }}>Description</span><span style={{ flex: 1 }}>Vendor</span><span style={{ width: 150 }}>Status</span><span style={{ flex: 1, textAlign: 'right' }}>Approved</span><span style={{ flex: 1, textAlign: 'right' }}>Balance</span></div>
         {reps.map((x) => { const sl = SL[x.status] ?? [x.status, '#EEF1F6', '#475467']; const bal = Math.round((apr(x) - (paid[x.id] ?? 0)) * 100) / 100;
-          return <div className="tr" key={x.id}><span style={{ width: 70, fontWeight: 600 }}>{x.code}</span><span style={{ flex: 2 }}>{x.description}</span><span style={{ flex: 1 }}>{x.vendor_contact_id ? vend[x.vendor_contact_id] ?? '—' : '—'}</span><span style={{ width: 150 }}><Tag t={sl[0]} bg={sl[1]} fg={sl[2]} /></span><span style={{ flex: 1, textAlign: 'right' }}>{m2(apr(x))}</span><span style={{ flex: 1, textAlign: 'right', fontWeight: 600 }}>{m2(bal)}</span></div>; })}
+          return <div className="tr" key={x.id}><span style={{ width: 70, fontWeight: 600 }}>{x.code}</span><span style={{ flex: 2 }}>{x.description}</span><span style={{ flex: 1 }}>{(x.vendor_contact_id ? vend[x.vendor_contact_id] : '') || x.vendor_other || '—'}</span><span style={{ width: 150 }}>{x.pending ? <Tag t="Pending repair" bg="#FFF3E0" fg="#8A4300" /> : <Tag t={sl[0]} bg={sl[1]} fg={sl[2]} />}</span><span style={{ flex: 1, textAlign: 'right' }}>{m2(apr(x))}</span><span style={{ flex: 1, textAlign: 'right', fontWeight: 600 }}>{m2(bal)}</span></div>; })}
         {!reps.length && <div className="tr" style={{ color: '#667085' }}>No repairs yet. Add them on the Rehab page.</div>}</div></div>
   </div>);
 }
