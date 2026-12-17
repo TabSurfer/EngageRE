@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { money } from '../lib/underwriting';
 import { QuickLinksBar } from '../components/QuickLinks';
@@ -41,7 +41,7 @@ type Dlg = null
   | { kind: 'email' };
 
 export default function RehabPage() {
-  const { id } = useParams();
+  const { id } = useParams(); const [sp] = useSearchParams(); const wantRepair = sp.get('repair'); const [jumped, setJumped] = useState('');
   const [rh, setRh] = useState<Rehab | null>(null);
   const [prop, setProp] = useState<{ id: string; street: string; city: string; state: string; zip: string; access_codes: string | null; access_notes: string | null; county?: string | null; data: Record<string, string> | null } | null>(null);
   const { profile } = useAuth();
@@ -73,6 +73,8 @@ export default function RehabPage() {
     } else { setAdjs([]); setPays([]); }
   }, [id]);
   useEffect(() => { void load(); }, [load]);
+  // arriving from the Repairs in progress list: open that repair and scroll to it
+  useEffect(() => { if (wantRepair && jumped !== wantRepair && reps.some((x) => x.id === wantRepair)) { setJumped(wantRepair); expand(wantRepair); } }, [wantRepair, reps, jumped]); // eslint-disable-line react-hooks/exhaustive-deps
   // after a new repair is added, scroll it to the middle of the window once it is on the page
   useEffect(() => { if (!focusId) return; const el = document.getElementById('rr-' + focusId); if (!el) return; const t = window.setTimeout(() => { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); setFocusId(''); }, 80); return () => window.clearTimeout(t); }, [focusId, reps, open]);
   const run = async (p: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await p; setErr(error?.message ?? ''); await load(); return !error; };

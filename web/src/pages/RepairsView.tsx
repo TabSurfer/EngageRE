@@ -38,7 +38,7 @@ export default function RepairsView() {
       <div className="card pad" style={{ overflowX: 'auto' }}>
         <table className="grid" style={{ tableLayout: 'fixed', minWidth: 900 }}><thead><tr>{th('code', 'Number', 90)}{th('rehab', 'Rehab name', 200)}{th('desc', 'Description', 200)}{th('notes', 'Repairs requested / updates')}{th('date', 'Initial request date', 130)}{th('status', 'Status', 120)}</tr></thead><tbody>
           {rows.map((r) => <tr key={r.id} style={{ verticalAlign: 'top' }}>
-            <td><b>{r.code}</b></td>
+            <td>{r.rehabs ? <Link to={`/rehabs/${r.rehabs.id}?repair=${r.id}`} title="Open this repair in its rehab"><b>{r.code}</b></Link> : <b>{r.code}</b>}</td>
             <td>{r.rehabs ? <Link to={`/rehabs/${r.rehabs.id}`}><b>{addr(r)}</b></Link> : '—'}<div className="hint">{r.rehabs?.properties?.city}</div></td>
             <td>{r.description}</td>
             <td><div style={{ display: '-webkit-box', WebkitLineClamp: 8, WebkitBoxOrient: 'vertical', overflow: 'hidden', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }} title={(r.notes ?? '').length > 400 ? 'Open the rehab to read the rest' : undefined}>{r.notes ?? ''}</div></td>
