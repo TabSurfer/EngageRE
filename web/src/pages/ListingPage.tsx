@@ -13,6 +13,7 @@ import ListingEscrow, { type EscData } from '../components/ListingEscrow';
 const OSL: Record<string, string> = { new: 'New Offer', countered: 'Countered', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', withdrawn: 'Withdrawn' };
 const STAGES = ['coming_soon', 'active', 'pending', 'closed'] as const;
 const OFFS = ['Hold', 'Expired', 'Withdrawn', 'Sale Fail'];
+const EC4 = ['cp', 'ct', 'cd', 'ac']; // the four Escrow & Closing sections that use the plain heading-and-rows layout
 const YN = ['Yes', 'No']; const RATE = ['Excellent', 'Good', 'Fair', 'Poor'];
 interface L { id: string; opportunity_id: string; property_id: string; status: string; agent_contact_id: string | null; mls_number: string | null; list_date: string | null; pending_date: string | null; est_coe: string | null; actual_coe: string | null; closed_price: number | null; lockbox_notes: string | null; listing_notes: string | null; data: Record<string, string> }
 interface P { id: string; price: number; effective_date: string }
@@ -26,11 +27,10 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
 const today = () => iso(new Date());
 const dd = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
 const addDays = (s: string, k: number) => iso(new Date(Date.parse(s) + k * 86400000));
-const rel = (s: string) => { const k = dd(today(), s); return k === 0 ? 'today' : k > 0 ? `in ${k} days` : `${-k} days ago`; };
 const pct = (x: number) => x.toFixed(1) + '%';
 
-type T = 'text' | 'date' | 'money' | 'num' | 'pct' | 'sel' | 'acct' | 'cont';
-type Fd = { k: string; l: string; t: T; o?: string[]; span?: number; big?: boolean } | { bold: string; v: string } | { url: string; l: string } | { head: string } | { calc: string; v: string } | { wide: string; v: string } | { lnk: string; href: string } | { gap: number };
+type T = 'text' | 'date' | 'money' | 'num' | 'pct' | 'sel' | 'acct' | 'cont' | 'area';
+type Fd = { k: string; l: string; t: T; o?: string[]; span?: number; big?: boolean; ph?: string; unit?: string; dflt?: string } | { bold: string; v: string } | { url: string; l: string } | { head: string } | { calc: string; v: string; note?: string } | { wide: string; v: string } | { lnk: string; href: string } | { gap: number };
 
 export default function ListingPage() {
   const { id } = useParams(); const nav = useNavigate();
@@ -99,23 +99,19 @@ export default function ListingPage() {
       { k: 'prevl', l: 'Previously listed', t: 'sel', o: YN }, { k: 'mls', l: 'MLS number', t: 'text' }, { k: 'listdate', l: 'List date', t: 'date' }, { k: 'expdate', l: 'Expiration date', t: 'date' },
       { calc: 'Original list price', v: orig ? money(orig) : DASH }, { calc: 'Current list price', v: cur ? money(cur) : DASH }, { k: 'tdr', l: 'TDR date', t: 'date' }, { calc: 'TDR + 90', v: g('tdr') ? fmtDate(addDays(g('tdr'), 90)) : DASH }, { k: 'supra', l: 'Supra serial', t: 'text' }] },
     { id: 'cp', title: 'Contract & proceeds', sub: hasC ? money(cn) + (g('buyers') ? ' · ' + g('buyers') : '') : 'No contract yet', fields: [
-      { k: 'buyers', l: 'Buyer(s)', t: 'text', span: 2 }, { k: 'offerdate', l: 'Offer date', t: 'date' }, { k: 'loan', l: 'Loan type', t: 'sel', o: ['Conventional', 'FHA', 'VA', 'Cash', 'Other'] }, { k: 'pending', l: 'Sale pending date', t: 'date' },
-      { k: 'cp', l: 'Contingency period (days)', t: 'num' }, { k: 'scp', l: 'Seller contingency period (days)', t: 'num' }, { k: 'deposit', l: 'Deposit / EMD', t: 'money' }, { k: 'contract', l: 'Contract price', t: 'money' }, { k: 'credit', l: 'Seller credit', t: 'money' },
-      { head: 'Calculated' }, { calc: 'Contract % of list', v: hasC && cur ? pct(cn / cur * 100) : DASH }, { calc: 'Net contract (price − credit)', v: hasC ? money(cn - cr) : DASH }, { calc: 'EMD % of contract', v: hasC ? pct(n(g('deposit')) / cn * 100) : DASH },
-] },
+      { calc: 'Property status', v: offSt || LST[l.status], note: 'from Property Profile' }, { k: 'buyers', l: 'Buyer(s)', t: 'text' }, { k: 'offerdate', l: 'Offer date', t: 'date' }, { k: 'loan', l: 'Loan type', t: 'sel', o: ['Conventional', 'FHA', 'VA', 'Cash', 'Other'] },
+      { k: 'deposit', l: 'Deposit / EMD', t: 'money' }, { k: 'pending', l: 'Sale pending date', t: 'date' }, { k: 'cp', l: 'Contingency period', t: 'num', ph: 'e.g. 17 days', unit: 'days' }, { k: 'scp', l: 'Seller contingency period', t: 'num', ph: 'e.g. 10 days', unit: 'days' },
+      { k: 'contract', l: 'Contract price', t: 'money' }, { k: 'credit', l: 'Seller credit', t: 'money' }, { calc: 'Net to seller', v: hasC ? money(cn - cr) : DASH, note: 'calculated' }] },
     { id: 'ac', title: 'Agent compensation', sub: g('commpct') ? g('commpct') + '%' : '', fields: [
-      { k: 'commpct', l: 'Sales commission', t: 'pct' }, { calc: 'Commission amount', v: hasC ? money(comm) : DASH }, { calc: 'Est. net after commission', v: hasC ? money(cn - cr - comm) : DASH }] },
-    { id: 'ct', title: 'Escrow & closing contacts', sub: [ac(g('closeco'))?.name, eo?.name].filter(Boolean).join(' · ') || 'No closing company yet', fields: [
-      { head: 'Escrow / title' }, { k: 'closeco', l: 'Closing company', t: 'acct', o: ['Escrow', 'Title'] }, { k: 'escno', l: 'Escrow #', t: 'text' }, { k: 'escofficer', l: 'Escrow officer', t: 'cont', o: ['Escrow officer'] },
-      { calc: 'Officer phone', v: eo?.phone || DASH }, { calc: 'Officer email', v: eo?.email || DASH }, { calc: 'Closing company phone', v: ac(g('closeco'))?.phone || DASH }, { k: 'tc', l: 'Transaction coordinator', t: 'cont', o: ['Transaction coordinator'] },
-      { head: 'Buyer side (from accepted offer)' }, { k: 'bagent', l: 'Buyer agent', t: 'cont', o: ['Agent', 'Outside agent'] }, { calc: 'Buyer agent phone', v: bag?.phone || DASH }, { calc: 'Buyer brokerage', v: ac(bag?.account_id ?? '')?.name || DASH },
-      { k: 'lender', l: 'Lender', t: 'acct', o: ['Lender'] }, { k: 'lagent', l: 'Lending agent', t: 'cont', o: ['Lending agent'] }] },
-    { id: 'cd', title: 'Contract & closing dates', sub: coe ? 'Close ' + fmtDate(coe) : 'No close date set', fields: [
-      { calc: 'Rehab completed (from Rehab)', v: rehab?.done ? fmtDate(rehab.done) : DASH }, { k: 'open', l: 'Escrow opened', t: 'date' }, { k: 'ec', l: 'Est. close', t: 'date' }, { calc: 'Contract close (default: pending + escrow days)', v: cc ? fmtDate(cc) : DASH },
-      { k: 'ext', l: 'COE extension date', t: 'date' }, { k: 'act', l: 'COE date (actual)', t: 'date' }, { head: 'Calculated' },
-      { calc: 'Days in escrow', v: (g('open') || g('pending')) ? String(Math.max(0, dd(g('open') || g('pending'), g('act') || today()))) : DASH }, { calc: 'Days to close of escrow', v: coe ? rel(coe) : DASH },
-      { calc: 'Extension (days)', v: g('ext') && cc ? String(dd(cc, g('ext'))) : DASH }, { calc: 'Actual vs contract close (days)', v: g('act') && cc ? String(dd(cc, g('act'))) : DASH },
-      { calc: 'Contingencies due', v: g('pending') && g('cp') ? fmtDate(addDays(g('pending'), n(g('cp')))) : DASH }, { calc: 'Contingency period', v: g('cp') ? g('cp') + ' days' : DASH }] },
+      { k: 'commpct', l: 'Sales commission', t: 'pct' }, { calc: 'Commission amount', v: hasC ? money(comm) : DASH, note: 'calculated' }, { calc: 'Est. net after commission', v: hasC ? money(cn - cr - comm) : DASH, note: 'calculated' }] },
+    { id: 'ct', title: 'Escrow / closing contacts', sub: [ac(g('closeco'))?.name, eo?.name].filter(Boolean).join(' · ') || 'No closing company yet', fields: [
+      { k: 'closeco', l: 'Closing company', t: 'acct', o: ['Escrow', 'Title'] }, { k: 'escno', l: 'Escrow #', t: 'text' }, { k: 'escofficer', l: 'Escrow officer', t: 'cont', o: ['Escrow officer'] }, { k: 'tc', l: 'Transaction coordinator', t: 'cont', o: ['Transaction coordinator'] },
+      { head: 'Buyer side (from accepted offer)' },
+      { k: 'bagents', l: 'Buyer agent(s)', t: 'area', ph: 'Name · phone · email — one agent per line', dflt: bag ? [bag.name, bag.phone, bag.email].filter(Boolean).join(' · ') : '' },
+      { k: 'lenderinfo', l: 'Lender', t: 'area', ph: 'Company · lending agent · phone · email', dflt: [ac(g('lender'))?.name, ct(g('lagent'))?.name, ct(g('lagent'))?.phone, ct(g('lagent'))?.email].filter(Boolean).join(' · ') }] },
+    { id: 'cd', title: 'Contract & estimated closing dates', sub: coe ? 'Close ' + fmtDate(coe) : 'No close date set', fields: [
+      { k: 'open', l: 'Escrow opened', t: 'date' }, { k: 'ec', l: 'Est. close', t: 'date' }, { calc: 'Contract close', v: cc ? fmtDate(cc) : DASH, note: 'pending date + escrow days' },
+      { k: 'ext', l: 'COE extension date', t: 'date' }, { k: 'act', l: 'COE date (actual)', t: 'date' }] },
     { id: 'fc', title: 'Final close & sale result', sub: hasS ? 'Sold ' + money(sold) : 'Not sold yet', fields: [
       { k: 'finalclose', l: 'Final close date', t: 'date' }, { k: 'sold', l: 'Sold price', t: 'money' }, { k: 'lo', l: 'Listing office rating', t: 'sel', o: RATE }, { k: 'ba', l: 'Buyer agent rating', t: 'sel', o: RATE },
       { head: 'From the property record (Section 7)' }, { calc: 'Price paid', v: buyPrice ? money(buyPrice) : DASH }, { calc: 'Purchase date', v: buyDate ? fmtDate(buyDate) : DASH }, { calc: 'Days held to close', v: finalClose && buyDate ? String(Math.max(0, dd(buyDate, finalClose))) : DASH },
@@ -193,7 +189,7 @@ export default function ListingPage() {
   const renderField = (f: Fd, i: number) => {
     if ('gap' in f) return <div key={i} style={{ gridColumn: '1 / -1', height: f.gap }} />;
     if ('head' in f) return <div key={i} style={{ gridColumn: '1 / -1', fontWeight: 700, fontSize: 12, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5B6784', borderBottom: '2px solid #E7EBF3', padding: '8px 0 4px' }}>{f.head}</div>;
-    const inl = openId === 'ld' || openId === 'ps' || openId === 'pr'; const rowSt: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(120px, 42%) minmax(0, 1fr)', alignItems: 'center', columnGap: 10, borderBottom: '1px solid ' + (openId === 'ps' ? '#CFE6D6' : openId === 'pr' ? '#D3DEF3' : '#EBD9A0'), minHeight: 40, padding: '4px 2px' };
+    const inl = openId === 'ld' || openId === 'ps' || openId === 'pr' || EC4.includes(openId); const rowSt: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(120px, 42%) minmax(0, 1fr)', alignItems: 'center', columnGap: 10, borderBottom: '1px solid ' + (openId === 'ps' ? '#CFE6D6' : openId === 'pr' ? '#D3DEF3' : EC4.includes(openId) ? '#D7EEF1' : '#EBD9A0'), minHeight: 40, padding: '4px 2px' };
     if ('wide' in f) return <div key={i} style={{ gridColumn: '1 / -1' }}><div className="hint">{f.wide}</div><b style={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{f.v}</b></div>;
     const rt: React.CSSProperties | undefined = openId === 'ld' && edit !== 'ld' ? { textAlign: 'right' } : undefined; // Listing Details: values sit against the right edge
     if ('bold' in f) return <div key={i} style={rowSt}><b>{f.bold}</b><b style={{ overflowWrap: 'anywhere' }}>{f.v}</b></div>;
@@ -201,12 +197,13 @@ export default function ListingPage() {
       {editing ? <span className="row" style={{ gap: 6 }}><input style={{ flex: 1 }} autoFocus placeholder="https://…" value={ue!.v} onChange={(e) => setUe({ k: f.url, v: e.target.value })} /><button className="btn pri sm" onClick={() => { const v = ue!.v.trim(); if (v && !/^https?:\/\//i.test(v)) { setErr('The link must start with https://'); return; } setErr(''); void saveData({ [f.url]: v }); setUe(null); }}>Save</button><button className="btn sm" onClick={() => setUe(null)}>Cancel</button></span>
         : <span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>{cur ? <a href={cur} target="_blank" rel="noopener noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 'min(420px, 60%)' }}>{cur}</a> : <span className="hint">—</span>}<button className="btn sm" onClick={() => setUe({ k: f.url, v: cur })}>Edit</button></span>}</div>; }
     if ('lnk' in f) return <div key={i} style={{ ...rowSt, gridColumn: '1 / -1' }}><span className="hint">Google Map to Property</span><a href={f.href} target="_blank" rel="noopener noreferrer">Open in Google Maps</a></div>;
-    if ('calc' in f) return inl ? <div key={i} style={rowSt}><span className="hint">{f.calc}</span><b style={rt}>{f.v}</b></div> : <div key={i}><div className="hint">{f.calc}</div><b style={{ color: '#4C1D95' }}>{f.v}</b></div>;
-    const span = f.span ? { gridColumn: `span ${f.span}` } : undefined; const val = g(f.k);
+    if ('calc' in f) return inl ? <div key={i} style={rowSt}><span className="hint">{f.calc}</span><span style={{ textAlign: 'right' }}><b style={rt}>{f.v}</b>{f.note && <span className="hint" style={{ fontSize: 11, marginLeft: 6 }}>{f.note}</span>}</span></div> : <div key={i}><div className="hint">{f.calc}</div><b style={{ color: '#4C1D95' }}>{f.v}</b></div>;
+    const span = f.span ? { gridColumn: `span ${f.span}` } : undefined; const val = g(f.k) || (f.dflt ?? '');
+    if (f.t === 'area') return <div key={i} style={{ gridColumn: '1 / -1', padding: '6px 2px' }}><div className="hint" style={{ marginBottom: 4 }}>{f.l}</div>{edit === openId ? <textarea rows={3} style={{ width: '100%' }} placeholder={f.ph} value={val} onChange={(e) => setDraft({ ...draft, [f.k]: e.target.value })} /> : val ? <div style={{ whiteSpace: 'pre-wrap', fontWeight: 700, overflowWrap: 'anywhere' }}>{val}</div> : <span className="hint">—</span>}</div>;
     if (edit !== openId && f.big) return <div key={i} style={{ fontWeight: 800, fontSize: 17, padding: '4px 2px', borderBottom: '1px solid #D3DEF3' }}>{val || '—'}</div>;
     if (edit !== openId) { // read-only view
       let show: string = val;
-      if (f.t === 'date') show = val ? fmtDate(val) : ''; else if (f.t === 'money') show = val ? money(n(val)) : ''; else if (f.t === 'pct') show = val ? val + '%' : '';
+      if (f.t === 'date') show = val ? fmtDate(val) : ''; else if (f.t === 'money') show = val ? money(n(val)) : ''; else if (f.t === 'pct') show = val ? val + '%' : ''; else if (f.unit && val) show = val + ' ' + f.unit;
       else if (f.t === 'cont') show = ct(val)?.name ?? ''; else if (f.t === 'acct') show = ac(val)?.name ?? '';
       if (inl) return <div key={i} style={rowSt}><span className="hint">{f.l}</span><span style={rt}>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}</span></div>;
       return <div key={i} style={span}><div className="hint">{f.l}</div>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}{fromOffer(f.k) && show && <span className="hint"> · {f.k === 'agent' ? 'default from Section 7' : 'from accepted offer'}</span>}</div>;
@@ -216,7 +213,7 @@ export default function ListingPage() {
     if (f.t === 'sel') inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="" />{f.o!.map((x) => <option key={x}>{x}</option>)}</select>;
     else if (f.t === 'cont') inp = <CrmSelect kind="contact" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
     else if (f.t === 'acct') inp = <CrmSelect kind="account" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
-    else inp = <input type={f.t === 'date' ? 'date' : 'text'} value={val} onChange={(e) => set(e.target.value)} />;
+    else inp = <input type={f.t === 'date' ? 'date' : 'text'} placeholder={f.ph} value={val} onChange={(e) => set(e.target.value)} />;
     if (inl) return <div key={i} style={rowSt}><span className="hint">{f.l}</span>{inp}</div>;
     return <div key={i} style={span}><label>{f.l}{inp}</label></div>;
   };
@@ -259,6 +256,10 @@ export default function ListingPage() {
   const prCard = (c: (typeof cards)[number], cols = 4) => {
     const isEdit = edit === c.id, isOpen = open[c.id] ?? (ESC_IDS.includes(c.id) || TOP_IDS.includes(c.id) || RED_IDS.includes(c.id) || c.id === 'ld'), real = c.fields.filter((f): f is Extract<Fd, { k: string }> => 'k' in f), filled = real.filter((f) => g(f.k)).length;
     openId = c.id;
+    if (EC4.includes(c.id)) return <div key={c.id} style={{ display: 'flex', flexDirection: 'column' }}>
+      <div className="row" style={{ borderBottom: '2px solid #9FD3DA', paddingBottom: 3, marginBottom: 2 }}><b style={{ textTransform: 'uppercase', fontSize: 12, letterSpacing: '.05em', color: '#0E7C8A' }}>{c.title}</b><span className="grow" />{!isEdit && <button className="btn sm" onClick={() => startEdit(c.id)}>Edit</button>}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)' }}>{c.fields.map(renderField)}</div>
+      {isEdit && <div className="row" style={{ marginTop: 8 }}><button className="btn pri" onClick={() => void saveCard()}>Save</button><button className="btn" onClick={() => { setEdit(null); setDraft({}); }}>Cancel</button></div>}</div>;
     return <div key={c.id} className="card pad stack" style={{ ...(c.bg ? { background: c.bg, borderColor: c.bd } : {}), ...(isEdit ? { border: '2px solid #1E3A8A' } : {}) }}>
       <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, [c.id]: !isOpen })}><b>{isOpen || isEdit ? '▾' : '▸'} {c.title}</b>{c.id === 'ps' && (isOpen || isEdit) ? null : (c.hdr ?? <span className="hint">{c.sub}</span>)}<span className="grow" />{real.length > 0 && <span className="hint">{filled} of {real.length} filled</span>}
         {isOpen && !isEdit && <button className="btn" onClick={(e) => { e.stopPropagation(); startEdit(c.id); }}>Edit</button>}</div>
@@ -301,7 +302,7 @@ export default function ListingPage() {
       {rehab?.t && <div className="card pad"><b>Rehab notes for listing agent</b> <span className="hint">From Rehab</span><p style={{ margin: '4px 0' }}>{rehab.t}</p><Link to={`/rehabs/${rehab.id}`}>Edit on Rehab page</Link></div>}
       {OffersCard}
       <ListingEscrow key={l.id} esc={(l.data as unknown as { esc?: EscData })?.esc} opened={g('open')} cp={g('cp')} scp={g('scp')} contractClose={cc} stageLabel={offSt || LST[l.status]} onSave={(e) => void saveData({ esc: e })} onOpened={(d) => void saveData({ open: d })}
-        top={<div className="esc-cols"><div className="stack">{prCard(cards.find((c) => c.id === 'cp')!, 2)}{prCard(cards.find((c) => c.id === 'cd')!, 2)}</div><div className="stack">{prCard(cards.find((c) => c.id === 'ct')!, 2)}{prCard(cards.find((c) => c.id === 'ac')!, 2)}</div></div>}
+        top={<div className="esc-cols" style={{ columnGap: 40 }}><div className="stack" style={{ gap: 18 }}>{prCard(cards.find((c) => c.id === 'cp')!, 2)}{prCard(cards.find((c) => c.id === 'cd')!, 2)}</div><div className="stack" style={{ gap: 18 }}>{prCard(cards.find((c) => c.id === 'ct')!, 2)}{prCard(cards.find((c) => c.id === 'ac')!, 2)}</div></div>}
         bottom={prCard(cards.find((c) => c.id === 'fc')!, 4)} />
       <div className="card pad stack" style={{ background: '#FDECEC', borderColor: '#F2C9C9' }}>
         <div className="row wrap"><b style={{ fontSize: 17 }}>Property, Agent &amp; Marketing</b><span className="tag">Property fields pull from the property record</span><span className="grow" />

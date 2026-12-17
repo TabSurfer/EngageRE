@@ -56,7 +56,7 @@ export default function ListingEscrow({ esc, opened, cp, scp, contractClose, sta
         {tile('Close of escrow', coe ? fmtD(coe) : '—', coe ? (D[13] ? '' : 'from contract close · ') + left(coe) : 'set Close of escrow date')}</div>
       <div className="esc-prog" role="list" aria-label="Escrow progress">{steps.map(([l, ok, t]) => <div key={l} role="listitem" className={'esc-ps' + (ok ? ' done' : '')} title={(ok ? 'Complete: ' : 'Incomplete: ') + t}><i aria-hidden="true">{ok ? '✓' : ''}</i><span>{l}</span></div>)}</div>
       {top}
-      <div className="row wrap"><b>Escrow milestones</b><span className="hint">{doneN} of {total} complete · check off as completed</span></div>
+      <div className="row wrap" style={{ borderBottom: '2px solid #9FD3DA', paddingBottom: 3 }}><b style={{ textTransform: 'uppercase', fontSize: 12, letterSpacing: '.05em', color: '#0E7C8A' }}>Escrow milestones</b><span className="hint">{doneN} of {total} complete</span><span className="grow" /><span className="hint">Check off as completed</span></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: 8 }}>
         <div className="stack" style={{ gap: 0 }}>
           <div className="esc-row hdr"><span /><span>Milestone</span><span>Due</span><span>Sent/Received</span></div>
