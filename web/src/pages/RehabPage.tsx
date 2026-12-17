@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { money } from '../lib/underwriting';
@@ -53,7 +53,7 @@ export default function RehabPage() {
   const [opp, setOpp] = useState<{ label: string; est_rehab: number | null } | null>(null);
   const [reps, setReps] = useState<Repair[]>([]); const [adjs, setAdjs] = useState<Adj[]>([]); const [pays, setPays] = useState<Pay[]>([]);
   const [people, setPeople] = useState<Contact[]>([]);
-  const [open, setOpen] = useState<Set<string>>(new Set()); const [bidsOpen, setBidsOpen] = useState(true);
+  const [open, setOpen] = useState<Set<string>>(new Set()); const [bidsOpen, setBidsOpen] = useState(false); const [showPast, setShowPast] = useState(false); const bidsInit = useRef(false);
   const [focusId, setFocusId] = useState('');
   const expand = (id: string) => { setOpen((o) => new Set(o).add(id)); setFocusId(id); };
   const toggle = (id: string) => setOpen((o) => { const c = new Set(o); if (c.has(id)) c.delete(id); else c.add(id); return c; });
@@ -77,7 +77,7 @@ export default function RehabPage() {
       const have = await supabase.from('repair_bids').select('code').eq('rehab_id', r.id); let top = Math.max(0, ...(have.data ?? []).map((x) => Number(String(x.code).replace(/\D/g, '')) || 0));
       for (const a of adopt.data ?? []) await supabase.from('repair_bids').update({ rehab_id: r.id, code: 'BID-' + String(++top).padStart(4, '0') }).eq('id', a.id);
     }
-    const bq = await supabase.from('repair_bids').select('*').eq('rehab_id', r.id).order('code'); setBids(bq.error ? [] : (bq.data ?? []) as Bid[]);
+    const bq = await supabase.from('repair_bids').select('*').eq('rehab_id', r.id).order('code'); const bl = bq.error ? [] : (bq.data ?? []) as Bid[]; setBids(bl); if (!bidsInit.current) { bidsInit.current = true; setBidsOpen(bl.some((x) => x.status === 'requested' || x.status === 'received')); };
     setProp(p.data as never); setOpp(o.data as never); const reps2 = (rr.data ?? []) as Repair[]; setReps(reps2); setPeople((c.data ?? []) as Contact[]);
     const ids = reps2.map((x) => x.id);
     if (ids.length) {
@@ -153,6 +153,9 @@ export default function RehabPage() {
       if (ok) { const r = dlg.r; setDlg(null); if (andRepair) { const { data } = await supabase.from('repair_requests').select('*').eq('id', r.id).maybeSingle(); if (data) openRepair(data as Repair); } }
     }
   };
+  // the Bids list starts closed and only opens by itself when a bid is still active; approved and not-selected bids are kept for reference
+  const isLive = (x: Bid) => x.status === 'requested' || x.status === 'received';
+  const liveBids = bids.filter(isLive), pastBids = bids.filter((x) => !isLive(x));
   // ---- bids ----
   const nextBid = () => 'BID-' + String(Math.max(0, ...bids.map((x) => Number(x.code.replace(/\D/g, '')) || 0)) + 1).padStart(4, '0');
   const openBid = (b: Bid | null) => { setDf({ scope: b?.scope ?? '', desc: b?.description ?? '', vendor: b?.vendor_other ? OTHER_VENDOR : b?.vendor_contact_id ?? '', vendorOther: b?.vendor_other ?? '', amt: b && b.amount ? String(b.amount) : '', date: b?.bid_date ?? today(), status: b?.status ?? 'requested', days: b?.days_to_complete != null ? String(b.days_to_complete) : '', rdays: b?.response_days != null ? String(b.response_days) : '', link: b?.doc_url ?? '', notes: b?.notes ?? '' }); setDwarn(''); setDlg({ kind: 'bid', b }); };
@@ -252,8 +255,8 @@ export default function RehabPage() {
       </div>
       <div className="card pad"><b>Rehab notes for listing agent</b><p>{rh.notes_for_listing_agent || <span className="hint">None yet. Add them with Edit rehab; they show on the Listing page.</span>}</p></div>
 
-      <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15, cursor: 'pointer' }} onClick={() => setBidsOpen(!bidsOpen)}>{bidsOpen ? '▾' : '▸'} Bids</h3><span className="rtag bid">{bids.length}</span>{bids.some((x) => x.status === 'requested' || x.status === 'received') && <span className="hint">Outstanding {m2(bids.filter((x) => x.status === 'requested' || x.status === 'received').reduce((a, x) => a + n(x.amount), 0))} · not counted as approved until a bid is approved</span>}<span style={{ flex: 1 }} /><button className="rbtn sm pri" onClick={() => openBid(null)}>+ Add bid</button></div>
-      {bidsOpen && bids.length > 0 && <div className="card pad" style={{ padding: 0 }}>{(() => { const sorted = [...bids].sort((a, b) => (a.scope ? 0 : 1) - (b.scope ? 0 : 1) || (a.scope ?? '').localeCompare(b.scope ?? '') || a.code.localeCompare(b.code)); const live = (x: Bid) => x.status === 'requested' || x.status === 'received'; const low = (x: Bid) => !!x.scope && live(x) && n(x.amount) > 0 && bids.filter((y) => y.scope === x.scope && live(y) && n(y.amount) > 0).length > 1 && n(x.amount) === Math.min(...bids.filter((y) => y.scope === x.scope && live(y) && n(y.amount) > 0).map((y) => n(y.amount)));
+      <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15, cursor: 'pointer' }} onClick={() => setBidsOpen(!bidsOpen)}>{bidsOpen ? '▾' : '▸'} Bids</h3><span className="rtag bid">{liveBids.length}</span>{bids.some((x) => x.status === 'requested' || x.status === 'received') && <span className="hint">Outstanding {m2(bids.filter((x) => x.status === 'requested' || x.status === 'received').reduce((a, x) => a + n(x.amount), 0))} · not counted as approved until a bid is approved</span>}<span style={{ flex: 1 }} /><button className="rbtn sm pri" onClick={() => openBid(null)}>+ Add bid</button></div>
+      {bidsOpen && (liveBids.length > 0 || showPast) && <div className="card pad" style={{ padding: 0 }}>{(() => { const sorted = [...(showPast ? bids : liveBids)].sort((a, b) => (a.scope ? 0 : 1) - (b.scope ? 0 : 1) || (a.scope ?? '').localeCompare(b.scope ?? '') || a.code.localeCompare(b.code)); const live = (x: Bid) => x.status === 'requested' || x.status === 'received'; const low = (x: Bid) => !!x.scope && live(x) && n(x.amount) > 0 && bids.filter((y) => y.scope === x.scope && live(y) && n(y.amount) > 0).length > 1 && n(x.amount) === Math.min(...bids.filter((y) => y.scope === x.scope && live(y) && n(y.amount) > 0).map((y) => n(y.amount)));
         return sorted.map((x, i) => <div key={x.id}>
           {x.scope && sorted[i - 1]?.scope !== x.scope && <div className="lbl" style={{ padding: '8px 14px 2px', background: '#F4F7FC' }}>Job: {x.scope} · {bids.filter((y) => y.scope === x.scope).length} {bids.filter((y) => y.scope === x.scope).length === 1 ? 'bid' : 'bids to compare'}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '84px minmax(0,1.6fr) minmax(0,1fr) 110px 170px 120px auto', gap: 10, alignItems: 'center', padding: '8px 14px', borderTop: '1px solid #E8ECF4', opacity: x.status === 'declined' ? .6 : 1 }}>
@@ -267,6 +270,8 @@ export default function RehabPage() {
               {live(x) && <button className="rbtn sm" onClick={() => setBidStatus(x, 'declined')}>Decline</button>}
               {x.status === 'approved' && x.repair_id && <button className="rbtn sm" onClick={() => expand(x.repair_id!)}>Go to {reps.find((r) => r.id === x.repair_id)?.code ?? 'repair'}</button>}
               <button className="rbtn sm" onClick={() => openBid(x)}>Edit</button><button className="rbtn sm" onClick={() => delBid(x)}>Delete</button></span></div></div>); })()}</div>}
+      {bidsOpen && pastBids.length > 0 && <div><button className="rbtn sm" onClick={() => setShowPast(!showPast)}>{showPast ? 'Hide' : 'Show'} approved and not selected bids ({pastBids.length})</button> <span className="hint">Kept for reference. An approved bid is now a repair below.</span></div>}
+      {bidsOpen && !liveBids.length && !showPast && bids.length > 0 && <div className="hint">No active bids.</div>}
       {bidsOpen && !bids.length && <div className="hint">No bids yet. Use + Add bid for a quote you want to compare before it becomes a repair.</div>}
 
       <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>Repairs in progress / Tasks</h3><span className="rtag bid">{reps.length}</span><button className="rbtn sm" onClick={() => setOpen(new Set(reps.map((x) => x.id)))}>View all</button><button className="rbtn sm" onClick={() => setOpen(new Set())}>Collapse all</button><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={openEmail}>+ Log vendor email</button><button className="rbtn pri sm" onClick={() => openRepair(null)}>+ New repair</button></div>
