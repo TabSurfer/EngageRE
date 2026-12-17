@@ -195,19 +195,20 @@ export default function ListingPage() {
     if ('head' in f) return <div key={i} style={{ gridColumn: '1 / -1', fontWeight: 700, fontSize: 12, letterSpacing: '.06em', textTransform: 'uppercase', color: '#5B6784', borderBottom: '2px solid #E7EBF3', padding: '8px 0 4px' }}>{f.head}</div>;
     const inl = openId === 'ld' || openId === 'ps' || openId === 'pr'; const rowSt: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(120px, 42%) minmax(0, 1fr)', alignItems: 'center', columnGap: 10, borderBottom: '1px solid ' + (openId === 'ps' ? '#CFE6D6' : openId === 'pr' ? '#D3DEF3' : '#EBD9A0'), minHeight: 40, padding: '4px 2px' };
     if ('wide' in f) return <div key={i} style={{ gridColumn: '1 / -1' }}><div className="hint">{f.wide}</div><b style={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{f.v}</b></div>;
+    const rt: React.CSSProperties | undefined = openId === 'ld' && edit !== 'ld' ? { textAlign: 'right' } : undefined; // Listing Details: values sit against the right edge
     if ('bold' in f) return <div key={i} style={rowSt}><b>{f.bold}</b><b style={{ overflowWrap: 'anywhere' }}>{f.v}</b></div>;
     if ('url' in f) { const cur = g(f.url); const editing = ue?.k === f.url; return <div key={i} style={{ ...rowSt, gridColumn: '1 / -1' }}><span className="hint">{f.l}</span>
       {editing ? <span className="row" style={{ gap: 6 }}><input style={{ flex: 1 }} autoFocus placeholder="https://…" value={ue!.v} onChange={(e) => setUe({ k: f.url, v: e.target.value })} /><button className="btn pri sm" onClick={() => { const v = ue!.v.trim(); if (v && !/^https?:\/\//i.test(v)) { setErr('The link must start with https://'); return; } setErr(''); void saveData({ [f.url]: v }); setUe(null); }}>Save</button><button className="btn sm" onClick={() => setUe(null)}>Cancel</button></span>
         : <span className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>{cur ? <a href={cur} target="_blank" rel="noopener noreferrer" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 'min(420px, 60%)' }}>{cur}</a> : <span className="hint">—</span>}<button className="btn sm" onClick={() => setUe({ k: f.url, v: cur })}>Edit</button></span>}</div>; }
     if ('lnk' in f) return <div key={i} style={{ ...rowSt, gridColumn: '1 / -1' }}><span className="hint">Google Map to Property</span><a href={f.href} target="_blank" rel="noopener noreferrer">Open in Google Maps</a></div>;
-    if ('calc' in f) return inl ? <div key={i} style={rowSt}><span className="hint">{f.calc}</span><b>{f.v}</b></div> : <div key={i}><div className="hint">{f.calc}</div><b style={{ color: '#4C1D95' }}>{f.v}</b></div>;
+    if ('calc' in f) return inl ? <div key={i} style={rowSt}><span className="hint">{f.calc}</span><b style={rt}>{f.v}</b></div> : <div key={i}><div className="hint">{f.calc}</div><b style={{ color: '#4C1D95' }}>{f.v}</b></div>;
     const span = f.span ? { gridColumn: `span ${f.span}` } : undefined; const val = g(f.k);
     if (edit !== openId && f.big) return <div key={i} style={{ fontWeight: 800, fontSize: 17, padding: '4px 2px', borderBottom: '1px solid #D3DEF3' }}>{val || '—'}</div>;
     if (edit !== openId) { // read-only view
       let show: string = val;
       if (f.t === 'date') show = val ? fmtDate(val) : ''; else if (f.t === 'money') show = val ? money(n(val)) : ''; else if (f.t === 'pct') show = val ? val + '%' : '';
       else if (f.t === 'cont') show = ct(val)?.name ?? ''; else if (f.t === 'acct') show = ac(val)?.name ?? '';
-      if (inl) return <div key={i} style={rowSt}><span className="hint">{f.l}</span><span>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}</span></div>;
+      if (inl) return <div key={i} style={rowSt}><span className="hint">{f.l}</span><span style={rt}>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}</span></div>;
       return <div key={i} style={span}><div className="hint">{f.l}</div>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}{fromOffer(f.k) && show && <span className="hint"> · {f.k === 'agent' ? 'default from Section 7' : 'from accepted offer'}</span>}</div>;
     }
     const set = (x: string) => setDraft({ ...draft, [f.k]: x });
