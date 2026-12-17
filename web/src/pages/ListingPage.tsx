@@ -42,7 +42,7 @@ export default function ListingPage() {
   const [crit, setCrit] = useState<string[]>([]); const [rehab, setRehab] = useState<{ id: string; t: string; done: string | null; start: string | null; orig: string | null; ext: string | null } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({}); const [edit, setEdit] = useState<string | null>(null); const [draft, setDraft] = useState<Record<string, string>>({});
   const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null); const [qc, setQc] = useState(false);
-  const [err, setErr] = useState(''); const [ln, setLn] = useState<string | null>(null); const [psMore, setPsMore] = useState(true); const [ue, setUe] = useState<{ k: string; v: string } | null>(null); const [noteTick, setNoteTick] = useState(0);
+  const [err, setErr] = useState(''); const [ln, setLn] = useState<string | null>(null); const [psMore, setPsMore] = useState(true); const [ue, setUe] = useState<{ k: string; v: string } | null>(null); const [noteTick] = useState(0);
 
   const load = useCallback(async () => {
     const { data: r, error: e } = await supabase.from('listings').select('*').eq('id', id!).maybeSingle();
@@ -284,21 +284,20 @@ export default function ListingPage() {
   return (
     <div className="stack">
       <div className="hint"><Link to="/listings">← Listings</Link> / {prop && <Link to={`/properties/${prop.id}`}>{addr}</Link>} / Listing</div>
-      <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><span className="tag">{offSt || LST[l.status]}</span><span className="grow" /><button className="btn" onClick={newOffer}>+ New offer</button></div>
+      <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><span className="tag">{offSt || LST[l.status]}</span><span className="grow" /><button className="btn" onClick={() => setOpen(Object.fromEntries([...cards.map((c) => c.id), 'of'].map((k) => [k, false])))}>Collapse all</button><button className="btn" onClick={() => setOpen(Object.fromEntries([...cards.map((c) => c.id), 'of'].map((k) => [k, true])))}>Show all</button><button className="btn" onClick={newOffer}>+ New offer</button></div>
       {err && <p className="err">{err}</p>}
       {prCard(cards.find((c) => c.id === 'pr')!, 2)}
       {prCard(cards.find((c) => c.id === 'ps')!, 2)}
       <div className="card pad stack" style={{ background: '#FFF8DC', borderColor: '#EBD48A' }}>
         <div className="row wrap"><b style={{ fontSize: 17 }}>Listing Information</b><span className="tag">Agent workspace</span><span className="hint">Section 6 · Sales</span><span className="grow" />
-          <button className="btn" onClick={() => setNoteTick((x) => x + 1)}>New note</button><button className="btn pri" onClick={() => startEdit('ld')}>Edit listing</button></div>
+          <button className="btn pri" onClick={() => startEdit('ld')}>Edit listing</button></div>
         <div className="row wrap"><b>{addr}</b><span className="tag">{offSt || LST[l.status]}</span></div>
         <PreListStage purchaseDate={opp?.purchase_date} data={opp?.data} rehab={rehab ? { id: rehab.id, start_date: rehab.start, orig_end_date: rehab.orig, ext_end_date: rehab.ext, actual_end_date: rehab.done } : null} />
         <div className="row wrap"><div className="lpipe">{STAGES.map((s2, i) => { const on = l.status === s2, done = STAGES.indexOf(l.status as (typeof STAGES)[number]) > i; return <div key={s2} className={'st' + (done ? ' done' : on ? ' on' : '')} onClick={() => void setStage(s2)}>{done ? '✓ ' : ''}{LST[s2]}{(() => { const dt = s2 === 'active' ? l.list_date : s2 === 'pending' ? l.pending_date : s2 === 'closed' ? l.actual_coe : null; return dt && (done || on) ? <div style={{ fontSize: 10.5, fontWeight: 400 }}>{fmtDate(dt)}</div> : null; })()}</div>; })}</div>
           {OFFS.map((s2) => <button key={s2} className={'chip' + (offSt === s2 ? ' on' : '')} style={offSt === s2 ? { background: '#FEECEB', borderColor: '#F4B4AE', color: '#B42318' } : undefined} onClick={() => void setOff(offSt === s2 ? '' : s2)}>{s2}</button>)}</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 10 }}>
         {tile('List price', cur ? money(cur) : DASH, orig ? 'Original ' + money(orig) : '')}{tile('Days on market', dom === null ? DASH : String(dom), g('pending') ? 'list date to pending' : 'since list date')}{tile('List date', g('listdate') ? fmtDate(g('listdate')) : DASH, 'MLS# ' + (g('mls') || DASH))}
-        {tile('Days since price change', lastChange ? String(Math.max(0, dd(lastChange, today()))) : DASH, lastChange ? 'last change ' + fmtDate(lastChange) : '')}{tile('Offers', String(offers.length), offers.length ? 'High ' + money(high) : 'None yet')}{tile('Contract price', hasC ? money(cn) : DASH, hasC && cur ? pct(cn / cur * 100) + ' of list' : 'No contract yet', hasC ? '#E8F7EE' : '')}
-        {tile('Days since rehab done', rehab?.done ? String(Math.max(0, dd(rehab.done, today()))) : DASH, rehab?.done ? 'completed ' + fmtDate(rehab.done) : 'Rehab not complete yet')}</div>
+        {tile('Days since price change', lastChange ? String(Math.max(0, dd(lastChange, today()))) : DASH, lastChange ? 'last change ' + fmtDate(lastChange) : '')}{tile('Offers', String(offers.length), offers.length ? 'High ' + money(high) : 'None yet')}</div>
       <QuickLinksBar propertyId={l.property_id} opportunityId={l.opportunity_id} openNotes={noteTick} area="listing" extra={offersQuick} />
         {prCard(cards.find((c) => c.id === 'ld')!, 4)}
       </div>
