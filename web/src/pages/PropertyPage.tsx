@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../lib/auth';
 import { displayName } from '../lib/types';
@@ -61,7 +61,8 @@ export default function PropertyPage() {
   const [err, setErr] = useState('');
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState<Record<string, string>>({});
-  const [sel, setSel] = useState('');
+  const nav = (useLocation().state ?? {}) as { from?: string; fromLabel?: string; opp?: string };
+  const [sel, setSel] = useState(nav.opp ?? '');
   const [newOpp, setNewOpp] = useState(false);
   const [pop, setPop] = useState(false);
   const [pf, setPf] = useState({ flag: 'none', note: '', ch2: '', status: 'open', price: '', date: '', by: '', reason: '' });
@@ -97,7 +98,7 @@ export default function PropertyPage() {
     void supabase.from('profiles').select('id,email,full_name,role,status').then(({ data }) => { const m: Record<string, string> = {}; (data ?? []).forEach((x) => { m[x.id as string] = displayName(x); }); setPeople(m); setMgrs((data ?? []).filter((x) => x.role === 'manager' && x.status === 'active').map((x) => x.id as string)); });
   }, []);
 
-  if (!p) return <div className="stack"><Link to="/properties">← Properties</Link><p>{err || 'Loading…'}</p></div>;
+  if (!p) return <div className="stack"><Link to={nav.from ?? '/properties'}>← {nav.fromLabel ?? 'Properties'}</Link><p>{err || 'Loading…'}</p></div>;
 
   const d = p.data ?? {};
   const isArch = (o: Opp) => !!(o.data as { archived?: boolean } | null)?.archived;
@@ -176,7 +177,7 @@ export default function PropertyPage() {
   return (
     <div className="pp">
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 18px' }}>
-        <div className="hint" style={{ fontSize: 13 }}><Link to="/properties">Properties</Link> › <b style={{ color: '#0F172A' }}>{addr}</b></div>
+        <div className="hint" style={{ fontSize: 13 }}><Link to={nav.from ?? '/properties'}>{nav.fromLabel ? '← ' + nav.fromLabel : 'Properties'}</Link> › <b style={{ color: '#0F172A' }}>{addr}</b></div>
         <span style={{ flex: 1 }} /><button className="btn pri" onClick={() => setNewOpp(true)}>+ New opportunity</button>
       </div>
       {err && <p className="err" style={{ margin: 0 }}>{err}</p>}

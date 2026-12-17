@@ -70,7 +70,7 @@ export default function Auctions() {
       ch2: <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={d.ch2}>{d.ch2 || ''}</span>,
       occ: <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, ...(occ ? { background: '#4B5563', color: '#fff' } : {}) }}>{occ}</span>,
       sale: <button type="button" title="Edit sale date, status, flag and notes" onClick={() => setPop(r)} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', color: '#1D4ED8', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>{tm(f.saleTime).replace(' ', '\u00A0')}</button>,
-      a: <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Link to={`/properties/${p.id}`}><b>{addrOf(p)}</b></Link>{r.label !== 'NTS 1' && <span className="tag" style={{ marginLeft: 6 }} title="This property has more than one trustee sale">{r.label}</span>}</span>,
+      a: <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Link to={`/properties/${p.id}`} state={{ from: '/auctions', fromLabel: 'Auctions', opp: r.id }}><b>{addrOf(p)}</b></Link>{r.label !== 'NTS 1' && <span className="tag" style={{ marginLeft: 6 }} title="This property has more than one trustee sale">{r.label}</span>}</span>,
       c: <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.city}</span>,
       mb: <span>{money(f.minBid)}</span>,
       ob: <span>{money(f.openBid)}</span>,

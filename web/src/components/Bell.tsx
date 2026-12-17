@@ -27,6 +27,7 @@ export default function Bell({ profileId }: { profileId: string }) {
         {items.map((i) => <Link key={i.id} to={`/properties/${i.property_id}`} onClick={() => void markOne(i)} style={{ display: 'block', padding: '8px 0', borderTop: '1px solid #E7EBF3', color: 'inherit', textDecoration: 'none' }}>
           <b>{names[i.author_id] ?? 'Someone'}</b> <span className="hint">on {i.properties?.street}, {i.properties?.city}</span><div>{i.body.length > 140 ? i.body.slice(0, 140) + '…' : i.body}</div></Link>)}
         {!items.length && <p className="hint">Nothing new.</p>}
+        <div style={{ borderTop: '1px solid #E7EBF3', paddingTop: 8, textAlign: 'center' }}><Link to="/mentions" onClick={() => setOpen(false)}>See all mentions</Link></div>
       </div>}
     </div>);
 }
