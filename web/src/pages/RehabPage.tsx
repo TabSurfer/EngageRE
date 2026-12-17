@@ -34,7 +34,7 @@ function Copy({ text }: { text: string }) {
   const go = (e: React.MouseEvent) => { e.stopPropagation(); void navigator.clipboard?.writeText(text).catch(() => undefined); setOk(true); setTimeout(() => setOk(false), 1300); };
   return <button className={'cp' + (ok ? ' ok' : '')} title="Copy folder name" onClick={go}>{ok ? 'Copied ✓' : 'Copy'}</button>;
 }
-interface Bid { id: string; code: string; scope: string | null; description: string; vendor_contact_id: string | null; vendor_other: string | null; amount: number; bid_date: string | null; status: 'requested' | 'received' | 'approved' | 'declined'; doc_url: string | null; notes: string | null; repair_id: string | null }
+interface Bid { id: string; code: string; scope: string | null; description: string; vendor_contact_id: string | null; vendor_other: string | null; amount: number; bid_date: string | null; status: 'requested' | 'received' | 'approved' | 'declined'; doc_url: string | null; notes: string | null; repair_id: string | null; days_to_complete: number | null }
 const BSL: Record<Bid['status'], string> = { requested: 'Bid requested', received: 'Bid received', approved: 'Approved', declined: 'Not selected' };
 type Dlg = null
   | { kind: 'repair'; r: Repair | null }
@@ -147,14 +147,15 @@ export default function RehabPage() {
   };
   // ---- bids ----
   const nextBid = () => 'BID-' + String(Math.max(0, ...bids.map((x) => Number(x.code.replace(/\D/g, '')) || 0)) + 1).padStart(4, '0');
-  const openBid = (b: Bid | null) => { setDf({ scope: b?.scope ?? '', desc: b?.description ?? '', vendor: b?.vendor_other ? OTHER_VENDOR : b?.vendor_contact_id ?? '', vendorOther: b?.vendor_other ?? '', amt: b && b.amount ? String(b.amount) : '', date: b?.bid_date ?? today(), status: b?.status ?? 'requested', link: b?.doc_url ?? '', notes: b?.notes ?? '' }); setDwarn(''); setDlg({ kind: 'bid', b }); };
+  const openBid = (b: Bid | null) => { setDf({ scope: b?.scope ?? '', desc: b?.description ?? '', vendor: b?.vendor_other ? OTHER_VENDOR : b?.vendor_contact_id ?? '', vendorOther: b?.vendor_other ?? '', amt: b && b.amount ? String(b.amount) : '', date: b?.bid_date ?? today(), status: b?.status ?? 'requested', days: b?.days_to_complete != null ? String(b.days_to_complete) : '', link: b?.doc_url ?? '', notes: b?.notes ?? '' }); setDwarn(''); setDlg({ kind: 'bid', b }); };
   const saveBid = async () => {
     if (dlg?.kind !== 'bid') return;
     if (!String(df.desc).trim()) { setDwarn('Enter a description of the work.'); return; }
     if (df.status === 'received' && n(df.amt) <= 0) { setDwarn('A received bid needs the bid amount.'); return; }
     if (df.link && !/^https?:\/\//i.test(String(df.link).trim())) { setDwarn('The bid link must start with https://'); return; }
+    if (String(df.days).trim() && !/^\d+$/.test(String(df.days).trim())) { setDwarn('Days to complete must be a whole number.'); return; }
     const other = df.vendor === OTHER_VENDOR;
-    const row = { scope: String(df.scope).trim() || null, description: String(df.desc).trim(), vendor_contact_id: df.vendor && !other ? String(df.vendor) : null, vendor_other: other ? String(df.vendorOther).trim() || null : null, amount: n(df.amt), bid_date: String(df.date) || null, status: String(df.status), doc_url: String(df.link).trim() || null, notes: String(df.notes).trim() || null, updated_at: new Date().toISOString() };
+    const row = { days_to_complete: String(df.days).trim() ? Number(df.days) : null, scope: String(df.scope).trim() || null, description: String(df.desc).trim(), vendor_contact_id: df.vendor && !other ? String(df.vendor) : null, vendor_other: other ? String(df.vendorOther).trim() || null : null, amount: n(df.amt), bid_date: String(df.date) || null, status: String(df.status), doc_url: String(df.link).trim() || null, notes: String(df.notes).trim() || null, updated_at: new Date().toISOString() };
     if (dlg.b) { if (await run(supabase.from('repair_bids').update(row).eq('id', dlg.b.id))) setDlg(null); return; }
     const code = nextBid();
     if (!(await run(supabase.from('repair_bids').insert({ ...row, rehab_id: rh!.id, code })))) return;
@@ -247,7 +248,7 @@ export default function RehabPage() {
         return sorted.map((x, i) => <div key={x.id}>
           {x.scope && sorted[i - 1]?.scope !== x.scope && <div className="lbl" style={{ padding: '8px 14px 2px', background: '#F4F7FC' }}>Job: {x.scope} · {bids.filter((y) => y.scope === x.scope).length} {bids.filter((y) => y.scope === x.scope).length === 1 ? 'bid' : 'bids to compare'}</div>}
           <div style={{ display: 'grid', gridTemplateColumns: '84px minmax(0,1.6fr) minmax(0,1fr) 110px 100px 120px auto', gap: 10, alignItems: 'center', padding: '8px 14px', borderTop: '1px solid #E8ECF4', opacity: x.status === 'declined' ? .6 : 1 }}>
-            <b>{x.code}</b><span style={{ overflowWrap: 'anywhere' }}>{x.description}{x.notes ? <span className="hint"> · {x.notes.slice(0, 80)}</span> : null}</span><span>{vname({ vendor_contact_id: x.vendor_contact_id, vendor_other: x.vendor_other } as Repair) || '—'}</span>
+            <b>{x.code}</b><span style={{ overflowWrap: 'anywhere' }}>{x.description}{x.days_to_complete != null ? <span className="hint"> · {x.days_to_complete} {x.days_to_complete === 1 ? 'day' : 'days'}</span> : null}{x.notes ? <span className="hint"> · {x.notes.slice(0, 80)}</span> : null}</span><span>{vname({ vendor_contact_id: x.vendor_contact_id, vendor_other: x.vendor_other } as Repair) || '—'}</span>
             <span className="num"><b>{n(x.amount) ? m2(n(x.amount)) : '—'}</b>{low(x) && <span className="rtag ok" style={{ marginLeft: 6 }}>Lowest</span>}</span><span className="hint">{x.bid_date ? fd(x.bid_date) : ''}</span>
             <span><span className={'rtag ' + (x.status === 'approved' ? 'ok' : x.status === 'declined' ? '' : 'wait')}>{BSL[x.status]}</span></span>
             <span className="ra" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
@@ -311,6 +312,7 @@ export default function RehabPage() {
             <label>Vendor<CrmSelect kind="contact" tags={VENDOR_TAGS} county={prop?.county ?? ''} allowOther value={String(df.vendor ?? '')} onChange={(v) => setD('vendor', v)} onCreated={() => void load()} /></label>
             {df.vendor === OTHER_VENDOR ? inp('vendorOther', 'Vendor name (not in CRM)') : <span />}
             {inp('amt', 'Bid amount', 'number')}{inp('date', 'Bid date', 'date')}
+            <label>Days to complete<input type="text" inputMode="numeric" pattern="[0-9]*" placeholder="e.g. 14" value={String(df.days ?? '')} onChange={(e) => setD('days', e.target.value.replace(/\D/g, '').slice(0, 4))} /></label>
             <label>Status<select value={String(df.status)} onChange={(e) => setD('status', e.target.value)}><option value="requested">Bid requested</option><option value="received">Bid received</option>{dlg.b && dlg.b.status !== 'requested' && dlg.b.status !== 'received' && <option value={dlg.b.status}>{BSL[dlg.b.status]}</option>}</select></label>
             {inp('link', 'Bid file link (https://…)')}
             <label className="full upd">Notes<textarea value={String(df.notes)} onChange={(e) => setD('notes', e.target.value)} /></label></>}
