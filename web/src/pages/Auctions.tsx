@@ -4,7 +4,7 @@ import AuctionTabs from '../components/AuctionTabs';
 import AuctionPop from '../components/AuctionPop';
 import { supabase } from '../lib/supabase';
 import { localToday } from '../lib/dates';
-import { BID_TIERS, DEFAULT_TIER, OUT_STYLE, NTS_OUT, addrOf, bidTo, dayName, fcOf, loadNts, mdy, outLabel, titleFlag, tm, t24, type NtsRow } from '../lib/nts';
+import { OUT_STYLE, NTS_OUT, addrOf, bidShow, tierOf, dayName, fcOf, loadNts, mdy, outLabel, titleFlag, tm, t24, type NtsRow } from '../lib/nts';
 
 // The Master Property List: every NTS by sale date, then sale time and place. An NTS with no result yet is Active.
 // A property with two NTS shows both, each under its own sale date, so the one going soonest always comes first.
@@ -15,9 +15,9 @@ const num = (v: unknown) => { const n = Number(String(v ?? '').replace(/[^0-9.]/
 const addD = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
 const PRESETS: [string, string][] = [['up', 'All upcoming'], ['2w', 'Next 2 weeks'], ['30', 'Next 30 days'], ['l30', 'Last 30 days'], ['l90', 'Last 90 days'], ['past', 'All past'], ['all', 'All dates']];
 const rangeOf = (k: string, t: string): [string, string] => ({ up: [t, ''], '2w': [t, addD(t, 14)], '30': [t, addD(t, 30)], l30: [addD(t, -30), addD(t, -1)], l90: [addD(t, -90), addD(t, -1)], past: ['', addD(t, -1)], all: ['', ''] } as Record<string, [string, string]>)[k];
-type Col = 'fl' | 'note' | 'bid' | 'occ' | 'sale' | 'a' | 'c' | 'mb' | 'ob' | 'fclp' | 'yr' | 'sf' | 'lot' | 'st' | 'map' | 'title';
-const HEADS: [Col, string][] = [['fl', 'Flag'], ['note', 'Notes'], ['bid', 'Bid To'], ['occ', 'O'], ['sale', 'Time'], ['a', 'Address'], ['c', 'City'], ['mb', 'MB'], ['ob', 'OB'], ['fclp', 'FCL P'], ['yr', 'Yr'], ['sf', 'SqFt'], ['lot', 'Lot'], ['st', 'Status'], ['map', 'Map'], ['title', 'T']];
-const W: Record<Col, string> = { fl: '28px', note: 'minmax(130px,1fr)', bid: '92px', occ: '22px', sale: '70px', a: 'minmax(160px,1.2fr)', c: 'minmax(90px,.8fr)', mb: '92px', ob: '92px', fclp: '54px', yr: '46px', sf: '58px', lot: '66px', st: '96px', map: '34px', title: '26px' };
+type Col = 'fl' | 'note' | 'bid' | 'occ' | 'sale' | 'a' | 'c' | 'mb' | 'ob' | 'ch2' | 'fclp' | 'yr' | 'sf' | 'lot' | 'st' | 'map' | 'title';
+const HEADS: [Col, string][] = [['fl', 'Flag'], ['note', 'Notes'], ['bid', 'Bid To'], ['occ', 'O'], ['sale', 'Time'], ['a', 'Address'], ['c', 'City'], ['mb', 'MB'], ['ob', 'OB'], ['ch2', 'CH2'], ['fclp', 'FCL P'], ['yr', 'Yr'], ['sf', 'SqFt'], ['lot', 'Lot'], ['st', 'Status'], ['map', 'Map'], ['title', 'T']];
+const W: Record<Col, string> = { fl: '28px', note: 'minmax(130px,1fr)', bid: '92px', occ: '22px', sale: '70px', a: 'minmax(160px,1.2fr)', c: 'minmax(90px,.8fr)', mb: '92px', ob: '92px', ch2: '70px', fclp: '54px', yr: '46px', sf: '58px', lot: '66px', st: '96px', map: '34px', title: '26px' };
 const KEY = 'engage.auctions';
 
 interface Prefs { day: string; from: string; to: string; preset: string; county: string; q: string; statuses: string[]; time: string; aps: string; sort: Col; dir: 1 | -1; hide: Col[]; view: 'table' | 'map' }
@@ -47,8 +47,8 @@ export default function Auctions() {
   }, [raw, P.statuses, P.county, P.q, apnSet]);
   const times = useMemo(() => [...new Set(base.map((r) => t24(fcOf(r.data).saleTime)))].sort(), [base]);
   const key = (r: NtsRow, c: Col): string | number => { const p = r.properties!, f = fcOf(r.data), d = p.data ?? {};
-    return c === 'sale' ? (f.saleDate ?? '') + t24(f.saleTime) + (f.place ?? '') : c === 'fl' ? ({ red: 0, yellow: 1, green: 2 } as Record<string, number>)[p.flag] ?? 3 : c === 'note' ? (d.s1note ?? '') : c === 'bid' ? bidTo(d, r.data) || 0 : c === 'occ' ? (d.occ ?? '') : c === 'a' ? addrOf(p) : c === 'c' ? p.city :
-      c === 'mb' ? Number(f.minBid) || 0 : c === 'ob' ? Number(f.openBid) || 0 : c === 'fclp' ? Number(f.loanPos) || 0 : c === 'yr' ? Number(d.built) || 0 : c === 'sf' ? Number(String(d.sqft ?? '').replace(/\D/g, '')) || 0 : c === 'lot' ? Number(String(d.lot ?? '').replace(/\D/g, '')) || 0 : c === 'st' ? r.outcome : c === 'map' ? addrOf(p) : titleFlag(d); };
+    return c === 'sale' ? (f.saleDate ?? '') + t24(f.saleTime) + (f.place ?? '') : c === 'fl' ? ({ red: 0, yellow: 1, green: 2 } as Record<string, number>)[p.flag] ?? 3 : c === 'note' ? (d.s1note ?? '') : c === 'bid' ? bidShow(d, r.data).v || 0 : c === 'occ' ? (d.occ ?? '') : c === 'a' ? addrOf(p) : c === 'c' ? p.city :
+      c === 'mb' ? Number(f.minBid) || 0 : c === 'ob' ? Number(f.openBid) || 0 : c === 'ch2' ? (d.ch2 ?? '') : c === 'fclp' ? Number(f.loanPos) || 0 : c === 'yr' ? Number(d.built) || 0 : c === 'sf' ? Number(String(d.sqft ?? '').replace(/\D/g, '')) || 0 : c === 'lot' ? Number(String(d.lot ?? '').replace(/\D/g, '')) || 0 : c === 'st' ? r.outcome : c === 'map' ? addrOf(p) : titleFlag(d); };
   const rows = useMemo(() => {
     const list = P.time === 'all' ? base : base.filter((r) => t24(fcOf(r.data).saleTime) === P.time);
     return [...list].sort((x, y) => { const a = key(x, P.sort), b = key(y, P.sort); const c = a < b ? -1 : a > b ? 1 : 0; return (c * P.dir) || (key(x, 'sale') < key(y, 'sale') ? -1 : key(x, 'sale') > key(y, 'sale') ? 1 : addrOf(x.properties).localeCompare(addrOf(y.properties))); });
@@ -61,12 +61,13 @@ export default function Auctions() {
   const advN = (P.preset || (P.from !== P.to) ? 1 : 0) + (P.statuses.length !== 4 || P.statuses.includes('canceled') ? 1 : 0) + (apnSet.size ? 1 : 0);
   const dayLine = (iso: string) => dayName(iso) + ' ' + mdy(iso) + (iso === today ? ' (today)' : '');
   const rowEl = (r: NtsRow) => {
-    const p = r.properties!, f = fcOf(r.data), d = p.data ?? {}, b = bidTo(d, r.data, DEFAULT_TIER), [bg, fg] = (OUT_STYLE[r.outcome] ?? '#EEF1F6|#344054').split('|'), tf = titleFlag(d);
+    const p = r.properties!, f = fcOf(r.data), d = p.data ?? {}, bb = bidShow(d, r.data), [bg, fg] = (OUT_STYLE[r.outcome] ?? '#EEF1F6|#344054').split('|'), tf = titleFlag(d);
     const occ = d.occ === 'Occupied' ? 'O' : d.occ === 'Vacant' ? 'V' : '';
     const cells: Record<Col, React.ReactNode> = {
       fl: <span style={{ display: 'flex', justifyContent: 'center' }} title={p.flag}><i style={{ width: 12, height: 12, borderRadius: '50%', display: 'block', background: FL[p.flag] ?? 'transparent' }} /></span>,
       note: <span title={d.s1note} style={{ fontWeight: 700, fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: p.flag === 'red' ? '#B42318' : undefined }}>{d.s1note}</span>,
-      bid: <span style={{ fontWeight: 700, color: '#1E3A8A', borderLeft: '2px solid #C5D2EA', paddingLeft: 10 }} title={`Highest bid that still returns ${DEFAULT_TIER}%`}>{Number.isFinite(b) ? money(b) : '—'}</span>,
+      bid: <span style={{ fontWeight: bb.est ? 600 : 700, color: bb.est ? '#98A2B3' : '#1E3A8A', borderLeft: '2px solid #C5D2EA', paddingLeft: 10 }} title={bb.est ? 'Estimate: PR Est. value x 0.72, until a comp value is entered' : `Highest bid that still returns ${tierOf(r.data)}%`}>{Number.isFinite(bb.v) ? money(bb.v) : '—'}</span>,
+      ch2: <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={d.ch2}>{d.ch2 || ''}</span>,
       occ: <span style={{ display: 'inline-flex', width: 20, height: 20, borderRadius: '50%', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, ...(occ ? { background: '#4B5563', color: '#fff' } : {}) }}>{occ}</span>,
       sale: <button type="button" title="Edit sale date, status, flag and notes" onClick={() => setPop(r)} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', color: '#1D4ED8', fontWeight: 700, textDecoration: 'underline', cursor: 'pointer', font: 'inherit' }}>{tm(f.saleTime).replace(' ', '\u00A0')}</button>,
       a: <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Link to={`/properties/${p.id}`}><b>{addrOf(p)}</b></Link>{r.label !== 'NTS 1' && <span className="tag" style={{ marginLeft: 6 }} title="This property has more than one trustee sale">{r.label}</span>}</span>,
@@ -125,7 +126,7 @@ export default function Auctions() {
         {items}
         {!rows.length && <div className="hint" style={{ padding: '22px 16px' }}>{loading ? 'Loading…' : 'No properties match these filters.'}</div>}
       </div></div></div>
-      <p className="hint">Click a column heading to sort (sorting by anything other than Time turns grouping off). Click a time to change the sale date, status, flag or notes. Bid To is the highest bid that still returns {DEFAULT_TIER}% (tiers: {BID_TIERS.join(', ')}%), from the comp value, rehab and costs on the property, rounded down to $1,000. The first-column dot is the Section 1 flag. FCL P is red when the foreclosing loan is not the 1st. T is the title flag: grey no title info, green clear to bid, red bad title. A purchased row turns green; other closed statuses turn red.</p>
+      <p className="hint">Click a column heading to sort (sorting by anything other than Time turns grouping off). Click a time to change the sale date, status, flag or notes. Bid To is the highest bid that still returns the % picked on the NTS (20% until you pick another), from the comp value, rehab and costs on the property, rounded down to $1,000. Grey means there is no comp value yet, so it is PR Est. value x 0.72. The first-column dot is the Section 1 flag. FCL P is red when the foreclosing loan is not the 1st. T is the title flag: grey no title info, green clear to bid, red bad title. A purchased row turns green; other closed statuses turn red.</p>
       {pop && <AuctionPop row={pop} onClose={() => setPop(null)} onSaved={() => { setPop(null); void load(); }} />}
     </div>);
 }

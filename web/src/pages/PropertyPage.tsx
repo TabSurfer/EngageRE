@@ -12,7 +12,9 @@ import DealTracker, { type Tracker } from './DealTracker';
 import Messages from '../components/Messages';
 import NtsCard from '../components/NtsCard';
 import OppBids from '../components/OppBids';
-import { fcOf } from '../lib/nts';
+import BidToBar from '../components/BidToBar';
+import CostsFinancing from '../components/CostsFinancing';
+import { fcOf, bidShow, tierOf } from '../lib/nts';
 import Photos from '../components/Photos';
 import NewOppModal from '../components/NewOppModal';
 import QuickContact from '../components/QuickContact';
@@ -64,7 +66,7 @@ export default function PropertyPage() {
   const [pop, setPop] = useState(false);
   const [pf, setPf] = useState({ flag: 'none', note: '', ch2: '', status: 'open', price: '', date: '', by: '', reason: '' });
   const [pmsg, setPmsg] = useState('');
-  const [valEdit, setValEdit] = useState(false);
+  const [valEdit, setValEdit] = useState(false); const [finOpen, setFinOpen] = useState(false);
   const [vf, setVf] = useState<Record<string, string>>({});
   const [qs] = useSearchParams(); const t0 = qs.get('tab');
   const [tab, setTab] = useState<'notes' | 'docs' | 'drives' | 'rehab' | 'sales'>(t0 === 'docs' || t0 === 'drives' || t0 === 'rehab' || t0 === 'sales' ? t0 : 'notes');
@@ -109,6 +111,9 @@ export default function PropertyPage() {
   const M = model({ ...uwIn, val: d.val ?? '', rehab: d.rehab ?? '' });
   const maxOk = num(d.val) > 0 && Number.isFinite(M.max) && M.max > 0;
   const ask = num(uwIn.ask);
+  const isNts = cur?.type === 'nts'; const oppD = (cur?.data ?? null) as Record<string, unknown> | null; const fcC = fcOf(oppD);
+  const bs = isNts ? bidShow(d as Record<string, unknown>, oppD) : { v: NaN, est: false }; const tierC = tierOf(oppD);
+  const saveTier = (t: number) => cur ? op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), bidTier: t } }).eq('id', cur.id)) : undefined;
   const gap = maxOk && ask > 0 ? ask - M.max : NaN;
   const ds = cur?.data?.ds?.v ?? {};
   const pins = notes.filter((n) => n.pin !== 'None');
@@ -130,7 +135,13 @@ export default function PropertyPage() {
   const friendly = (m: string) => m.includes('one_purchase_per_property') ? 'Another opportunity on this property is already marked purchased. Select it with the Showing buttons in Section 1, or reopen it first.' : m;
   const op = async (fn: () => PromiseLike<{ error: { message: string } | null }>) => { const { error } = await fn(); setErr(error ? friendly(error.message) : ''); void load(); };
   const openVal = () => { setVf({ compBy: d.compBy ?? '', compDate: d.compDate ?? '', rehab: d.rehab ?? '', val: d.val ?? '', occ: d.occ ?? '', zillow: d.zillow ?? '', pr: d.pr ?? '', crr: d.crr ?? '', listed: d.listed ?? 'No', listPrice: d.listPrice ?? '', dom: d.dom ?? '', access: p.access_notes ?? '', compNotes: d.compNotes ?? '' }); setValEdit(true); };
-  const saveVal = async () => { const { access, ...rest } = vf; await op(() => supabase.from('properties').update({ access_notes: access || null, data: { ...p.data, ...rest } }).eq('id', p.id)); setValEdit(false); };
+  const saveVal = async () => {
+    const { access, ...rest } = vf;
+    // whoever fills in or changes "Comped by" is recorded with the time
+    const stamp = (rest.compBy ?? '') !== (d.compBy ?? '') ? { compByUser: displayName(profile), compByAt: new Date().toISOString() } : {};
+    await op(() => supabase.from('properties').update({ access_notes: access || null, data: { ...p.data, ...rest, ...stamp } }).eq('id', p.id)); setValEdit(false);
+  };
+  const stampTxt = (x: Record<string, string | undefined>) => x.compByUser && x.compByAt ? `${x.compByUser} · ${new Date(x.compByAt).toLocaleString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' })}` : '';
   const openPop = () => { setPmsg(''); setPf({ flag: p.flag, note: d.s1note ?? '', ch2: d.ch2 ?? '', status: cur?.outcome ?? 'open', price: '', date: new Date().toISOString().slice(0, 10), by: '', reason: '' }); setPop(true); };
   async function savePop() {
     const patch = { flag: pf.flag, data: { ...p!.data, s1note: pf.note, ch2: pf.ch2 } };
@@ -185,15 +196,22 @@ export default function PropertyPage() {
           <button className="bt" onClick={openPop}>Edit</button>
         </div>
         <div className="sumbar" role="group" aria-label="Property summary">
+          {isNts ? <>
+            <div className="sc" style={{ background: '#D5E1FA' }} title={bs.est ? 'Estimate: PR Est. value x 0.72, until a comp value is entered' : `Highest bid that still returns ${tierC}%`}><span>Bid to</span><span style={{ color: bs.est ? '#98A2B3' : '#1E3A8A', fontWeight: bs.est ? 600 : undefined }}>{Number.isFinite(bs.v) ? (bs.est ? umoney(bs.v) : `${tierC} = ${Math.round(bs.v / 1000)}`) : '—'}</span></div>
+            <div className="sc"><span>S/D</span><span>{fcC.saleDate ? `${fcC.saleDate.slice(5, 7)}/${fcC.saleDate.slice(8, 10)}/${fcC.saleDate.slice(2, 4)}` : '—'}</span></div>
+            <div className="sc"><span>S/T</span><span>{dash((fcC.saleTime ?? '').slice(0, 5))}</span></div>
+            <div className="sc"><span>OB</span><span>{mon(fcC.openBid)}</span></div>
+            <div className="sc"><span>MB</span><span>{mon(fcC.minBid)}</span></div></> : <>
           <div className="sc" style={{ background: '#D5E1FA' }}><span>Max offer</span><span style={{ color: '#1E3A8A' }}>{maxOk ? umoney(M.max) : '—'}</span></div>
           <div className="sc"><span>Ask</span><span>{ask > 0 ? umoney(ask) : '—'}</span></div>
-          <div className="sc"><span>Offer</span><span>{mon(ds.oAmt)}</span></div>
+          <div className="sc"><span>Offer</span><span>{mon(ds.oAmt)}</span></div></>}
           <div className="sc"><span>Occ</span><span>{dash(d.occ)}</span></div>
           <div className="sc"><span>Comp value</span><span>{mon(d.val)}</span></div>
           <div className="sc"><span>Est. rehab</span><span>{mon(d.rehab)}</span></div>
           <div className="sc"><span>County</span><span>{dash(p.county)}</span></div>
           <div className="sc"><span>Lead source</span><span>{dash(cur?.lead_source)}</span></div>
           <div className="sc"><span>CH2</span><span>{dash(d.ch2)}</span></div>
+          {isNts && <div className="sc" title="Foreclosing loan position"><span>FCL P</span><span>{dash(fcC.loanPos)}</span></div>}
           <div className="sc"><span>Property status</span><span><b>{stageLabel}</b></span></div>
           <div className="sc"><span>Map</span><a href={mapUrl} target="_blank" rel="noreferrer" aria-label="Open in Google Maps" style={{ display: 'flex', height: 22, alignItems: 'center' }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1E3A8A" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z" /><circle cx="12" cy="10" r="2.5" /></svg></a></div>
@@ -270,15 +288,17 @@ export default function PropertyPage() {
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}><span className="lbl">Drive notes · {latestDrive ? `${when(latestDrive.created_at)} · ${latestDrive.author_id ? people[latestDrive.author_id] ?? '' : ''}` : '—'}</span>
               <div style={{ fontSize: 13, lineHeight: 1.5, color: '#1F2937' }}>{latestDrive ? latestDrive.body : 'Add a drive note under Notes in Section 6.'}</div></div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="lbl">Comp notes{d.compBy ? ` · ${d.compBy}` : ''}{d.compDate ? ` · ${d.compDate}` : ''}</span>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="lbl">Comp notes{d.compBy ? ` · ${d.compBy}` : ''}{d.compDate ? ` · ${d.compDate}` : ''}{stampTxt(d) ? ` · entered by ${stampTxt(d)}` : ''}</span>
               <div style={{ height: 150, overflow: 'auto', padding: '10px 12px', fontSize: 13, lineHeight: 1.55, whiteSpace: 'pre-wrap', color: '#1F2937', border: '1px solid #CBD3E1', borderRadius: 10, background: '#fff' }}>{d.compNotes || <span className="hint">No comp notes yet. Use Edit to add them.</span>}</div></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="lbl">Opportunities</span>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{opps.map((o) => <button key={o.id} className={'ochip' + (cur?.id === o.id ? ' on' : '')} onClick={() => setSel(o.id)}><b>{o.label}</b><span>{o.outcome === 'open' ? o.stage : o.outcome}</span></button>)}
                 {!opps.length && <span className="hint">None yet. Use + Create Opportunity.</span>}</div></div>
-            {cur && cur.outcome === 'open' && <div className="box">
+            {cur && isNts && <BidToBar prop={d as Record<string, unknown>} opp={oppD} label={cur.label} canPick={cur.outcome === 'open'} onPick={(t) => void saveTier(t)} onCosts={() => setFinOpen(true)} />}
+            {cur && !isNts && cur.outcome === 'open' && <div className="box">
               <div className="pk hlg"><span className="k">Max offer · {cur.label}</span><span className="v">{maxOk ? umoney(M.max) : 'Enter est. value'}</span></div>
               <span className="hint">{maxOk ? `Reaches ${num(uwIn.ret)}% on the offer after every cost, ${num(uwIn.months) || 0} month hold.` : 'Set est. value, rehab and months to hold in ARV & Underwriting below.'}</span>
               {ask > 0 && maxOk && <span style={{ fontSize: 12.5, color: '#344054' }}><b>{gap > 0 ? `Ask is ${umoney(gap)} over the max offer.` : `Ask is ${umoney(-gap)} under the max offer.`}</b></span>}</div>}
+            {cur && !isNts && cur.outcome !== 'lost' && <div><button className="bt" onClick={() => setFinOpen(true)}>Costs &amp; Financing ▾</button></div>}
             <div style={{ textAlign: 'center' }}><button className="link" onClick={() => document.getElementById('sec5')?.scrollIntoView({ behavior: 'smooth' })}>↓ See ARV &amp; Underwriting below</button></div>
           </div>
         </div>
@@ -288,7 +308,7 @@ export default function PropertyPage() {
         <div className="mh"><b style={{ fontSize: 15 }}>{addr}</b><span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '2px 14px', fontSize: 13 }}>{[['Built', d.built], ['Beds', d.beds], ['Baths', d.baths], ['Sq Ft', d.sqft], ['Lot Sq', d.lot], ['Parking', d.garage]].map(([k, v]) => <span key={k}><span style={{ opacity: 0.8 }}>{k} </span><b>{dash(v)}</b></span>)}</span><span style={{ fontSize: 12, opacity: 0.85 }}>Comp Notes &amp; ARV</span><span style={{ flex: 1 }} /><button onClick={() => setValEdit(false)} aria-label="Close" style={{ border: 'none', background: 'none', color: '#fff', fontSize: 20, cursor: 'pointer' }}>×</button></div>
         <div className="mb">
           <div className="form5" style={{ gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }}>
-            <label>Comped by<input className="in" value={vf.compBy} onChange={vset('compBy')} /></label>
+            <label>Comped by<input className="in" value={vf.compBy} onChange={vset('compBy')} />{stampTxt(d) && <span className="hint" style={{ fontSize: 11.5 }}>Entered by {stampTxt(d)}</span>}</label>
             <label>Date<input className="in" type="date" value={vf.compDate} onChange={vset('compDate')} /></label>
             <label>Est. rehab<input className="in" value={vf.rehab} onChange={vset('rehab')} /></label>
             <label>Est. value<input className="in" value={vf.val} onChange={vset('val')} /></label>
@@ -327,6 +347,7 @@ export default function PropertyPage() {
       <QuickLinks onEditNote={(nid, v) => op(() => supabase.from('notes').update(v).eq('id', nid))} onRemoveNote={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} notes={notesO} docs={docsO} drives={drivesO} people={people} profileId={profile?.id ?? null} propertyId={p.id} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x, opportunity_id: (x.opportunity_id as string | null) ?? cur?.id ?? null }))}
         onAddNote={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, author_id: profile?.id, pin: 'None', ...n }))}
         onAddDoc={(d) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...d }))} />
+      {finOpen && cur && <CostsFinancing oppId={cur.id} label={cur.label} isNts={isNts} prop={d as Record<string, unknown>} opp={oppD} onClose={() => setFinOpen(false)} onSaved={() => void load()} />}
       {/* SECTION 3: opportunity and contacts */}
       {cur ? <OppSection o={cur} contacts={ocs.filter((c) => c.opportunity_id === cur.id)} lost={lost} owner={people[(cur as unknown as { owner_id: string }).owner_id] ?? ''}
           onLost={(r) => op(() => supabase.rpc('mark_lost', { p_opportunity: cur.id, p_reason: r }))}
@@ -343,7 +364,8 @@ reload={() => void load()} />
       {cur && cur.outcome !== 'lost' && <div className="sec" id="sec5">
         <div className="sech"><span className="no">5</span><b>ARV &amp; Underwriting</b><span className="tagx op">This opportunity</span><span className="tagx sh">{cur.label}</span><span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px 14px', fontSize: 12.5, marginLeft: 6 }}><span><span className="k">Est. value</span> <b style={{ fontWeight: 600 }}>{mon(d.val)}</b></span><span><span className="k">Est. rehab</span> <b style={{ fontWeight: 600 }}>{mon(d.rehab)}</b></span></span></div>
         <div className="sbody">
-          {<Underwriting saved={cur.data?.uw} val={d.val ?? ''} rehab={d.rehab ?? ''}
+          {isNts && <BidToBar prop={d as Record<string, unknown>} opp={oppD} label={cur.label} canPick={cur.outcome === 'open'} onPick={(t) => void saveTier(t)} onCosts={() => setFinOpen(true)} />}
+          {<Underwriting nts={isNts} saved={cur.data?.uw} val={d.val ?? ''} rehab={d.rehab ?? ''}
             askHist={cur.data?.askHist ?? []} nextDefault={NEXT[cur.stage] ?? ''} photos={docsO.filter((x) => x.doc_type === 'Photo link' && x.opportunity_id === cur.id).map((x) => ({ id: x.id, name: x.name, url: x.url }))}
             onAddPhoto={(url) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur.id, name: 'Photos from agent / wholesaler', url, doc_type: 'Photo link' }))}
             onSaveOpp={(v, hist) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), uw: v, askHist: hist } }).eq('id', cur.id))}

@@ -10,8 +10,8 @@ const mdy = (d: string) => (/^\d{4}-\d{2}-\d{2}/.test(d) ? `${d.slice(5, 7)}/${d
 const VISIBLE = ['ask', 'ret', 'months', 'buyEsc', 'staging', 'rmf'];
 const usd = (v: string) => (num(v) ? money(num(v)) : '—');
 
-export default function Underwriting({ saved, val, rehab, askHist, nextDefault, photos, onSaveOpp, onSaveShared, onAddPhoto }: {
-  saved: Partial<UwInputs> | undefined; val: string; rehab: string; askHist: AskEntry[]; nextDefault: string; photos: PhotoLink[];
+export default function Underwriting({ nts, saved, val, rehab, askHist, nextDefault, photos, onSaveOpp, onSaveShared, onAddPhoto }: {
+  nts?: boolean; saved: Partial<UwInputs> | undefined; val: string; rehab: string; askHist: AskEntry[]; nextDefault: string; photos: PhotoLink[];
   onSaveOpp: (v: UwInputs, hist: AskEntry[]) => void; onSaveShared: (v: { val: string; rehab: string }) => void; onAddPhoto: (url: string) => void;
 }) {
   const base: UwInputs = { ...UW_DEFAULT, ...(saved ?? {}) };
@@ -49,10 +49,10 @@ export default function Underwriting({ saved, val, rehab, askHist, nextDefault, 
       <div className="row wrap"><span className="hint" style={{ flex: 1 }}>{edit ? 'Editing. Max offer and the ask comparison update as you type.' : 'Max offer is worked from the comp value, rehab, return and costs.'}</span>
         {edit && <button className="btn sm" onClick={() => setOpen(!open)}>{open ? 'Hide assumptions' : 'Show assumptions'}</button>}
         {!edit ? <button className="btn sm" onClick={() => setEdit(true)}>Edit</button> : <><button className="btn sm" onClick={cancel}>Cancel</button><button className="btn sm pri" disabled={!dirty} onClick={save}>Save</button></>}</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: nts ? 'minmax(0, 1fr)' : 'minmax(0, 1.5fr) minmax(0, 1fr)', gap: 20, alignItems: 'start' }}>
         <div className="stack">
           <div><div className="lnh">The deal</div><div className="lngrid">
-            {row('Seller ask', usd(u.ask), inp('ask'))}
+            {!nts && row('Seller ask', usd(u.ask), inp('ask'))}
             {row('Comp value (exit price)', usd(sh.val), <input value={sh.val} onChange={(e) => setSh({ ...sh, val: e.target.value })} />)}
             {row('Est. rehab', usd(sh.rehab), <input value={sh.rehab} onChange={(e) => setSh({ ...sh, rehab: e.target.value })} />)}
             {row('Agent ARV', usd(u.agentArv), inp('agentArv'))}
@@ -62,7 +62,7 @@ export default function Underwriting({ saved, val, rehab, askHist, nextDefault, 
           </div>
             {askHist.length > 0 && <div className="hint" style={{ padding: '4px 4px 0' }}>Ask history: {askHist.map((h, i) => <span key={i}>{i ? ' → ' : ''}<b>{money(num(h.p))}</b> ({mdy(h.d)})</span>)}{edit ? '. A change to the seller ask is dated when you Save.' : ''}</div>}</div>
           <div><div className="lnh">Return and timing</div><div className="lngrid">
-            {row('Desired return (% of offer)', num(u.ret) ? num(u.ret) + '%' : '—', inp('ret'))}
+            {!nts && row('Desired return (% of offer)', num(u.ret) ? num(u.ret) + '%' : '—', inp('ret'))}
             {row('Est. hold', days, inp('months', 'months'))}
           </div><div className="hint" style={{ padding: '4px 4px 0' }}>Whole number, not annualized. Gross profit is this % of the offer.</div></div>
           <div><div className="lnh">Costs</div><div className="lngrid">
@@ -78,7 +78,7 @@ export default function Underwriting({ saved, val, rehab, askHist, nextDefault, 
               {photos.map((x) => <a key={x.id} className="chip" href={x.url} target="_blank" rel="noreferrer">📷 {x.name}</a>)}
               {!photos.length && !edit && <span className="hint">No photo links yet. Use Edit to add one.</span>}</div></div>
         </div>
-        <div className="stack" style={{ gap: 12 }}>
+        {!nts && <div className="stack" style={{ gap: 12 }}>
           <div style={{ padding: '12px 16px', borderRadius: 14, background: ok ? '#E8F7EE' : '#F8FAFD', border: '1px solid ' + (ok ? '#AEDDC0' : '#E1E6F0'), display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span style={{ fontSize: 12, fontWeight: 700, letterSpacing: '.04em', textTransform: 'uppercase', color: '#0B5A31' }}>Max offer price</span>
             <span style={{ fontSize: 26, fontWeight: 800, color: ok ? '#0B5A31' : '#344054', lineHeight: 1.2 }}>{ok ? money(M.max) : 'No price works'}</span>
@@ -97,7 +97,7 @@ export default function Underwriting({ saved, val, rehab, askHist, nextDefault, 
               <tr><td>Loan amount</td><td>{money(A.L)}</td></tr>
               <tr><td>Cash needed</td><td>{money(A.cash)}</td></tr>
               <tr><td>Return on cash</td><td>{pct(A.roi)}</td></tr></tbody></table>}</>}
-        </div>
+        </div>}
       </div>
     </div>
   );

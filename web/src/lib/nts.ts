@@ -30,12 +30,28 @@ export const BID_TIERS = [10, 15, 20, 25, 30, 40];
 export const DEFAULT_TIER = 20;
 /** The "Bid to" number: the highest bid that still returns `tier`% of the bid, from the same underwriting model as the offer price.
  *  Senior liens, taxes and other liens add to acquisition cost; months to hold default to 7 occupied or 3.5 otherwise. Rounded down to $1,000. */
-export function bidTo(prop: Record<string, unknown> | null | undefined, opp: Record<string, unknown> | null | undefined, tier = DEFAULT_TIER): number {
+export function bidModel(prop: Record<string, unknown> | null | undefined, opp: Record<string, unknown> | null | undefined, tier = DEFAULT_TIER) {
   const pd = (prop ?? {}) as Record<string, string>, uw = { ...UW_DEFAULT, ...((opp?.uw ?? {}) as object) }, fc = fcOf(opp);
   const months = String(uw.months ?? '').trim() ? uw.months : pd.occ === 'Occupied' ? '7' : '3.5';
   const acq = String(num(uw.acq) + num(fc.sr) + num(fc.taxes) + num(fc.liens));
   const M = model({ ...uw, ret: String(tier), months, acq, ask: '', val: pd.val ?? '', rehab: pd.rehab ?? '' });
-  return Number.isFinite(M.max) && M.max > 0 ? Math.floor(M.max / 1000) * 1000 : NaN;
+  const ok = Number.isFinite(M.max) && M.max > 0;
+  return { max: ok ? M.max : NaN, at: ok ? M.at(M.max) : null, sale: M.sale, months: num(months) };
+}
+export function bidCalc(prop: Record<string, unknown> | null | undefined, opp: Record<string, unknown> | null | undefined, tier = DEFAULT_TIER): { max: number; profit: number } {
+  const m = bidModel(prop, opp, tier); return { max: m.max, profit: m.at ? m.at.profit : NaN };
+}
+export function bidTo(prop: Record<string, unknown> | null | undefined, opp: Record<string, unknown> | null | undefined, tier = DEFAULT_TIER): number {
+  const m = bidCalc(prop, opp, tier).max; return Number.isFinite(m) ? Math.floor(m / 1000) * 1000 : NaN;
+}
+/** The tier picked on the opportunity (10 to 40). 20 until someone picks another. */
+export const tierOf = (opp: Record<string, unknown> | null | undefined): number => { const t = Number(opp?.bidTier); return BID_TIERS.includes(t) ? t : DEFAULT_TIER; };
+/** Bid To with a fallback: with no comp value but a PR Est. value, the estimate is PR Est. value x 0.72 (shown grey). */
+export function bidShow(prop: Record<string, unknown> | null | undefined, opp: Record<string, unknown> | null | undefined, tier?: number): { v: number; est: boolean } {
+  const t = tier ?? tierOf(opp), v = bidTo(prop, opp, t);
+  if (Number.isFinite(v)) return { v, est: false };
+  const pr = num((prop as Record<string, string> | undefined)?.pr), valSet = num((prop as Record<string, string> | undefined)?.val) > 0;
+  return !valSet && pr > 0 ? { v: Math.floor((pr * 0.72) / 1000) * 1000, est: true } : { v: NaN, est: false };
 }
 
 export interface NtsRow {
