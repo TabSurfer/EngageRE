@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import RehabTabs from '../components/RehabTabs';
 import { supabase } from '../lib/supabase';
 import { fmtDate, localToday } from '../lib/dates';
 import { bidDue, mdy } from '../lib/bids';
@@ -36,7 +37,7 @@ export default function BidsView() {
   return (
     <div className="stack">
       <div><h1 style={{ margin: 0 }}>Rehabs</h1><span className="hint">Bids across every rehab. Approve a bid on its rehab to turn it into a repair. Click a column heading to sort.</span></div>
-      <div className="row"><Link className="chip" to="/rehabs">Rehabs overview</Link><Link className="chip" to="/rehabs/repairs">Repairs in progress</Link><span className="chip on">Bids</span></div>
+      <RehabTabs active="bids" />
       <div className="card pad row wrap">
         {([['open', 'Open'], ['overdue', 'Overdue'], ['approved', 'Approved'], ['declined', 'Not selected'], ['', 'All']] as const).map(([k, l]) => <button key={l} className={'chip' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{l} ({cnt(k)})</button>)}
         <span className="hint">Outstanding {money(outstanding)}</span><span className="grow" /><input style={{ width: 280 }} placeholder="Search number, address, job, vendor" value={q} onChange={(e) => setQ(e.target.value)} /></div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import RehabTabs from '../components/RehabTabs';
 import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
@@ -50,7 +51,7 @@ export default function Rehabs() {
   return (
     <div className="stack">
       <div><h1 style={{ margin: 0 }}>Rehabs</h1><span className="hint">One rehab per opportunity, created when it is marked Purchased. Click an address to open the full rehab record.</span></div>
-      <div className="row"><span className="chip on">Rehabs overview</span><Link className="chip" to="/rehabs/repairs">Repairs in progress</Link><Link className="chip" to="/rehabs/bids">Bids</Link></div>
+      <RehabTabs active="overview" />
       <div className="card pad row wrap" style={{ gap: 24 }}>
         {[['Rehabs', String(rows.length)], ['Late', String(rows.filter((x) => x.s === 'Late').length)], ['Approved', money(sum('approved'))], ['Paid', money(sum('paid'))], ['Balance owed', money(sum('balance'))]].map(([l, v]) =>
           <div key={l}><div className="hint">{l}</div><b style={{ fontSize: 20 }}>{v}</b></div>)}
