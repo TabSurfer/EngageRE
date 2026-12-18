@@ -44,7 +44,7 @@ export default function PropertyPage() {
   const { id } = useParams();
   const { profile } = useAuth();
   const [p, setP] = useState<Prop | null>(null);
-  const [moreInfo, setMoreInfo] = useState(false); const [buy, setBuy] = useState<{ price: string; date: string } | null>(null);
+  const [askConf, setAskConf] = useState(false); const [moreInfo, setMoreInfo] = useState(false); const [buy, setBuy] = useState<{ price: string; date: string } | null>(null);
   const [msgOpen, setMsgOpenS] = useState<boolean>(() => { try { const v = localStorage.getItem('engage.msgOpen'); if (v !== null) return v === '1'; } catch { /* ignore */ } return true; });
   const setMsgOpen = (v: boolean) => { setMsgOpenS(v); try { localStorage.setItem('engage.msgOpen', v ? '1' : '0'); } catch { /* ignore */ } };
   const [opps, setOpps] = useState<Opp[]>([]);
@@ -144,7 +144,7 @@ export default function PropertyPage() {
     if (!street.trim() || !city.trim() || !county) { setErr('Street, city and county are required.'); return; }
     const { error } = await supabase.from('properties').update({ street: street.trim(), unit: unit || null, city: city.trim(), zip: zip || null, apn: apn || null, radar_id: radar_id || null, county, owner_name: owner_name || null, data: { ...p!.data, ...rest } }).eq('id', p!.id);
     setErr(error ? (error.message.includes('duplicate') ? 'Another property already has that address or APN.' : error.message) : '');
-    if (!error) { setEdit(false); void load(); }
+    if (!error) { setEdit(false); setMoreInfo(true); setAskConf(true); void load(); }
   }
   const friendly = (m: string) => m.includes('one_purchase_per_property') ? 'Another opportunity on this property is already marked purchased. Select it with the Showing buttons in Section 1, or reopen it first.' : m;
   const op = async (fn: () => PromiseLike<{ error: { message: string } | null }>) => { const { error } = await fn(); setErr(error ? friendly(error.message) : ''); void load(); };
@@ -270,7 +270,8 @@ export default function PropertyPage() {
               <div style={{ display: 'flex', gap: 10 }}>{[['Built', d.built], ['Beds', d.beds], ['Baths', d.baths], ['Sq Ft', d.sqft], ['Lot Sq', d.lot], ['Parking', d.garage]].map(([l, v]) => <div key={l} className="tile"><span className="lbl">{l}</span><b>{dash(v)}</b></div>)}</div>
               <button className="link" style={{ textAlign: 'left', fontWeight: 600 }} onClick={() => setMoreInfo(!moreInfo)}>{moreInfo ? '▾' : '▸'} More property details <span className="hint" style={{ fontWeight: 400 }}>owner, APN, tax, transfer, legal</span></button>
               {moreInfo && <>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 11.5, color: d.charOk === '1' ? '#13683A' : '#667085', cursor: 'pointer' }} title="Check once the characteristics were verified at the property. Shows as Confirmed on the listing."><input type="checkbox" style={{ margin: 0 }} checked={d.charOk === '1'} onChange={(e) => void confirmChars(e.target.checked)} />Confirmed<span className="hint" style={{ fontSize: 11 }}>{d.charOk === '1' && d.charBy ? `by ${d.charBy}${d.charAt ? ' · ' + new Date(d.charAt).toLocaleString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' }) : ''}` : ''}</span></label>
+              {askConf && <div className="row" style={{ gap: 6, fontSize: 11.5, background: '#FFF7E6', border: '1px solid #F2D08A', borderRadius: 6, padding: '3px 8px', width: 'fit-content' }}>Characteristics saved. Confirmed?<button className="bt" style={{ padding: '1px 8px', fontSize: 11 }} onClick={() => { setAskConf(false); void confirmChars(true); }}>Yes</button><button className="bt" style={{ padding: '1px 8px', fontSize: 11 }} onClick={() => { setAskConf(false); if (d.charOk === '1') void confirmChars(false); }}>Not yet</button></div>}
+              <div style={{ lineHeight: 1.15 }}><label style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 10.5, color: d.charOk === '1' ? '#13683A' : '#667085', cursor: 'pointer' }} title="Check once the characteristics were verified at the property. Shows as Confirmed on the listing."><input type="checkbox" style={{ margin: 0, width: 11, height: 11 }} checked={d.charOk === '1'} onChange={(e) => void confirmChars(e.target.checked)} />Confirmed</label>{d.charOk === '1' && <div className="hint" style={{ fontSize: 10, marginTop: 1 }}>{d.charOk === '1' && d.charBy ? `${d.charBy}${d.charAt ? ' · ' + new Date(d.charAt).toLocaleString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' }) : ''}` : ''}</div>}</div>
               <div className="two"><div>{rowsL.map(([k, v]) => <div key={k} className="pk"><span className="k">{k}</span><span className="v">{dash(v)}</span></div>)}</div>
                 <div>{rowsR.map(([k, v]) => <div key={k} className="pk"><span className="k">{k}</span><span className="v">{dash(v)}</span></div>)}</div></div>
               <div style={{ fontSize: 12, color: '#556070', lineHeight: 1.5 }}><b style={{ color: '#344054' }}>Legal</b> &nbsp;{dash(d.legal)}</div>

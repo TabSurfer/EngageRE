@@ -71,8 +71,11 @@
 .pp .ln .lk{font-size:12.5px;color:#556070}.pp .ln .lv{font-size:13px;font-weight:600;overflow-wrap:anywhere}
 .pp .ln input{height:28px;border-radius:7px;font-size:13px;width:100%;box-sizing:border-box}
 .pp .bid,.bidbtn{display:flex;align-items:stretch;flex:1 1 150px;min-width:0;padding:0;text-align:left;border:1px solid #CBD3E1;border-radius:6px;background:#fff;overflow:hidden;color:#0F172A;cursor:pointer;font:inherit}
-.bidbtn .p{display:flex;align-items:center;justify-content:center;width:44px;background:#EEF1F6;font-size:12px;font-weight:600;color:#475467}
-.bidbtn .n{padding:8px 12px;display:flex;flex-direction:column}
-.bidbtn .a{font-size:15px;font-weight:700}.bidbtn .s{font-size:12px;color:#556070}
+.bidrow{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.bidbtn{flex:none}
+@media (max-width:900px){.bidrow{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.bidbtn .p{display:flex;align-items:center;justify-content:center;width:38px;flex:none;background:#EEF1F6;font-size:12px;font-weight:600;color:#475467}
+.bidbtn .n{padding:7px 8px;display:flex;flex-direction:column;min-width:0;white-space:nowrap}
+.bidbtn .a{font-size:clamp(12px,1.05vw,15px);font-weight:700}.bidbtn .s{font-size:clamp(10.5px,.85vw,12px);color:#556070}
 .bidbtn:hover{border-color:#1D4ED8}
 .bidbtn.sel{background:#1D4ED8;border-color:#1D4ED8;color:#fff}.bidbtn.sel .p{background:#2F63E6;color:#fff}.bidbtn.sel .a,.bidbtn.sel .s{color:#fff}
