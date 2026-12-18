@@ -109,10 +109,12 @@ export default function PropertyPage() {
   if (!p) return <div className="stack"><Link to={nav.from ?? '/properties'}>← {nav.fromLabel ?? 'Properties'}</Link><p>{err || 'Loading…'}</p></div>;
 
   const d = p.data ?? {};
+  const isResc = (o: Opp) => !!o.data?.trk?.resc;   // purchase rescinded: the opportunity is closed, so its tab is grayed and it is not in the Showing bar
+  const rank = (o: Opp) => (isResc(o) ? 2 : o.outcome === 'open' ? 0 : 1);
   const isArch = (o: Opp) => !!(o.data as { archived?: boolean } | null)?.archived;
   // open NTS sales go soonest first (a sale already past comes first, it needs attention); everything else keeps its order
   const ntsKey = (o: Opp) => (o.type === 'nts' && o.outcome === 'open' ? fcOf(o.data as Record<string, unknown>).saleDate ?? '9999' : '');
-  const vis = opps.filter((o) => !isArch(o)).map((o, i) => [o, i] as const).sort(([a, i], [b, j]) => { const x = ntsKey(a), y = ntsKey(b); return x && y && x !== y ? (x < y ? -1 : 1) : i - j; }).map(([o]) => o), arch = opps.filter(isArch);
+  const vis = opps.filter((o) => !isArch(o)).map((o, i) => [o, i] as const).sort(([a, i], [b, j]) => { if (rank(a) !== rank(b)) return rank(a) - rank(b); const x = ntsKey(a), y = ntsKey(b); return x && y && x !== y ? (x < y ? -1 : 1) : i - j; }).map(([o]) => o), arch = opps.filter(isArch);
   const cur = opps.find((o) => o.id === sel) ?? vis.find((o) => (o.outcome === 'purchased' || o.outcome === 'rental') && !o.sold_date) ?? vis.find((o) => o.outcome === 'open') ?? vis.find((o) => o.outcome === 'purchased' || o.outcome === 'rental') ?? vis[vis.length - 1] ?? opps[opps.length - 1] ?? null;
   const mine = (x: { opportunity_id?: string | null }) => !x.opportunity_id || x.opportunity_id === cur?.id;
   const notesO = notes.filter(mine), docsO = docs.filter(mine), drivesO = drives; // drive logs belong to the whole property
@@ -207,7 +209,7 @@ export default function PropertyPage() {
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, flex: '1 1 240px', minWidth: 0 }}><span className="lbl">Special notes</span>
             {d.s1note && <span className="tagx" style={{ background: '#EEF1F6' }}>{d.s1note}</span>}
             {!d.s1note && <span style={{ fontSize: 13, color: '#667085' }}>None</span>}</div>
-          {opps.length > 0 && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="lbl">Showing</span><div className="seg">{opps.map((o) => <button key={o.id} className={cur?.id === o.id ? 'on' : ''} onClick={() => setSel(o.id)}>{shortLabel(o)}</button>)}</div></div>}
+          {opps.length > 0 && <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="lbl">Showing</span><div className="seg">{vis.filter((o) => !isResc(o)).map((o) => <button key={o.id} className={cur?.id === o.id ? 'on' : ''} onClick={() => setSel(o.id)}>{shortLabel(o)}</button>)}</div></div>}
           <button className="bt" onClick={openPop}>Edit</button>
         </div>
         <div className="sumbar" role="group" aria-label="Property summary">
@@ -347,7 +349,7 @@ export default function PropertyPage() {
       {/* OPPORTUNITIES: one container for the deal being worked, sections 3 to 7 */}
       <div className="sec" style={{ background: '#EEF2FA', borderColor: '#C9D5EE' }}>
         <div className="sech" style={{ background: '#E3EAF8' }}><b style={{ fontSize: 15 }}>Opportunities</b>
-          <div className="row wrap" style={{ gap: 6 }}>{vis.map((o) => { const k = o.outcome === 'open' ? 'act' : ['purchased', 'rental', 'third_party'].includes(o.outcome) ? 'won' : 'old'; return <button key={o.id} className={'ochip ' + k + (cur?.id === o.id ? ' on' : '')} title={`${o.label} · ${o.outcome === 'open' ? o.stage : o.sold_date ? 'Purchased & sold' : STATUS_LABEL[o.outcome] ?? o.outcome}`} onClick={() => setSel(o.id)}>{tabName(o)}{o.sold_date && <small style={{ display: 'block', fontSize: 10.5, fontWeight: 700, color: '#13683A', lineHeight: 1.1 }}>Purchased &amp; sold</small>}{vis.filter((x) => tabName(x) === tabName(o)).length > 1 && <small style={{ display: 'block', fontSize: 10.5, fontWeight: 500, opacity: .75, lineHeight: 1.1 }}>{new Date(o.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</small>}</button>; })}
+          <div className="row wrap" style={{ gap: 6 }}>{vis.map((o) => { const k = isResc(o) ? 'old' : o.outcome === 'open' ? 'act' : ['purchased', 'rental', 'third_party'].includes(o.outcome) ? 'won' : 'old'; return <button key={o.id} className={'ochip ' + k + (cur?.id === o.id ? ' on' : '')} title={`${o.label} · ${isResc(o) ? 'Rescinded' : o.outcome === 'open' ? o.stage : o.sold_date ? 'Purchased & sold' : STATUS_LABEL[o.outcome] ?? o.outcome}`} onClick={() => setSel(o.id)}>{k === 'act' && <small style={{ display: 'block', fontSize: 9.5, fontWeight: 800, letterSpacing: '.08em', lineHeight: 1.1 }}>● OPEN</small>}{tabName(o)}{isResc(o) && <small style={{ display: 'block', fontSize: 10, fontWeight: 600, lineHeight: 1.1 }}>Rescinded</small>}{!isResc(o) && o.sold_date && <small style={{ display: 'block', fontSize: 10.5, fontWeight: 700, color: '#13683A', lineHeight: 1.1 }}>Purchased &amp; sold</small>}{vis.filter((x) => tabName(x) === tabName(o)).length > 1 && <small style={{ display: 'block', fontSize: 10.5, fontWeight: 500, opacity: .75, lineHeight: 1.1 }}>{new Date(o.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</small>}</button>; })}
             {arch.length > 0 && <select aria-label="Archived opportunities" value={cur && isArch(cur) ? cur.id : ''} onChange={(e) => e.target.value && setSel(e.target.value)} style={{ height: 38 }}><option value="">Archived ({arch.length}) ▾</option>{arch.map((o) => <option key={o.id} value={o.id}>{o.label} · {STATUS_LABEL[o.outcome] ?? o.outcome}</option>)}</select>}
             {cur && (cur.outcome === 'lost' || isArch(cur)) && <button className="bt" onClick={() => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), archived: !isArch(cur) } }).eq('id', cur.id))}>{isArch(cur) ? 'Unarchive' : 'Archive'}</button>}</div>
           <span style={{ flex: 1 }} /><button className="bt pri" onClick={() => setNewOpp(true)}>+ Create Opportunity</button></div>

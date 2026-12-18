@@ -31,7 +31,8 @@
 .pp .box{padding:12px 14px;border:1px solid #E1E6F0;border-radius:10px;background:#fff;display:flex;flex-direction:column;gap:6px}
 
 .pp .ochip{background:#fff;padding:4px 12px;border:1px solid #CBD3E1;border-radius:8px;font:inherit;font-size:13px;font-weight:600;cursor:pointer;line-height:1.3;white-space:nowrap}
-.pp .ochip.act{background:#E3F6EA;border-color:#A9DDBB;color:#0B5A31}
+.pp .ochip.act{background:#15803D;border-color:#0B5A31;color:#fff;box-shadow:0 1px 4px rgba(21,128,61,.45)}
+.pp .ochip.old{opacity:.7}
 .pp .ochip.won{background:#FFF6CC;border-color:#EBD36B;color:#6B5200}
 .pp .ochip.old{background:#EEF1F6;border-color:#DDE3EE;color:#8A94A6;font-weight:500}
 .pp .ochip.on{box-shadow:0 0 0 2px #1D4ED8;position:relative}
