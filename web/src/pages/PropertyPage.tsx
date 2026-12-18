@@ -191,7 +191,7 @@ export default function PropertyPage() {
   return (
     <div className="pp">
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px 18px' }}>
-        <div className="hint" style={{ fontSize: 13 }}><Link to={nav.from ?? '/properties'}>{nav.fromLabel ? '← ' + nav.fromLabel : 'Properties'}</Link> › <b style={{ color: '#0F172A' }}>{addr}</b></div>
+        <div className="hint" style={{ fontSize: 13 }}><Link to={nav.from ?? '/properties'}>{nav.fromLabel ? '← ' + nav.fromLabel : 'Properties'}</Link> › <b style={{ color: '#0F172A' }}>{addr}</b>{nav.from?.startsWith('/listings/') && <Link className="btn pri" style={{ marginLeft: 12, padding: '3px 12px', fontSize: 12.5 }} to={nav.from}>← Return to the listing</Link>}</div>
         <span style={{ flex: 1 }} /><button className="btn pri" onClick={() => setNewOpp(true)}>+ New opportunity</button>
       </div>
       {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
