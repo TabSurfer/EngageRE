@@ -3,6 +3,7 @@ import { supabase } from '../lib/supabase';
 import { dealStart } from '../lib/nextSteps';
 import { TYPES, SITUATIONS, ntsFc } from '../pages/NewOpportunity';
 import CrmSelect from './CrmSelect';
+import SalePlaceSelect from './SalePlaceSelect';
 
 /** Popup on the property page: pick the opportunity type and create it for this property. */
 export default function NewOppModal({ propertyId, address, county, onClose, onCreated }: { propertyId: string; address: string; county: string | null; onClose: () => void; onCreated: (id: string) => void }) {
@@ -28,7 +29,6 @@ export default function NewOppModal({ propertyId, address, county, onClose, onCr
     if (cid) await supabase.from('opportunity_contacts').insert({ opportunity_id: opp.id, contact_id: cid, role: T.role, name: cname, is_primary: true, sort: 0 });
     setBusy(false); onCreated(opp.id);
   }
-  void county;
   return (
     <div className="modal" onClick={onClose}><div style={{ width: 'min(620px, 100%)', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
       <div className="card pad stack" style={{ background: '#fff' }}>
@@ -40,8 +40,8 @@ export default function NewOppModal({ propertyId, address, county, onClose, onCr
           <label>Property situation<select value={sit} onChange={(e) => setSit(e.target.value)}><option value="">Standard sale</option>{SITUATIONS.map((s) => <option key={s}>{s}</option>)}</select></label>
         </div>
         {T && <>
-          <label>{T.contactTitle} (from CRM, optional)<CrmSelect kind="contact" value={cid} onChange={(id, n) => { setCid(id); setCname(n ?? ''); }} /></label>
-          <div className="form5">{!T.nts && <><label>Asking price<input placeholder="$" value={askP} onChange={(e) => setAskP(e.target.value)} /></label><label>Deposit amount required<input placeholder="$" value={dep} onChange={(e) => setDep(e.target.value)} /></label></>}{T.fields.map(([k, l, kind, opts]) => <label key={k}>{l}{kind === 'd' ? <input type="date" value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} /> : kind === 'tm' ? <input type="time" value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} /> : kind === 's'
+          {!T.nts && <label>{T.contactTitle} (from CRM, optional)<CrmSelect kind="contact" value={cid} onChange={(id, n) => { setCid(id); setCname(n ?? ''); }} /></label>}
+          <div className="form5">{!T.nts && <><label>Asking price<input placeholder="$" value={askP} onChange={(e) => setAskP(e.target.value)} /></label><label>Deposit amount required<input placeholder="$" value={dep} onChange={(e) => setDep(e.target.value)} /></label></>}{T.fields.map(([k, l, kind, opts]) => <label key={k}>{l}{kind === 'sp' ? <SalePlaceSelect county={county} value={x[k] ?? ''} onChange={(v) => setX({ ...x, [k]: v })} /> : kind === 'd' ? <input type="date" value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} /> : kind === 'tm' ? <input type="time" value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} /> : kind === 's'
             ? <select value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })}><option value="">—</option>{(opts ?? []).map((o) => <option key={o}>{o}</option>)}</select>
             : <input value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} />}</label>)}
             {lead === 'Referral' && <><label>Referrer name<input value={ref.name} onChange={(e) => setRef({ ...ref, name: e.target.value })} /></label><label>Referral fee<input value={ref.fee} onChange={(e) => setRef({ ...ref, fee: e.target.value })} /></label></>}</div>

@@ -16,6 +16,7 @@ const LISTS: { kind: string; title: string; note: string }[] = [
   { kind: 'repair_category', title: 'Repair categories', note: 'Used on repair requests on the Rehab page.' },
   { kind: 'document_type', title: 'Document types', note: 'Used on the Documents tab, the Listing page and the Quick links. Photo link is required and cannot be removed.' },
   { kind: 'account_type', title: 'Account types', note: 'Used on CRM accounts and the account picker in New opportunity.' },
+  { kind: 'sale_place', title: 'NTS sale places', note: 'Where trustee sales are held, by county. Type each as County | Place, for example Riverside | the address or site name. The New NTS pop-up lists the places for the property\'s county.' },
   { kind: 'lead_source', title: 'Lead sources', note: 'Where an opportunity came from. Picked in New opportunity and used in the source reports.' }
 ];
 const ROLES = [['manager', 'Manager'], ['listing_agent', 'Listing agent'], ['rehab_manager', 'Rehab manager']];

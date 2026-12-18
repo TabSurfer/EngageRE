@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { dealStart } from '../lib/nextSteps';
 import { useAuth } from '../lib/auth';
 import CrmSelect from '../components/CrmSelect';
+import SalePlaceSelect from '../components/SalePlaceSelect';
 import { t24, type Fc } from '../lib/nts';
 
 /** NTS details typed on the New opportunity form become the Section 3 foreclosure details (opportunities.data.fc). */
@@ -12,10 +13,10 @@ export const ntsFc = (x: Record<string, string>): Fc => { const f: Record<string
 import { displayName, type PropertyRow } from '../lib/types';
 
 // Offer types drive which contact fields and deal details show. Lead source is a separate fact.
-export type FieldKind = 't' | 's' | 'd' | 'tm' | 'm';
+export type FieldKind = 't' | 's' | 'd' | 'tm' | 'm' | 'sp';
 export const TYPES: Record<string, { label: string; db: string; prefix: string; lead: string; contactTitle: string; nameLabel: string; role: string; nts?: boolean; fields: [string, string, FieldKind, string[]?][] }> = {
   nts: { label: 'NTS (Notice of Trustee Sale)', db: 'nts', prefix: 'NTS', lead: 'Trustee sale (NTS)', contactTitle: 'Trustee or foreclosing contact (optional)', nameLabel: 'Contact name', role: 'Trustee', nts: true,
-    fields: [['saleNo', 'TS number', 't'], ['saleDate', 'Sale date', 'd'], ['saleTime', 'Sale time', 'tm'], ['place', 'Sale place', 't'], ['trustee', 'Trustee', 't'], ['trusteePh', 'Trustee phone', 't'], ['bene', 'Beneficiary', 't'], ['loanPos', 'Foreclosing loan position', 's', ['1', '2', '3', '4', '5']], ['minBid', 'Min bid (MB)', 'm'], ['openBid', 'Open bid (OB)', 'm']] },
+    fields: [['saleNo', 'TS number', 't'], ['saleDate', 'Sale date', 'd'], ['saleTime', 'Sale time', 'tm'], ['place', 'Sale place', 'sp'], ['trustee', 'Trustee', 't'], ['trusteePh', 'Trustee phone', 't'], ['trustor', 'Owner', 't'], ['loanPos', 'Foreclosing loan position', 's', ['1', '2', '3', '4', '5']], ['minBid', 'Min bid (MB)', 'm'], ['openBid', 'Open bid (OB)', 'm']] },
   mls: { label: 'MLS Offer', db: 'mls_offer', prefix: 'MLS Offer', lead: 'MLS listing', contactTitle: 'Listing agent', nameLabel: 'Agent name', role: 'Listing agent',
     fields: [] },
   agent: { label: 'Agent Direct', db: 'agent_direct', prefix: 'Agent Direct', lead: 'Agent direct', contactTitle: 'Agent contact', nameLabel: 'Agent name', role: 'Agent',
@@ -208,7 +209,7 @@ export default function NewOpportunity() {
             <b className="hint">{T.label} details</b>
             <div className="form5">
               {!T.nts && <><label>Asking price<input placeholder="$" value={askP} onChange={(e) => setAskP(e.target.value)} /></label><label>Deposit amount required<input placeholder="$" value={dep} onChange={(e) => setDep(e.target.value)} /></label></>}
-              {T.fields.map(([k, l, kind, opts]) => <label key={k}>{l}{kind === 'd' ? <input type="date" value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} /> : kind === 'tm' ? <input type="time" value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} /> : kind === 's'
+              {T.fields.map(([k, l, kind, opts]) => <label key={k}>{l}{kind === 'sp' ? <SalePlaceSelect county={pick?.county} value={x[k] ?? ''} onChange={(v) => setX({ ...x, [k]: v })} /> : kind === 'd' ? <input type="date" value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} /> : kind === 'tm' ? <input type="time" value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} /> : kind === 's'
                 ? <select value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })}><option value="">—</option>{(opts ?? []).map((o) => <option key={o}>{o}</option>)}</select>
                 : <input value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} />}</label>)}
               {refNeeded && <><label>Referrer name<input value={ref.name} onChange={(e) => setRef({ ...ref, name: e.target.value })} /></label><label>Referral fee<input value={ref.fee} onChange={(e) => setRef({ ...ref, fee: e.target.value })} /></label></>}
