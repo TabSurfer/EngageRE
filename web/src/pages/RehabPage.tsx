@@ -347,11 +347,12 @@ export default function RehabPage() {
           {dlg.kind === 'repair' && <>
             {inp('desc', 'Description', 'text', 'full')}
             <label>Vendor<CrmSelect kind="contact" tags={VENDOR_TAGS} county={prop?.county ?? ''} allowOther value={String(df.vendor ?? '')} onChange={(v) => setD('vendor', v)} onCreated={() => void load()} /></label>
-            {df.vendor === OTHER_VENDOR && inp('vendorOther', 'Vendor name (not in CRM)')}
+            {df.vendor === OTHER_VENDOR ? inp('vendorOther', 'Vendor name (not in CRM)') : <span />}
             <label>Status<select value={String(df.status)} onChange={(e) => { setD('status', e.target.value); setDwarn(probNow({ status: e.target.value })); }}>{RS.map((s) => <option key={s} value={s}>{RSL[s]}</option>)}</select></label>
             <label>Approved Amount<input type="number" step="0.01" value={String(df.amt)} onChange={(e) => { setD('amt', e.target.value); setDwarn(probNow({ amt: e.target.value })); }} /></label>
             <label>Complete - Inv. Sent to Acc<div style={{ height: 38, display: 'flex', alignItems: 'center', color: '#556070', textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>{dlg.r?.invoice_sent_at ? fts(dlg.r.invoice_sent_at) : 'Set automatically'}</div></label>
             {inp('initial', 'Initial request date', 'date')}
+            <span />
             <label>Ongoing Repair<input type="checkbox" checked={!!df.ongoing} onChange={(e) => setD('ongoing', e.target.checked)} /></label>
             <label className="full">Create payment<input type="checkbox" checked={!!df.createPay} onChange={(e) => { setD('createPay', e.target.checked); setDwarn(probNow({ createPay: e.target.checked })); }} /></label>
             {df.createPay && <>{<label>Payment amount (blank = approved amount)<input type="number" step="0.01" value={String(df.payAmt ?? '')} onChange={(e) => { setD('payAmt', e.target.value); setDwarn(probNow({ payAmt: e.target.value })); }} /></label>}{inp('payDate', 'Estimated payment date', 'date')}</>}
