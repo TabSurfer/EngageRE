@@ -22,7 +22,7 @@ export default function Messages({ propertyId, people, profileId, onChange, onHi
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
-  const [roles, setRoles] = useState<Record<string, string>>({}); const [urgent, setUrgent] = useState(false); const [about, setAbout] = useState(''); const [replyTo, setReplyTo] = useState<Msg | null>(null);
+  const [roles, setRoles] = useState<Record<string, string>>({}); const [urgent, setUrgent] = useState(false); const [replyTo, setReplyTo] = useState<Msg | null>(null);
   useEffect(() => { void supabase.from('profiles').select('id,role,status').then(({ data }) => { const r: Record<string, string> = {}; (data ?? []).forEach((x) => { if (x.status === 'active') r[x.id as string] = x.role as string; }); setRoles(r); }); }, []);
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('messages').select('*').eq('property_id', propertyId).order('created_at', { ascending: false });
@@ -35,10 +35,10 @@ export default function Messages({ propertyId, people, profileId, onChange, onHi
   const send = async () => {
     if (!text.trim()) return;
     const ment = [...new Set([...findMentions(text, people, roles), ...(replyTo && replyTo.author_id !== profileId ? [replyTo.author_id] : [])])].filter((i) => i !== profileId);
-    const { error } = await supabase.from('messages').insert({ property_id: propertyId, body: text.trim(), mentions: ment, urgent, section: about || null, reply_to: replyTo?.id ?? null });
+    const { error } = await supabase.from('messages').insert({ property_id: propertyId, body: text.trim(), mentions: ment, urgent, section: null, reply_to: replyTo?.id ?? null });
     if (error) { setErr(error.message.includes('urgent') || error.message.includes('reply_to') ? 'Replies, urgent and sections need the 0026 database update.' : error.message); return; }
     if (replyTo && profileId) { await supabase.from('message_done').upsert({ message_id: replyTo.id, profile_id: profileId }); await supabase.from('message_seen').upsert({ message_id: replyTo.id, profile_id: profileId }); } // replying closes the loop on the message you answered
-    setText(''); setUrgent(false); setAbout(''); setReplyTo(null); await load(); onChange?.();
+    setText(''); setUrgent(false); setReplyTo(null); await load(); onChange?.();
   };
   const pin = async (m: Msg) => { await supabase.from('messages').update({ pinned: !m.pinned }).eq('id', m.id); await load(); };
   const del = async (m: Msg) => { if (window.confirm('Delete this message?')) { await supabase.from('messages').delete().eq('id', m.id); await load(); } };
@@ -56,8 +56,8 @@ export default function Messages({ propertyId, people, profileId, onChange, onHi
             {suggest.map(([id, n]) => <div key={id} style={{ padding: '6px 10px', cursor: 'pointer' }} onClick={() => setText(text.replace(/@([\p{L}\d._-]*)$/u, '@' + (id.startsWith('group:') ? id.slice(6) : key(n)) + ' '))}>{n}</div>)}</div>}
         </div>
         {replyTo && <div className="row" style={{ background: '#EEF2F9', borderRadius: 6, padding: '4px 8px', fontSize: 12.5 }}>↩ Replying to <b>{people[replyTo.author_id] ?? 'Someone'}</b>: {replyTo.body.slice(0, 50)}{replyTo.body.length > 50 ? '…' : ''}<span className="grow" /><a onClick={() => setReplyTo(null)} style={{ cursor: 'pointer' }}>Cancel</a></div>}
-        <div className="row wrap" style={{ gap: 8 }}><label className="row" style={{ gap: 4 }} title="Shows in red on the bell, Today and the Mentions page"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />Urgent</label>
-          <select aria-label="About" value={about} onChange={(e) => setAbout(e.target.value)} style={{ maxWidth: 220 }} title="The mention will open the property at this section">{SECTIONS.map(([k, l]) => <option key={k} value={k}>{k ? 'About: ' : 'About: '}{l}</option>)}</select><span className="grow" /><button className="btn pri" onClick={() => void send()}>Send</button></div>
+        <div className="row wrap" style={{ gap: 8 }}><button type="button" aria-pressed={urgent} title="Urgent: shows red and pops up on the other person's screen" onClick={() => setUrgent(!urgent)} style={{ fontSize: 11, padding: '1px 8px', borderRadius: 10, cursor: 'pointer', border: '1px solid #D92D20', background: urgent ? '#D92D20' : '#fff', color: urgent ? '#fff' : '#B42318', fontWeight: 600 }}>{urgent ? '● Urgent' : 'Urgent'}</button>
+          <span className="grow" /><button className="btn pri" onClick={() => void send()}>Send</button></div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 'calc(100vh - 330px)', overflowY: 'auto' }}>
           {shown.map((m) => (
             <div key={m.id} style={{ border: '1px solid #E7EBF3', borderLeft: m.urgent ? '4px solid #D92D20' : m.pinned ? '4px solid #E5A800' : '1px solid #E7EBF3', borderRadius: 8, padding: '8px 10px', background: profileId && m.mentions.includes(profileId) ? '#FFFBEB' : '#fff' }}>

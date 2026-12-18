@@ -45,7 +45,7 @@ export default function PropertyPage() {
   const { profile } = useAuth();
   const [p, setP] = useState<Prop | null>(null);
   const [moreInfo, setMoreInfo] = useState(false); const [buy, setBuy] = useState<{ price: string; date: string } | null>(null);
-  const [msgOpen, setMsgOpenS] = useState<boolean>(() => { try { const v = localStorage.getItem('engage.msgOpen'); if (v !== null) return v === '1'; } catch { /* ignore */ } return window.innerWidth >= 1700; });
+  const [msgOpen, setMsgOpenS] = useState<boolean>(() => { try { const v = localStorage.getItem('engage.msgOpen'); if (v !== null) return v === '1'; } catch { /* ignore */ } return true; });
   const setMsgOpen = (v: boolean) => { setMsgOpenS(v); try { localStorage.setItem('engage.msgOpen', v ? '1' : '0'); } catch { /* ignore */ } };
   const [opps, setOpps] = useState<Opp[]>([]);
   const [ocs, setOcs] = useState<OC[]>([]);
