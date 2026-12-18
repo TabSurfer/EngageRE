@@ -1,3 +1,4 @@
+import { sureClose } from '../lib/ui';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 
@@ -22,7 +23,7 @@ export default function QuickContact({ kinds, title, onCreated, onClose, account
     onCreated(data as { id: string; name: string; phone: string | null; email: string | null });
   };
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={onClose}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => { if (sureClose()) onClose(); }}>
       <div className="card pad stack" style={{ width: 420, background: '#fff' }} onClick={(e) => e.stopPropagation()}>
         <b>{title ?? 'Add to CRM'}</b><span className="hint">Saved to the CRM as: {kinds.join(', ')}</span>
         <label>Name<input autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>

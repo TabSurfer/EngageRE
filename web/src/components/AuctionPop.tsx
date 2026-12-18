@@ -1,3 +1,4 @@
+import { sureClose } from '../lib/ui';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -36,7 +37,7 @@ export default function AuctionPop({ row, onClose, onSaved }: { row: NtsRow; onC
     onSaved();
   };
   const lab = { display: 'flex', flexDirection: 'column', gap: 4 } as const;
-  return <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.42)', zIndex: 60, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 90 }} onClick={onClose}>
+  return <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.42)', zIndex: 60, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', paddingTop: 90 }} onClick={() => { if (sureClose()) onClose(); }}>
     <div className="card" style={{ width: 560, maxWidth: '92%', maxHeight: '86vh', overflow: 'auto' }} onClick={(e) => e.stopPropagation()}>
       <div className="row" style={{ padding: '12px 16px', borderBottom: '1px solid #E6EAF2' }}><b>{p.street}, {p.city}</b><span className="tag">{row.label}</span><span className="hint">{mdy(fc.saleDate)} · {tm(fc.saleTime)}</span><span className="grow" /><button className="btn sm" onClick={onClose} aria-label="Close">×</button></div>
       <div className="stack" style={{ padding: 16, gap: 14 }}>

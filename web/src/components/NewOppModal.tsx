@@ -1,3 +1,4 @@
+import { sureClose } from '../lib/ui';
 import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { dealStart } from '../lib/nextSteps';
@@ -30,7 +31,7 @@ export default function NewOppModal({ propertyId, address, county, onClose, onCr
     setBusy(false); onCreated(opp.id);
   }
   return (
-    <div className="modal" onClick={onClose}><div style={{ width: 'min(620px, 100%)', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
+    <div className="modal" onClick={() => { if (sureClose()) onClose(); }}><div style={{ width: 'min(620px, 100%)', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
       <div className="card pad stack" style={{ background: '#fff' }}>
         <div className="row"><b style={{ fontSize: 16 }}>Create opportunity</b><span className="hint">for {address}</span><span className="grow" /><button className="btn" onClick={onClose}>✕</button></div>
         <label>Opportunity type<select value={type} onChange={(e) => onType(e.target.value)}><option value="">Select a type</option>{Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}</select></label>

@@ -1,3 +1,4 @@
+import { sureClose } from '../lib/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -233,7 +234,7 @@ export default function PropertyPage() {
         {pins.filter((n) => n.pin === 'Critical' || n.pin === 'Alert').length > 0 && <div style={{ padding: '10px 16px' }}><PinnedBars notes={notes} people={people} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} /></div>}
       </div>
 
-      {pop && <div className="modal" onClick={() => setPop(false)}><div style={{ width: 'min(600px, 100%)', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
+      {pop && <div className="modal" onClick={() => { if (sureClose()) setPop(false); }}><div style={{ width: 'min(600px, 100%)', minWidth: 0 }} onClick={(e) => e.stopPropagation()}>
         <div className="mh"><b style={{ fontSize: 15 }}>{addr}</b>{cur && <span className="tagx" style={{ background: '#E6ECFA', color: '#1D4ED8' }}>{cur.label}</span>}<span style={{ flex: 1 }} /><button onClick={() => setPop(false)} aria-label="Close" style={{ border: 'none', background: 'none', color: '#fff', fontSize: 20, cursor: 'pointer' }}>×</button></div>
         <div className="mb">
           <div className="fld"><span className="lbl">Status flag</span><div className="seg" style={{ alignSelf: 'flex-start' }}>{(['none', 'green', 'yellow', 'red'] as const).map((c) => <button key={c} className={pf.flag === c ? 'on' : ''} onClick={() => setPf({ ...pf, flag: c })}><span style={{ display: 'inline-block', width: 9, height: 9, borderRadius: '50%', background: FLAGS[c][2], marginRight: 6 }} />{FLAGS[c][0]}</button>)}</div></div>
@@ -320,7 +321,7 @@ export default function PropertyPage() {
         </div>
       </div></div>
 
-      {valEdit && <div className="modal" onClick={() => setValEdit(false)}><div style={{ width: '77vw', maxWidth: 1100, minWidth: 'min(836px,100%)' }} onClick={(e) => e.stopPropagation()}>
+      {valEdit && <div className="modal" onClick={() => { if (sureClose()) setValEdit(false); }}><div style={{ width: '77vw', maxWidth: 1100, minWidth: 'min(836px,100%)' }} onClick={(e) => e.stopPropagation()}>
         <div className="mh"><b style={{ fontSize: 15 }}>{addr}</b><span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '2px 14px', fontSize: 13 }}>{[['Built', d.built], ['Beds', d.beds], ['Baths', d.baths], ['Sq Ft', d.sqft], ['Lot Sq', d.lot], ['Parking', d.garage]].map(([k, v]) => <span key={k}><span style={{ opacity: 0.8 }}>{k} </span><b>{dash(v)}</b></span>)}</span><span style={{ fontSize: 12, opacity: 0.85 }}>Comp Notes &amp; ARV</span><span style={{ flex: 1 }} /><button onClick={() => setValEdit(false)} aria-label="Close" style={{ border: 'none', background: 'none', color: '#fff', fontSize: 20, cursor: 'pointer' }}>×</button></div>
         <div className="mb">
           <div className="form5" style={{ gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }}>

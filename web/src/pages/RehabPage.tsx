@@ -1,3 +1,4 @@
+import { sureClose } from '../lib/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -218,7 +219,7 @@ export default function RehabPage() {
       {err && <p className="err">{err}</p>}
       <QuickLinksBar propertyId={rh.property_id} opportunityId={rh.opportunity_id} area="rehab" />
 
-      {edit && <div className="rp-modal" onClick={() => setEdit(false)}><div className="box" onClick={(e) => e.stopPropagation()}>
+      {edit && <div className="rp-modal" onClick={() => { if (sureClose()) setEdit(false); }}><div className="box" onClick={(e) => e.stopPropagation()}>
         <div className="dh">Edit rehab</div>
         <div className="db">
           {sel('mgr', 'Rehab manager', ['Staff'])}{sel('crew', 'Rehab crew', ['Contractor'])}
@@ -317,7 +318,7 @@ export default function RehabPage() {
       {!reps.length && <div className="e" style={{ padding: '14px 0' }}>No repairs yet.</div>}
       <p className="hint">Scope planned in Section 6 is copied in at purchase. Payments here are not yet posted to Accounting; that arrives with the Accounting release.</p>
 
-      {dlg && <div className="rp-modal" onClick={() => setDlg(null)}><div className="box" onClick={(e) => e.stopPropagation()}>
+      {dlg && <div className="rp-modal" onClick={() => { if (sureClose()) setDlg(null); }}><div className="box" onClick={(e) => e.stopPropagation()}>
         <div className="dh">{dlg.kind === 'bid' ? (dlg.b ? 'Edit ' + dlg.b.code : 'New bid') : dlg.kind === 'email' ? 'Log vendor email' : dlg.kind === 'repair' ? (dlg.r ? 'Edit ' + dlg.r.code : 'New repair in progress') : dlg.kind === 'adj' ? (dlg.x ? 'Edit ' + aId(dlg.x) : 'New adjustment – ' + dlg.r.code) : (dlg.x ? 'Edit ' + pId(dlg.x) : 'New payment / draw – ' + dlg.r.code)}</div>
         <div className="db">
           {dlg.kind === 'bid' && <>

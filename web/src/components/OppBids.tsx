@@ -1,3 +1,4 @@
+import { sureClose } from '../lib/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { localToday } from '../lib/dates';
@@ -52,7 +53,7 @@ export default function OppBids({ oppId, county, estimate, canEdit, purchased }:
           <td><span className="tag">{ST[b.status]}</span></td>
           <td style={{ whiteSpace: 'nowrap' }}>{canEdit && <>{b.status === 'requested' && <button className="btn sm" onClick={() => void upd(b, { status: 'received', received_date: localToday() })}>Got response</button>} <button className="btn sm" onClick={() => edit(b)}>Edit</button> {b.status !== 'declined' && <button className="btn sm" onClick={() => void upd(b, { status: 'declined' })}>Not selected</button>} <button className="btn sm" onClick={() => void del(b)}>Delete</button></>}</td></tr>; })}</tbody></table>
         : <span className="hint">No bids yet. Add a bid for the whole rehab scope while you underwrite. When the property is purchased the bids move to the rehab, where you can approve one. They never change the rehab estimate above.</span>)}
-      {dlg && <div className="modal" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setDlg(null)}>
+      {dlg && <div className="modal" style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 60, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => { if (sureClose()) setDlg(null); }}>
         <div className="card pad stack" style={{ width: 'min(640px,94vw)', maxHeight: '90vh', overflow: 'auto', background: '#fff' }} onClick={(e) => e.stopPropagation()}>
           <b>{dlg.b ? 'Edit ' + dlg.b.code : 'Add a bid for the whole rehab'}</b>{err && <p className="err" style={{ margin: 0 }}>{err}</p>}
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>

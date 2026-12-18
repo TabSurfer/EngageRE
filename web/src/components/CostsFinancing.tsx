@@ -1,3 +1,4 @@
+import { sureClose } from '../lib/ui';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { UW_DEFAULT, money, num, pct, type UwInputs } from '../lib/underwriting';
@@ -21,7 +22,7 @@ export default function CostsFinancing({ oppId, label, isNts, prop, opp, onClose
   const scDef = num(u.sFlat) === 4500 && num(u.sPct) === 3.5;
   const fin = num(u.ltp) > 0;
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 950, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }} onClick={onClose}>
+    <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 950, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }} onClick={() => { if (sureClose()) onClose(); }}>
       <div className="pp" style={{ width: 'min(980px,100%)', maxHeight: '94vh', display: 'flex', flexDirection: 'column', background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: '0 24px 60px rgba(16,24,40,.35)' }} onClick={(e) => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '13px 20px', background: '#1D4ED8', color: '#fff' }}><b style={{ fontSize: 15 }}>Costs &amp; financing</b><span style={{ fontSize: 12, opacity: .85 }}>{label} · changes the {isNts ? 'bid to numbers' : 'max offer'}</span><span style={{ flex: 1 }} />
           <button type="button" aria-label="Close" onClick={onClose} style={{ border: 'none', background: 'none', color: '#fff', fontSize: 20, cursor: 'pointer' }}>×</button></div>

@@ -1,3 +1,4 @@
+import { sureClose } from '../lib/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
@@ -241,7 +242,7 @@ export default function ListingPage() {
       <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, of: !(open.of ?? true) })}><b>{(open.of ?? true) ? '▾' : '▸'} Offers</b><span className="hint">{offers.length ? `${offers.length} ${offers.length === 1 ? 'offer' : 'offers'} · high ${money(high)}` : 'No offers yet'} · {acc ? 'Accepted: ' + acc.buyer_name : 'None accepted'}</span><span className="grow" />
         <button className="btn pri" onClick={(e) => { e.stopPropagation(); newOffer(); setOpen({ ...open, of: true }); }}>+ New offer</button></div>
       {(open.of ?? true) && <>
-        {no && <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => setNo(null)}>
+        {no && <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center' }} onClick={() => { if (sureClose()) setNo(null); }}>
           <div className="card pad stack" style={{ width: 460, background: '#fff' }} onClick={(e) => e.stopPropagation()}><b>New offer</b><span className="hint">Enter the basics. You will go straight to the full Offer page to finish it.</span>
             <label>Buyer / offer name<input autoFocus value={no.name} onChange={(e) => setNo({ ...no, name: e.target.value })} /></label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
