@@ -73,7 +73,8 @@ do $$ declare pid uuid; oid uuid; o2 uuid; begin
   assert (select outcome from opportunities where id = oid) = 'open', 'not reopened';
   assert not exists (select 1 from rehabs where opportunity_id = oid), 'rehab left behind';
   perform mark_purchased(oid, 500000, current_date);
-  insert into listings (opportunity_id, property_id, data) values (oid, pid, '{"mls":"X"}');
+  assert exists (select 1 from listings where opportunity_id = oid), 'purchase did not create the listing template';
+  update listings set data = '{"mls":"X"}' where opportunity_id = oid;
   begin perform reopen_opportunity(oid); assert false, 'reopened despite listing'; exception when raise_exception then null; end;
   insert into listing_offers (listing_id, buyer_name, amount, data) select id, 'B', 1, '{"funds":"Yes"}' from listings where opportunity_id = oid;
   raise notice 'reopen ok';

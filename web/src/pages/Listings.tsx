@@ -13,7 +13,7 @@ interface Raw { id: string; status: string; list_date: string | null; pending_da
   agent: { name: string } | null; properties: { id: string; street: string; unit: string | null; city: string; county: string | null; flag: string } | null;
   listing_offers: { status: string }[] }
 interface Pr { listing_id: string; original_price: number | null; current_price: number | null; days_on_market: number | null }
-interface Pending { id: string; label: string; purchase_date: string | null; data: Record<string, unknown> | null; rehabs: PreRehab | PreRehab[] | null; properties: { id: string; street: string; city: string } | null }
+interface Pending { tplId?: string; id: string; label: string; purchase_date: string | null; data: Record<string, unknown> | null; rehabs: PreRehab | PreRehab[] | null; properties: { id: string; street: string; city: string } | null }
 const today = () => new Date().toISOString().slice(0, 10);
 const FLAG: Record<string, string> = { none: '#CBD3E1', green: '#12A150', yellow: '#E5A800', red: '#D92D20' };
 
@@ -25,8 +25,10 @@ export default function Listings() {
     const a = await supabase.from('listings').select('id,status,list_date,pending_date,est_coe,actual_coe,closed_price,mls_number,data,agent:agent_contact_id(name),properties(id,street,unit,city,county,flag),listing_offers(status)');
     if (a.error) setError(a.error.message); else setRaw((a.data ?? []) as unknown as Raw[]);
     const p = await supabase.from('listing_prices_current').select('*'); const x: Record<string, Pr> = {}; (p.data ?? []).forEach((r) => { x[(r as Pr).listing_id] = r as Pr; }); setPr(x);
-    const o = await supabase.from('opportunities').select('id,label,purchase_date,data,properties(id,street,city),rehabs(id,start_date,orig_end_date,ext_end_date,actual_end_date),listings(id)').in('outcome', ['purchased', 'rental']);
-    setTodo(((o.data ?? []) as unknown as (Pending & { listings: unknown[] | { id: string } | null })[]).filter((r) => !r.listings || (Array.isArray(r.listings) && !r.listings.length)));
+    const o = await supabase.from('opportunities').select('id,label,purchase_date,data,properties(id,street,city),rehabs(id,start_date,orig_end_date,ext_end_date,actual_end_date),listings(id,status,list_date,mls_number,agent_contact_id)').in('outcome', ['purchased', 'rental']).is('sold_date', null);
+    // a purchase gets its listing template automatically; until it has a list date, agent, MLS # or price it stays in this box with a link to it
+    type L = { id: string; status: string; list_date: string | null; mls_number: string | null; agent_contact_id: string | null };
+    setTodo(((o.data ?? []) as unknown as (Pending & { listings: L[] | L | null })[]).map((r) => { const ls = r.listings ? (Array.isArray(r.listings) ? r.listings : [r.listings]) : []; const l = ls[0]; return { ...r, tplId: l && l.status === 'coming_soon' && !l.list_date && !l.mls_number && !l.agent_contact_id ? l.id : l ? 'done' : undefined }; }).filter((r) => r.tplId !== 'done'));
   }, []);
   useEffect(() => { void load(); }, [load]);
   const create = async (o: Pending) => {
@@ -34,11 +36,12 @@ export default function Listings() {
     const { error: e } = await supabase.rpc('create_listing', { p_opportunity: o.id, p_price: Number(price.replace(/[^0-9.]/g, '')) });
     if (e) setError(e.message); else await load();
   };
-  const rows = useMemo(() => raw.filter((r) => r.properties).map((r) => {
+  const tplIds = new Set(todo.map((t) => t.tplId).filter(Boolean));
+  const rows = useMemo(() => raw.filter((r) => r.properties && !tplIds.has(r.id)).map((r) => {
     const p = pr[r.id], coe = r.est_coe && !r.actual_coe ? r.est_coe : null, late = !!coe && coe < today() && r.status === 'pending';
     const exp = r.status === 'active' ? r.data?.expdate ?? '' : '', expLeft = exp ? Math.round((Date.parse(exp) - Date.parse(localToday())) / 86400000) : null;
     return { r, p, exp, expLeft, expSoon: expLeft !== null && expLeft <= 10, addr: `${r.properties!.street}${r.properties!.unit ? ' ' + r.properties!.unit : ''}`, late, offers: r.listing_offers.length, newOffers: r.listing_offers.filter((o) => o.status === 'new' || o.status === 'countered').length };
-  }), [raw, pr]);
+  }), [raw, pr, todo]); // eslint-disable-line react-hooks/exhaustive-deps
   const base = rows.filter((x) => (!county || x.r.properties!.county === county) && (!agent || x.r.agent?.name === agent) && (!attn || x.late || x.expSoon) &&
     (!q.trim() || `${x.addr} ${x.r.properties!.city} ${x.r.mls_number ?? ''}`.toLowerCase().includes(q.trim().toLowerCase())));
   const shown = base.filter((x) => !st || x.r.status === st);
@@ -58,7 +61,7 @@ export default function Listings() {
       <div><h1 style={{ margin: 0 }}>Listings</h1><span className="hint">By stage. Coming Soon is any property assigned to an agent that is not listed yet. Click an address to open the full listing.</span></div>
       <ListingTabs active="overview" />
       {todo.length > 0 && <div className="card pad stack"><b>Purchased, not listed yet</b>
-        {todo.map((o) => <div key={o.id} className="row wrap"><Link to={`/properties/${o.properties?.id}`}>{o.properties?.street}, {o.properties?.city}</Link><span className="hint">{o.label}</span><PreListStage compact data={o.data} rehab={Array.isArray(o.rehabs) ? o.rehabs[0] ?? null : o.rehabs} /><span className="grow" /><button className="btn pri" onClick={() => void create(o)}>Create listing</button></div>)}</div>}
+        {todo.map((o) => <div key={o.id} className="row wrap"><Link to={`/properties/${o.properties?.id}`}>{o.properties?.street}, {o.properties?.city}</Link><span className="hint">{o.label}</span><PreListStage compact data={o.data} rehab={Array.isArray(o.rehabs) ? o.rehabs[0] ?? null : o.rehabs} /><span className="grow" />{o.tplId ? <Link className="btn pri" to={`/listings/${o.tplId}`}>Open listing</Link> : <button className="btn pri" onClick={() => void create(o)}>Create listing</button>}</div>)}</div>}
       <div className="card pad" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
         <label>County<select value={county} onChange={(e) => setCounty(e.target.value)}><option value="">All counties</option>{uniq((x) => x.r.properties!.county ?? undefined).map((c) => <option key={c}>{c}</option>)}</select></label>
         <label>Agent<select value={agent} onChange={(e) => setAgent(e.target.value)}><option value="">All agents</option>{uniq((x) => x.r.agent?.name).map((c) => <option key={c}>{c}</option>)}</select></label>

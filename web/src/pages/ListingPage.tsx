@@ -80,7 +80,8 @@ export default function ListingPage() {
   const client = trk.pur?.vest || dsv.bVest || '';
   const lh = trk.hist?.Listing; const lcAcct = acs.find((a) => a.id === lh?.co); const listCo = lcAcct?.name ?? lh?.co ?? '';
   const s7Agent = lh?.agent || lcAcct?.default_agent_contact_id || '';
-  const def: Record<string, string> = { pname: streetName(prop?.street), agent: s7Agent, ...(acc ? { buyers: acc.data?.buyer || acc.buyer_name, offerdate: acc.offer_date, loan: acc.loan_type ?? '', deposit: String(acc.emd || ''), contract: String(acc.amount), credit: String(acc.seller_credit || ''), bagent: acc.buyer_agent_contact_id ?? '', lender: acc.data?.lender ?? '', lagent: acc.data?.lagent ?? '' } : {}) };
+  const pdd = (prop?.data ?? {}) as Record<string, string>; // property data that seeds an empty listing
+  const def: Record<string, string> = { pname: streetName(prop?.street), agent: s7Agent, ...(pdd.use ? { proptype: pdd.use } : {}), ...(pdd.garage ? { garagetype: pdd.garage } : {}), ...(prop?.access_notes ? { lbnotes: prop.access_notes } : {}), ...(acc ? { buyers: acc.data?.buyer || acc.buyer_name, offerdate: acc.offer_date, loan: acc.loan_type ?? '', deposit: String(acc.emd || ''), contract: String(acc.amount), credit: String(acc.seller_credit || ''), bagent: acc.buyer_agent_contact_id ?? '', lender: acc.data?.lender ?? '', lagent: acc.data?.lagent ?? '' } : {}) };
   const V = (k: string) => (draft[k] !== undefined && edit ? draft[k] : (col[k] || l.data?.[k] || '')); // saved
   const g = (k: string) => (edit && draft[k] !== undefined ? draft[k] : (col[k] || l.data?.[k] || def[k] || ''));
   const fromOffer = (k: string) => !(col[k] || l.data?.[k]) && !!def[k];
