@@ -128,16 +128,18 @@ export default function RehabPage() {
   const openAdj = (r: Repair, x: Adj | null) => { setDf({ date: x?.adj_date ?? today(), desc: x?.description ?? 'Change Order - ', amt: x ? String(x.amount) : '', notes: x?.note ?? '', createPay: false }); setDwarn(''); setDlg({ kind: 'adj', r, x }); };
   const openPay = (r: Repair, x: Pay | null) => { setDf({ desc: x?.description ?? '', amt: x ? String(x.amount) : '', date: x?.paid_date ?? today(), notes: x?.note ?? '' }); setDwarn(''); setDlg({ kind: 'pay', r, x }); };
   const setD = (k: string, v: string | boolean) => { const nx = { ...df, [k]: v }; setDf(nx); if (dlg?.kind === 'pay' && k === 'amt') { const over = paid(dlg.r) - (dlg.x ? n(dlg.x.amount) : 0) + n(nx.amt) - apr(dlg.r); setDwarn(over > 0.005 ? `Warning: total paid would be ${m2(paid(dlg.r) - (dlg.x ? n(dlg.x.amount) : 0) + n(nx.amt))}, which is ${m2(over)} more than the approved amount of ${m2(apr(dlg.r))}.` : ''); } };
-  const statusProblem = (r: Repair | null, st: string, amt: string) => {
+  // newPay = a payment being created in the same window, counted so the repair can be saved as Complete - Inv Sent to Accounting at the same time
+  const statusProblem = (r: Repair | null, st: string, amt: string, newPay = 0) => {
     if (st !== 'complete_paid') return '';
-    const ap = n(amt) + (r ? adjSum(r) : 0), pd = r ? paid(r) : 0, b = Math.round((ap - pd) * 100) / 100;
+    const ap = n(amt) + (r ? adjSum(r) : 0), pd = (r ? paid(r) : 0) + newPay, b = Math.round((ap - pd) * 100) / 100;
     return b !== 0 ? `Status can only be Complete - Inv Sent to Accounting when the balance is $0.00. Current balance: ${m2(b)} (approved ${m2(ap)} − paid ${m2(pd)}).` : '';
   };
+  const probNow = (over: Record<string, unknown> = {}) => { const d = { ...df, ...over }; return statusProblem(dlg && dlg.kind === 'repair' ? dlg.r : null, String(d.status), String(d.amt), d.createPay ? (n(d.payAmt) > 0 ? n(d.payAmt) : n(d.amt)) : 0); };
   const saveDlg = async (andRepair = false) => {
     if (!dlg || dlg.kind === 'email' || dlg.kind === 'bid') return;
     if (dlg.kind === 'repair') {
       if (!String(df.desc).trim()) { setDwarn('Enter a description.'); return; }
-      const prob = statusProblem(dlg.r, String(df.status), String(df.amt)); if (prob) { setDwarn(prob); return; }
+      const prob = probNow(); if (prob) { setDwarn(prob); return; }
       const row = { description: String(df.desc).trim(), vendor_contact_id: df.vendor && df.vendor !== OTHER_VENDOR ? df.vendor : null, vendor_other: df.vendor === OTHER_VENDOR ? (String(df.vendorOther).trim() || null) : null, status: df.status, approved_amount: n(df.amt), initial_request_date: df.initial || today(), ongoing: !!df.ongoing, notes: String(df.notes) || null };
       let newId: string | null = null;
       const ok = dlg.r ? await run(supabase.from('repair_requests').update(row).eq('id', dlg.r.id)) : await (async () => { const { data, error } = await supabase.from('repair_requests').insert({ ...row, rehab_id: rh.id, code: nextCode() }).select('id').single(); setErr(error?.message ?? ''); newId = (data as { id: string } | null)?.id ?? null; await load(); return !error; })();
@@ -346,13 +348,13 @@ export default function RehabPage() {
             {inp('desc', 'Description', 'text', 'full')}
             <label>Vendor<CrmSelect kind="contact" tags={VENDOR_TAGS} county={prop?.county ?? ''} allowOther value={String(df.vendor ?? '')} onChange={(v) => setD('vendor', v)} onCreated={() => void load()} /></label>
             {df.vendor === OTHER_VENDOR && inp('vendorOther', 'Vendor name (not in CRM)')}
-            <label>Status<select value={String(df.status)} onChange={(e) => { setD('status', e.target.value); setDwarn(statusProblem(dlg.r, e.target.value, String(df.amt))); }}>{RS.map((s) => <option key={s} value={s}>{RSL[s]}</option>)}</select></label>
-            <label>Approved Amount<input type="number" step="0.01" value={String(df.amt)} onChange={(e) => { setD('amt', e.target.value); setDwarn(statusProblem(dlg.r, String(df.status), e.target.value)); }} /></label>
+            <label>Status<select value={String(df.status)} onChange={(e) => { setD('status', e.target.value); setDwarn(probNow({ status: e.target.value })); }}>{RS.map((s) => <option key={s} value={s}>{RSL[s]}</option>)}</select></label>
+            <label>Approved Amount<input type="number" step="0.01" value={String(df.amt)} onChange={(e) => { setD('amt', e.target.value); setDwarn(probNow({ amt: e.target.value })); }} /></label>
             <label>Complete - Inv. Sent to Acc<div style={{ height: 38, display: 'flex', alignItems: 'center', color: '#556070', textTransform: 'none', letterSpacing: 0, fontWeight: 400 }}>{dlg.r?.invoice_sent_at ? fts(dlg.r.invoice_sent_at) : 'Set automatically'}</div></label>
             {inp('initial', 'Initial request date', 'date')}
             <label>Ongoing Repair<input type="checkbox" checked={!!df.ongoing} onChange={(e) => setD('ongoing', e.target.checked)} /></label>
-            <label className="full">Create payment<input type="checkbox" checked={!!df.createPay} onChange={(e) => setD('createPay', e.target.checked)} /></label>
-            {df.createPay && <>{inp('payAmt', 'Payment amount (blank = approved amount)', 'number')}{inp('payDate', 'Estimated payment date', 'date')}</>}
+            <label className="full">Create payment<input type="checkbox" checked={!!df.createPay} onChange={(e) => { setD('createPay', e.target.checked); setDwarn(probNow({ createPay: e.target.checked })); }} /></label>
+            {df.createPay && <>{<label>Payment amount (blank = approved amount)<input type="number" step="0.01" value={String(df.payAmt ?? '')} onChange={(e) => { setD('payAmt', e.target.value); setDwarn(probNow({ payAmt: e.target.value })); }} /></label>}{inp('payDate', 'Estimated payment date', 'date')}</>}
             <label className="full upd">Repairs Requested / Updates<textarea value={String(df.notes)} onChange={(e) => setD('notes', e.target.value)} /></label></>}
           {dlg.kind === 'adj' && <>{inp('date', 'Date', 'date', 'full')}{inp('desc', 'Description', 'text', 'full')}{inp('amt', 'Amount', 'number', 'full')}
             <label className="full">Notes<textarea value={String(df.notes)} onChange={(e) => setD('notes', e.target.value)} /></label>
