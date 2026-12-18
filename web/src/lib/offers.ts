@@ -1,3 +1,4 @@
+import { supabase } from './supabase';
 import { addDays } from './dealstages';
 import { localToday } from './dates';
 
@@ -13,6 +14,14 @@ export interface Counter { sent: string; amt: string; days: number; recv: string
 export const OFFER_STATUS: [string, string][] = [['new', 'New Offer'], ['accepted', 'Accepted'], ['first_backup', 'First Back Up'], ['backup_2', 'Back up 2'], ['backup_3', 'Back up 3'], ['backup', 'Back up'], ['countered', 'Countered'],
   ['escrow_fell_out', 'Escrow Fell Out'], ['not_accepted', 'Not Accepted'], ['no_response_to_counter', 'No Response to Counter'], ['rejected', 'Rejected'], ['withdrawn', 'Withdrawn'],
   ['not_countered_low_fha', 'Not Countered – Low FHA Appraisal on file'], ['not_countered_community', 'Not Countered – Community not FHA Approved'], ['contingent', 'Contingent'], ['asked_to_resubmit', 'Asked to re-submit'], ['notified_property_bom', 'Notified Property BOM'], ['expired', 'Expired']];
+/** Change an offer's status. Accepting goes through accept_offer (moves the listing to Pending); leaving Accepted goes through undo_accepted_offer. Returns an error message, or '' on success. */
+export async function setOfferStatus(id: string, from: string, to: string): Promise<string> {
+  if (from === to) return '';
+  if (to === 'accepted') return (await supabase.rpc('accept_offer', { p_offer: id })).error?.message ?? '';
+  if (from === 'accepted') { const u = await supabase.rpc('undo_accepted_offer', { p_offer: id }); if (u.error) return u.error.message; }
+  if (to === 'new' && from === 'accepted') return '';
+  return (await supabase.from('listing_offers').update({ status: to }).eq('id', id)).error?.message ?? '';
+}
 export const offerLabel = (s: string) => OFFER_STATUS.find((x) => x[0] === s)?.[1] ?? s;
 /** Offers that are over: shown grey and counted under the "Rejected / closed" filter. */
 export const CLOSED_ST = ['rejected', 'expired', 'withdrawn', 'not_accepted', 'no_response_to_counter', 'not_countered_low_fha', 'not_countered_community', 'escrow_fell_out', 'notified_property_bom'];

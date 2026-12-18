@@ -8,7 +8,7 @@ import { QuickLinksBar } from '../components/QuickLinks';
 import CrmSelect from '../components/CrmSelect';
 import ListingDocs from '../components/ListingDocs';
 import PreListStage from '../components/PreListStage';
-import { offerLabel } from '../lib/offers';
+import { OFFER_STATUS, offerLabel, setOfferStatus } from '../lib/offers';
 import ListingEscrow, { type EscData } from '../components/ListingEscrow';
 
 const OSL = new Proxy({} as Record<string, string>, { get: (_t, k) => offerLabel(String(k)) });
@@ -257,8 +257,8 @@ export default function ListingPage() {
         </div>}
         <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>% list</th><th>Concessions</th><th>Net offer</th><th>Loan</th><th>Buyer agent</th><th>Status</th><th /></tr></thead><tbody>
           {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link>{o.escrow_days ? <div className="hint">{o.escrow_days}-day escrow</div> : null}</td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{cur ? pct(o.amount / cur * 100) : DASH}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td>{o.data?.agName || ct(o.buyer_agent_contact_id ?? '')?.name || DASH}</td>
-            <td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td>
-            <td style={{ whiteSpace: 'nowrap' }}>{o.status === 'accepted' ? <button className="btn" onClick={() => void run(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <select value="" onChange={(e) => { const v = e.target.value; if (v === 'accept') void run(supabase.rpc('accept_offer', { p_offer: o.id })); else if (v) void run(supabase.from('listing_offers').update({ status: v === 'counter' ? 'countered' : 'rejected' }).eq('id', o.id)); }}><option value="">Respond…</option><option value="counter">Counter</option><option value="accept">Accept</option><option value="reject">Reject</option></select>} <button className="btn" onClick={() => nav(`/listings/${l.id}/offers/${o.id}`)}>Open</button></td></tr>)}
+            <td><select aria-label="Offer status" value={o.status} style={o.status === 'accepted' ? { background: '#D1F0DC', fontWeight: 700 } : undefined} onChange={(e) => void setOfferStatus(o.id, o.status, e.target.value).then((m) => { setErr(m); return load(); })}>{OFFER_STATUS.filter((x) => x[0] !== 'expired' || o.status === 'expired').map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}</select></td>
+            <td style={{ whiteSpace: 'nowrap' }}><button className="btn" onClick={() => nav(`/listings/${l.id}/offers/${o.id}`)}>Open</button></td></tr>)}
           {!offers.length && <tr><td colSpan={10} className="hint">No offers yet. Use New offer when one comes in.</td></tr>}</tbody></table></>}
     </div>);
   const ESC_IDS = ['cp', 'ct', 'cd', 'ac', 'fc']; const TOP_IDS = ['pr', 'ps']; const RED_IDS = ['mk', 'hoa', 'ut'];

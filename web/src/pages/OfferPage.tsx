@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
-import { COUNTER_DAYS, OFFER_STATUS, RESPOND_DAYS, counters, offerClock, type Counter } from '../lib/offers';
+import { COUNTER_DAYS, OFFER_STATUS, RESPOND_DAYS, counters, offerClock, setOfferStatus, type Counter } from '../lib/offers';
 import { addDays } from '../lib/dealstages';
 import { localToday } from '../lib/dates';
 import { mdy } from '../lib/bids';
@@ -48,11 +48,10 @@ export default function OfferPage() {
   const startEdit = () => { setV(base); setEdit(true); setErr(''); };
   const save = async () => {
     if (!v.name.trim() || !n(v.amount)) { setErr('Enter an offer name and an amount.'); return; }
-    const { name, date, status, amount, deposit, concessions, escrow, loanType, agent: ag, ...rest } = v;
+    const { name, date, status: _st, amount, deposit, concessions, escrow, loanType, agent: ag, ...rest } = v;
     const row = { buyer_name: name.trim(), offer_date: date || o.offer_date, amount: n(amount), emd: n(deposit), seller_credit: n(concessions), escrow_days: escrow ? Math.round(n(escrow)) : null, loan_type: loanType || null, buyer_agent_contact_id: ag && v.agName.trim() === ct(ag)?.name ? ag : null, data: { ...D, ...rest, name: name.trim() } };
     const r1 = await supabase.from('listing_offers').update(row).eq('id', o.id);
     if (r1.error) { setErr(r1.error.message); return; }
-    if (status !== o.status && status !== 'accepted' && o.status !== 'accepted') await supabase.from('listing_offers').update({ status }).eq('id', o.id);
     setEdit(false); setErr(''); await load();
   };
   const accepted = o.status === 'accepted';
@@ -110,7 +109,6 @@ export default function OfferPage() {
     <div className="stack">
       <div className="hint"><Link to="/listings">Listings</Link> / <Link to={`/listings/${lid}`}>{addr?.t ?? 'Listing'}</Link> / Offer</div>
       <div className="row"><h1 style={{ margin: 0 }}>Offer · {S.name}</h1><span className={'tag' + (accepted ? ' st-purchased' : '')}>{OS.find((s) => s[0] === o.status)?.[1]}</span>{clock && <span className="hint">{clock.who === 'us' ? 'Our response due ' : 'Buyer response due '}{mdy(clock.due)}{clock.overdue && <> <b style={{ color: '#B42318' }}>{clock.late}d</b></>}</span>}<span className="grow" />
-        {!edit && (accepted ? <button className="btn" onClick={() => void act(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <select value="" onChange={(e) => { const v = e.target.value; if (v === 'accept') void act(supabase.rpc('accept_offer', { p_offer: o.id })); else if (v) void act(supabase.from('listing_offers').update({ status: v === 'counter' ? 'countered' : 'rejected' }).eq('id', o.id)); }}><option value="">Respond to offer…</option><option value="counter">Counter</option><option value="accept">Accept</option><option value="reject">Reject</option></select>)}
         <button className="btn" onClick={() => void clone()}>Clone</button><button className="btn" style={{ color: '#B42318' }} onClick={() => void del()}>Delete</button>
         {edit && <button className="btn" onClick={() => setEdit(false)}>Cancel</button>}
         <button className="btn pri" onClick={() => (edit ? void save() : startEdit())}>{edit ? 'Save offer' : 'Edit offer'}</button></div>
@@ -118,7 +116,7 @@ export default function OfferPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 12 }}>
         {kpi('Offer amount', money(n(S.amount)))}{kpi('Seller concessions', money(n(S.concessions)), 'r')}{kpi('Net offer', money(net), 'g')}{kpi('Earnest money', money(n(S.deposit)))}{kpi('Loan type', S.loanType || '—')}{kpi('Escrow period', S.escrow ? S.escrow + ' days' : '—')}</div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
-        {sec('Offer terms', <>{field(['name', 'Offer name', 'text'])}{field(['date', 'Offer date', 'date'])}{field(['status', 'Offer status', 'sel'])}{field(['amount', 'Offer amount', 'money'])}{field(['deposit', 'Deposit / earnest money', 'money'])}{field(['down', 'Down payment', 'money'])}{field(['financed', 'Amount financed', 'calc'])}{field(['concessions', 'Seller concessions', 'money'])}{field(['net', 'Net offer', 'calc'])}{field(['escrow', 'Escrow period (days)', 'text'])}{field(['shown', 'Date shown', 'date'])}</>)}
+        {sec('Offer terms', <>{field(['name', 'Offer name', 'text'])}{field(['date', 'Offer date', 'date'])}<div style={{ display: 'grid', gridTemplateColumns: '170px 1fr', gap: 10, padding: '7px 0', borderBottom: '1px solid #E7EBF3', alignItems: 'start' }}><span className="hint" style={{ paddingTop: 4 }}>Offer status</span><div style={{ paddingTop: 3 }}><select aria-label="Offer status" value={o.status} onChange={(e) => void act(setOfferStatus(o.id, o.status, e.target.value).then((m) => ({ error: m ? { message: m } : null })))}>{OS.filter((x) => x[0] !== 'expired' || o.status === 'expired').map(([k, lb]) => <option key={k} value={k}>{lb}</option>)}</select></div></div>{field(['amount', 'Offer amount', 'money'])}{field(['deposit', 'Deposit / earnest money', 'money'])}{field(['down', 'Down payment', 'money'])}{field(['financed', 'Amount financed', 'calc'])}{field(['concessions', 'Seller concessions', 'money'])}{field(['net', 'Net offer', 'calc'])}{field(['escrow', 'Escrow period (days)', 'text'])}{field(['shown', 'Date shown', 'date'])}</>)}
         <div className="stack">
           {sec('Buyer & financing', <>{field(['buyer', 'Buyer name', 'text'])}{field(['buyerType', 'Buyer type', 'sel', ['Owner Occupied', 'Investor', 'Second Home']])}{field(['preq', 'Prequalified', 'sel', ['PreQualled', 'Pre-Approved', 'Cash', 'None']])}{field(['loanType', 'Loan type', 'sel', LOANS])}{field(['preqAmt', 'Prequalified amount', 'money'])}{field(['funds', 'Funds verified', 'sel', ['Yes', 'No']])}</>)}
           {sec('Counter offers', counterLog)}
