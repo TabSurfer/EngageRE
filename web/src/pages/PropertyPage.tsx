@@ -114,8 +114,8 @@ export default function PropertyPage() {
   const isArch = (o: Opp) => !!(o.data as { archived?: boolean } | null)?.archived;
   // open NTS sales go soonest first (a sale already past comes first, it needs attention); everything else keeps its order
   const ntsKey = (o: Opp) => (o.type === 'nts' && o.outcome === 'open' ? fcOf(o.data as Record<string, unknown>).saleDate ?? '9999' : '');
-  const vis = opps.filter((o) => !isArch(o)).map((o, i) => [o, i] as const).sort(([a, i], [b, j]) => { if (rank(a) !== rank(b)) return rank(a) - rank(b); const x = ntsKey(a), y = ntsKey(b); return x && y && x !== y ? (x < y ? -1 : 1) : i - j; }).map(([o]) => o), arch = opps.filter(isArch);
-  const cur = opps.find((o) => o.id === sel) ?? vis.find((o) => (o.outcome === 'purchased' || o.outcome === 'rental') && !o.sold_date) ?? vis.find((o) => o.outcome === 'open') ?? vis.find((o) => o.outcome === 'purchased' || o.outcome === 'rental') ?? vis[vis.length - 1] ?? opps[opps.length - 1] ?? null;
+  const vis = opps.filter((o) => !isArch(o)).map((o, i) => [o, i] as const).sort(([a, i], [b, j]) => { if (rank(a) !== rank(b)) return rank(a) - rank(b); const x = ntsKey(a), y = ntsKey(b); return x && y && x !== y ? (x < y ? -1 : 1) : a.created_at !== b.created_at ? (a.created_at < b.created_at ? -1 : 1) : i - j; }).map(([o]) => o), arch = opps.filter(isArch);
+  const cur = opps.find((o) => o.id === sel) ?? vis.find((o) => o.outcome === 'open') ?? vis.find((o) => (o.outcome === 'purchased' || o.outcome === 'rental') && !o.sold_date && !isResc(o)) ?? vis.find((o) => o.outcome === 'purchased' || o.outcome === 'rental') ?? vis[vis.length - 1] ?? opps[opps.length - 1] ?? null;
   const mine = (x: { opportunity_id?: string | null }) => !x.opportunity_id || x.opportunity_id === cur?.id;
   const notesO = notes.filter(mine), docsO = docs.filter(mine), drivesO = drives; // drive logs belong to the whole property
   const uwIn = { ...UW_DEFAULT, ...(cur?.data?.uw ?? {}) };
