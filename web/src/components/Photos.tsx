@@ -19,7 +19,7 @@ async function shrink(f: File): Promise<{ blob: Blob; ext: string }> {
 
 /** Section 2 photo area: uploaded photos (private storage) plus any photo links, as one gallery. */
 const MAX = 10;
-export default function Photos({ propertyId, addr, links, canEdit = true }: { propertyId: string; addr: string; links: { id: string; name: string; url: string }[]; canEdit?: boolean }) {
+export default function Photos({ propertyId, addr, links, canEdit = true, extra }: { propertyId: string; addr: string; links: { id: string; name: string; url: string }[]; canEdit?: boolean; extra?: React.ReactNode }) {
   const [rows, setRows] = useState<Row[]>([]); const [urls, setUrls] = useState<Record<string, string>>({});
   const [ix, setIx] = useState(0); const [busy, setBusy] = useState(''); const [err, setErr] = useState(''); const [bad, setBad] = useState<Record<string, boolean>>({});
   const file = useRef<HTMLInputElement>(null);
@@ -57,7 +57,7 @@ export default function Photos({ propertyId, addr, links, canEdit = true }: { pr
   }
 
   return (<>
-    <div className="row" style={{ gap: 8 }}><div style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{addr}</div>
+    <div className="row" style={{ gap: 8 }}><div style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{addr}</div>{extra}
       {canEdit && <><input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => void add(e.target.files)} /><button className="bt" disabled={!!busy || rows.length >= MAX} title={`${rows.length} of ${MAX} uploaded`} onClick={() => file.current?.click()}>{busy || `+ Add photos (${rows.length}/${MAX})`}</button></>}</div>
     <div className="photo" style={{ position: 'relative' }}>
       {cur ? (bad[cur.key] ? <a href={cur.url} target="_blank" rel="noreferrer" style={{ textAlign: 'center' }}>Open photo link ↗<br /><span className="hint">This link is a folder or page, not an image file</span></a>
