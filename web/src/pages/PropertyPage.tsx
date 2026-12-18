@@ -13,6 +13,7 @@ import Messages from '../components/Messages';
 import NtsCard from '../components/NtsCard';
 import OppBids from '../components/OppBids';
 import BidToBar from '../components/BidToBar';
+import AccountingTab from '../components/AccountingTab';
 import CostsFinancing from '../components/CostsFinancing';
 import { fcOf, bidShow, tierOf } from '../lib/nts';
 import Photos from '../components/Photos';
@@ -70,7 +71,7 @@ export default function PropertyPage() {
   const [valEdit, setValEdit] = useState(false); const [finOpen, setFinOpen] = useState(false);
   const [vf, setVf] = useState<Record<string, string>>({});
   const [qs] = useSearchParams(); const t0 = qs.get('tab');
-  const [tab, setTab] = useState<'notes' | 'docs' | 'drives' | 'rehab' | 'sales'>(t0 === 'docs' || t0 === 'drives' || t0 === 'rehab' || t0 === 'sales' ? t0 : 'notes');
+  const [tab, setTab] = useState<'notes' | 'docs' | 'drives' | 'rehab' | 'sales' | 'acct'>(t0 === 'docs' || t0 === 'drives' || t0 === 'rehab' || t0 === 'sales' || t0 === 'acct' ? t0 : 'notes');
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -387,10 +388,11 @@ reload={() => void load()} />
       <div className="sec" id="sec6">
         <div className="sech" style={{ paddingBottom: 0, borderBottom: 'none' }}><span className="no">6</span><b>Activity &amp; records</b></div>
         <div style={{ display: 'flex', gap: 2, borderBottom: '1px solid #DDE3EE', padding: '0 12px' }}>
-          {([['rehab', 'Rehab'], ['sales', 'Sales'], ['notes', `Notes (${notesO.length})`], ['docs', `Documents & photo links (${docsO.length})`], ['drives', `Drive Log (${drivesO.length})`]] as const).map(([k, l]) => <button key={k} className={'stab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>
+          {([['rehab', 'Rehab'], ['sales', 'Sales'], ['acct', 'Accounting'], ['notes', `Notes (${notesO.length})`], ['docs', `Documents & photo links (${docsO.length})`], ['drives', `Drive Log (${drivesO.length})`]] as const).map(([k, l]) => <button key={k} className={'stab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>)}</div>
         <div className="sbody">
           {tab === 'rehab' && (cur ? <RehabTab key={cur.id} opp={cur} propertyId={p.id} /> : <span className="hint">Create an opportunity to see its rehab.</span>)}
           {tab === 'sales' && (cur ? <SalesTab key={cur.id} opp={cur} /> : <span className="hint">Create an opportunity to see its listing.</span>)}
+          {tab === 'acct' && (cur ? <AccountingTab key={cur.id} oppId={cur.id} propertyId={p.id} label={cur.label} /> : <span className="hint">Create an opportunity to see its accounting.</span>)}
           {tab === 'notes' && <Notes key={cur?.id} defaultOpp={cur?.id ?? ''} notes={notesO} people={people} opps={opps} onAdd={(n) => op(() => supabase.from('notes').insert({ property_id: p.id, author_id: profile?.id, ...n }))} onEdit={(nid, v) => op(() => supabase.from('notes').update(v).eq('id', nid))} onRemove={(nid) => op(() => supabase.from('notes').delete().eq('id', nid))} />}
           {tab === 'docs' && <Docs docs={docsO} types={docTypes} onAdd={(x) => op(() => supabase.from('documents').insert({ property_id: p.id, opportunity_id: cur?.id ?? null, ...x }))} onDel={(did) => op(() => supabase.from('documents').delete().eq('id', did))} />}
           {tab === 'drives' && <DriveLogPanel propertyId={p.id} key={cur?.id} defaultOpp={cur?.id ?? ''} drives={drivesO} people={people} profileId={profile?.id ?? null} opps={opps} onAdd={(x) => op(() => supabase.from('drive_logs').insert({ property_id: p.id, ...x }))} />}
