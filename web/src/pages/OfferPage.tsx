@@ -20,7 +20,7 @@ export default function OfferPage() {
   const { lid, id } = useParams(); const nav = useNavigate();
   const [o, setO] = useState<Offer | null>(null); const [addr, setAddr] = useState<{ pid: string; t: string } | null>(null);
   const [cts, setCts] = useState<Ct[]>([]); const [acs, setAcs] = useState<Ac[]>([]);
-  const [qs, setQs] = useState(''); const [qr, setQr] = useState<Ct[]>([]);
+  const [ce, setCe] = useState(false); const [qs, setQs] = useState(''); const [qr, setQr] = useState<Ct[]>([]);
   const [edit, setEdit] = useState(false); const [v, setV] = useState<Record<string, string>>({}); const [err, setErr] = useState('');
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('listing_offers').select('*').eq('id', id!).maybeSingle();
@@ -67,13 +67,18 @@ export default function OfferPage() {
   const sendCounter = () => void setCs([...cs, { sent: localToday(), amt: '', days: RESPOND_DAYS, recv: '', bamt: '' }], true, 'countered');
   const counterLog = (
     <div className="stack" style={{ gap: 10 }}>
+      <div className="row"><span className="grow" />{ce ? <button className="btn pri sm" onClick={() => setCe(false)}>Done</button> : <button className="btn sm" onClick={() => setCe(true)}>Edit</button>}</div>
       {cs.map((c, i) => { const due = c.sent && !c.recv ? addDays(c.sent, c.days ?? RESPOND_DAYS) : '', late = due && due < localToday() ? Math.round((Date.parse(localToday()) - Date.parse(due)) / 86400000) : 0;
-        return <div key={i} style={{ border: '1px solid #E7EBF3', borderRadius: 10, padding: 10 }}>
-          <div className="row" style={{ marginBottom: 6 }}><b>Counter {i + 1}</b>
-            {due && <span className="hint">Buyer response due {mdy(due)}{late > 0 && <> <b style={{ color: '#B42318' }} title="Buyer response overdue">{late}d</b></>}</span>}
-            {c.recv && <span style={{ color: '#0B5A31', fontSize: 12 }}>Buyer responded {mdy(c.recv)}</span>}<span className="grow" />
-            {c.sent && !c.recv && <button className="btn sm" onClick={() => chg(i, { recv: localToday() })}>Buyer responded</button>}
-            <button className="btn sm" style={{ color: '#B42318' }} onClick={() => { if (window.confirm('Remove this counter?')) void setCs(cs.filter((_, j) => j !== i), true); }}>Remove</button></div>
+        const head = <div className="row" style={{ marginBottom: 6 }}><b>Counter {i + 1}</b>
+          {due && <span className="hint">Buyer response due {mdy(due)}{late > 0 && <> <b style={{ color: '#B42318' }} title="Buyer response overdue">{late}d</b></>}</span>}
+          {c.recv && <span style={{ color: '#0B5A31', fontSize: 12 }}>Buyer responded {mdy(c.recv)}</span>}<span className="grow" />
+          {ce && c.sent && !c.recv && <button className="btn sm" onClick={() => chg(i, { recv: localToday() })}>Buyer responded</button>}
+          {ce && <button className="btn sm" style={{ color: '#B42318' }} onClick={() => { if (window.confirm('Remove this counter?')) void setCs(cs.filter((_, j) => j !== i), true); }}>Remove</button>}</div>;
+        if (!ce) { const kv = (l: string, v: string) => <div><div className="hint">{l}</div><b>{v || '—'}</b></div>;
+          return <div key={i} style={{ border: '1px solid #E7EBF3', borderRadius: 10, padding: 10 }}>{head}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>{kv('Counter date', c.sent ? mdy(c.sent) : '')}{kv('Our counter amount', c.amt ? money(n(c.amt)) : '')}{kv('Days for buyer to respond', c.days ? c.days + (c.days === 1 ? ' day' : ' days') : '')}{kv('Buyer response received', c.recv ? mdy(c.recv) : '')}{kv('Buyer counter amount', c.bamt ? money(n(c.bamt)) : '')}</div>
+            {c.terms && <div style={{ marginTop: 8 }}><div className="hint">Counter terms</div><div style={{ whiteSpace: 'pre-wrap' }}>{c.terms}</div></div>}</div>; }
+        return <div key={i} style={{ border: '2px solid #1E3A8A', borderRadius: 10, padding: 10 }}>{head}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
             <label>Counter date<input type="date" value={c.sent} onChange={(e) => chg(i, { sent: e.target.value })} /></label>
             <label>Our counter amount<input inputMode="decimal" value={c.amt} placeholder="$" onChange={(e) => chg(i, { amt: e.target.value }, false)} onBlur={() => chg(i, {})} /></label>
@@ -82,7 +87,7 @@ export default function OfferPage() {
             <label>Buyer counter amount<input inputMode="decimal" value={c.bamt} placeholder="$" onChange={(e) => chg(i, { bamt: e.target.value }, false)} onBlur={() => chg(i, {})} /></label></div>
           <label style={{ display: 'block', marginTop: 8 }}>Counter terms<textarea rows={3} style={{ width: '100%' }} placeholder="Type the terms of this counter: price, credits, dates, contingencies…" value={c.terms ?? ''} onChange={(e) => chg(i, { terms: e.target.value }, false)} onBlur={() => chg(i, {})} /></label></div>; })}
       {!cs.length && <span className="hint">No counters yet. Use Add counter, type the terms and choose how many days the buyer has to respond.</span>}
-      {!accepted && <div><button className="btn" onClick={sendCounter}>+ Add counter</button></div>}
+      {!accepted && <div><button className="btn" onClick={() => { setCe(true); sendCounter(); }}>+ Add counter</button></div>}
     </div>);
   const act = async (p: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await p; setErr(error?.message ?? ''); await load(); };
   const clone = async () => {
