@@ -32,6 +32,7 @@ export default function Crm() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [links, setLinks] = useState<Link2[]>([]);
   const [err, setErr] = useState('');
+  const [linkQ, setLinkQ] = useState(''); const [linkOpen, setLinkOpen] = useState(false);
   const [allRatings, setAllRatings] = useState<Rating[]>([]); const [touches, setTouches] = useState<Touch[]>([]);
   const [rStars, setRStars] = useState(0); const [rNote, setRNote] = useState(''); const [tKind, setTKind] = useState('Note'); const [tBody, setTBody] = useState('');
 
@@ -132,6 +133,15 @@ export default function Crm() {
     if (error) setErr(error.message); else { setSel(null); await load(); }
   };
   const toggle = (k: 'types' | 'kinds' | 'counties', v: string) => draft && setDraft({ ...draft, [k]: draft[k].includes(v) ? draft[k].filter((x) => x !== v) : [...draft[k], v] });
+  // link or unlink a contact to an account at any time (an account can have any number of contacts)
+  const linkTo = async (contactId: string, acctId: string | null) => { const { error } = await supabase.from('contacts').update({ account_id: acctId }).eq('id', contactId); if (error) setErr(error.message); else { setErr(''); await load(); } };
+  // a contact who is also a company: create the account from the contact's details, link the contact to it and open the account to add the rest of the team
+  const makeAccount = async (c: Con) => {
+    const { data, error } = await supabase.from('accounts').insert({ name: c.name, phone: c.phone, email: c.email, website: c.website || null, counties: c.counties, types: [] }).select('id').single();
+    if (error || !data) { setErr(error?.message ?? 'Could not create the account'); return; }
+    await supabase.from('contacts').update({ account_id: (data as { id: string }).id }).eq('id', c.id);
+    setErr(''); await load(); setTab('account'); setSel((data as { id: string }).id); setLinkOpen(true); setLinkQ('');
+  };
   const acctName = (id: string | null) => accts.find((a) => a.id === id)?.name ?? '';
   const who = (id: string | null) => (id ? people[id] ?? '' : '');
   const D = (k: keyof Draft, l: string, ph?: string) => draft && <label>{l}<input placeholder={ph} value={String(draft[k])} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} /></label>;
@@ -182,13 +192,16 @@ export default function Crm() {
               <div><div className="k">Phone</div><div className="v">{cur.r.phone ? <a href={'tel:' + cur.r.phone}>{cur.r.phone}</a> : '—'}</div></div>
               <div><div className="k">Email</div><div className="v">{cur.r.email ? <a href={'mailto:' + cur.r.email}>{cur.r.email}</a> : <button className="link" onClick={startEdit}>Add email</button>}</div></div>
               {cur.kind === 'account' && <div><div className="k">Default agent</div><div className="v">{cons.find((c) => c.id === (cur.r as Acct).default_agent_contact_id)?.name ?? '—'}</div></div>}
-              {cur.kind === 'contact' && <div><div className="k">Account</div><div className="v">{acctName(cur.r.account_id) || '—'}</div></div>}
+              {cur.kind === 'contact' && <div><div className="k">Account</div><div className="v"><select value={cur.r.account_id ?? ''} onChange={(e) => void linkTo(cur.r.id, e.target.value || null)} style={{ maxWidth: 220 }}><option value="">— none —</option>{accts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>{!accts.some((a) => a.name.trim().toLowerCase() === cur.r.name.trim().toLowerCase()) && <div><button className="link" onClick={() => void makeAccount(cur.r as Con)}>Also make {cur.r.name} an account</button></div>}</div></div>}
               <div style={{ gridColumn: 'span 2' }}><div className="k">Quick note</div><div className="v" style={{ fontWeight: 500 }}>{cur.r.notes || '—'}</div></div></div>
-            {cur.kind === 'account' && <div className="stack"><h3>Contacts <span>({cons.filter((c) => c.account_id === cur.r.id).length})</span></h3>
+            {cur.kind === 'account' && <div className="stack"><div className="row wrap" style={{ gap: 10 }}><h3 style={{ margin: 0 }}>Contacts <span>({cons.filter((c) => c.account_id === cur.r.id).length})</span></h3><span className="grow" /><button className="bt" onClick={() => setLinkOpen(!linkOpen)}>{linkOpen ? 'Done linking' : '+ Link existing contacts'}</button><button className="bt" onClick={() => { setTab('contact'); setDraft({ ...blank('contact'), account_id: cur.r.id }); setSel(null); }}>+ New contact</button></div>
+              {linkOpen && <div className="card pad stack" style={{ gap: 6 }}><input placeholder="Search contacts by name, phone or email" value={linkQ} onChange={(e) => setLinkQ(e.target.value)} autoFocus />
+                {(() => { const t = linkQ.trim().toLowerCase(); const list = cons.filter((c) => c.account_id !== cur.r.id && (!t || `${c.name} ${c.phone ?? ''} ${c.email ?? ''}`.toLowerCase().includes(t))).slice(0, 12);
+                  return list.length ? list.map((c) => <div key={c.id} className="row" style={{ display: 'flex', alignItems: 'center', gap: 8 }}><b>{c.name}</b><span className="hint">{c.phone ?? ''}{c.account_id ? ' · now at ' + acctName(c.account_id) : ' · no account'}</span><span className="grow" style={{ flex: 1 }} /><button className="bt pri" onClick={() => void linkTo(c.id, cur.r.id)}>{c.account_id ? 'Move here' : 'Link'}</button></div>) : <span className="hint">No matching contacts. Use + New contact to add one to this account.</span>; })()}</div>}
               {cons.filter((c) => c.account_id === cur.r.id).map((c) => <div key={c.id} className="ccard" onClick={() => { setTab('contact'); setSel(c.id); }}>
                 <div className="row wrap"><b>{c.name}</b>{c.kinds.map((k) => <span key={k} className="pill">{k}</span>)}</div><span>{c.phone}</span>
-                <div className="acts" onClick={(e) => e.stopPropagation()}>{c.phone && <a href={'tel:' + c.phone}>📞 Call</a>}{c.email && <a href={'mailto:' + c.email}>✉ Email</a>}</div></div>)}
-              {!cons.some((c) => c.account_id === cur.r.id) && <span className="hint">No contacts linked yet. Add a contact and choose this account.</span>}</div>}
+                <div className="acts" onClick={(e) => e.stopPropagation()}>{c.phone && <a href={'tel:' + c.phone}>📞 Call</a>}{c.email && <a href={'mailto:' + c.email}>✉ Email</a>}<a style={{ cursor: 'pointer' }} onClick={() => void linkTo(c.id, null)}>Unlink</a></div></div>)}
+              {!cons.some((c) => c.account_id === cur.r.id) && <span className="hint">No contacts linked yet. Use Link existing contacts or add a new one.</span>}</div>}
             <div className="stack"><h3>Opportunities <span>({links.length})</span></h3>
               {links.length > 0 && <table className="grid"><thead><tr><th>Property</th><th>Opportunity</th><th>Stage</th><th>Role</th>{cur.kind === 'account' && <th>Contact</th>}</tr></thead><tbody>
                 {links.map((l, i) => <tr key={i}><td>{l.prop ? <Link to={`/properties/${l.prop.id}`}><b>{l.prop.street}</b>, {l.prop.city}</Link> : '—'}</td><td>{l.label}</td><td><span className="pill">{l.status}</span></td><td>{l.role}</td>{cur.kind === 'account' && <td>{cons.find((c) => c.id === l.contact_id)?.name ?? ''}</td>}</tr>)}</tbody></table>}
