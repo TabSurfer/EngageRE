@@ -31,8 +31,8 @@ export default function CrmSelect({ kind, tags, county, onlyCounty, allowOther, 
   const g1 = items.filter((i) => typed(i) && here(i)), g2 = items.filter((i) => typed(i) && !here(i)), g3 = items.filter((i) => !typed(i));
   const opt = (i: Item) => <option key={i.id} value={i.id}>{i.name}</option>;
   const groups: [string, Item[]][] = tags?.length ? [[county ? `${tags[0]}s and vendors in ${county}` : 'Matching types', g1], ['Same type, other counties', g2], ['All other contacts', g3]] : [['', items]];
-  // onlyCounty: list just the people who work this county (plus whoever is already chosen, so a saved choice never vanishes)
-  const shown = (onlyCounty && county ? [[groups[0][0], [...g1, ...items.filter((i) => i.id === value && !g1.some((x) => x.id === i.id))]] as [string, Item[]]] : groups).filter(([, l]) => l.length);
+  // onlyCounty: list only people tagged with this county in the CRM (plus whoever is already chosen, so a saved choice never vanishes)
+  const shown = (onlyCounty && county ? [[groups[0][0], [...g1.filter((i) => i.counties.some((c) => cn(c) === cn(county))), ...items.filter((i) => i.id === value && !(typed(i) && i.counties.some((c) => cn(c) === cn(county))))]] as [string, Item[]]] : groups).filter(([, l]) => l.length);
   return (
     <span className="row" style={{ gap: 4, flexWrap: 'nowrap', ...style }}>
       <select style={{ flex: 1, minWidth: 0 }} value={value} onChange={(e) => onChange(e.target.value, items.find((i) => i.id === e.target.value)?.name)}><option value="">— none —</option>{shown.map(([lab, l]) => shown.length > 1 ? <optgroup key={lab} label={lab}>{l.map(opt)}</optgroup> : l.map(opt))}{allowOther && <option value={OTHER}>Other (type a name)</option>}</select>
