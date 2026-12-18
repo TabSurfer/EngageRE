@@ -23,7 +23,7 @@ const cn = (s: string) => s.toLowerCase().replace(/\s*county\s*$/, '').trim();
  *  `tags` puts matching types first (nothing is hidden: everyone else sits under "All other"), and `county` puts people who work that county first.
  *  `allowOther` adds an "Other" choice (value "__other") for a name that is not in the CRM. */
 export const OTHER_VENDOR = OTHER;
-export default function CrmSelect({ kind, tags, county, allowOther, value, onChange, onCreated, style }: { kind: 'contact' | 'account'; tags?: string[]; county?: string; allowOther?: boolean; value: string; onChange: (id: string, name?: string) => void; onCreated?: () => void; style?: React.CSSProperties }) {
+export default function CrmSelect({ kind, tags, county, onlyCounty, allowOther, value, onChange, onCreated, style }: { kind: 'contact' | 'account'; tags?: string[]; county?: string; onlyCounty?: boolean; allowOther?: boolean; value: string; onChange: (id: string, name?: string) => void; onCreated?: () => void; style?: React.CSSProperties }) {
   const [items, setItems] = useState<Item[]>([]); const [add, setAdd] = useState(false);
   useEffect(() => { void fetchList(kind).then(setItems); }, [kind]);
   const typed = (i: Item) => !tags?.length || i.tags.some((t) => tags.includes(t));
@@ -31,7 +31,8 @@ export default function CrmSelect({ kind, tags, county, allowOther, value, onCha
   const g1 = items.filter((i) => typed(i) && here(i)), g2 = items.filter((i) => typed(i) && !here(i)), g3 = items.filter((i) => !typed(i));
   const opt = (i: Item) => <option key={i.id} value={i.id}>{i.name}</option>;
   const groups: [string, Item[]][] = tags?.length ? [[county ? `${tags[0]}s and vendors in ${county}` : 'Matching types', g1], ['Same type, other counties', g2], ['All other contacts', g3]] : [['', items]];
-  const shown = groups.filter(([, l]) => l.length);
+  // onlyCounty: list just the people who work this county (plus whoever is already chosen, so a saved choice never vanishes)
+  const shown = (onlyCounty && county ? [[groups[0][0], [...g1, ...items.filter((i) => i.id === value && !g1.some((x) => x.id === i.id))]] as [string, Item[]]] : groups).filter(([, l]) => l.length);
   return (
     <span className="row" style={{ gap: 4, flexWrap: 'nowrap', ...style }}>
       <select style={{ flex: 1, minWidth: 0 }} value={value} onChange={(e) => onChange(e.target.value, items.find((i) => i.id === e.target.value)?.name)}><option value="">— none —</option>{shown.map(([lab, l]) => shown.length > 1 ? <optgroup key={lab} label={lab}>{l.map(opt)}</optgroup> : l.map(opt))}{allowOther && <option value={OTHER}>Other (type a name)</option>}</select>

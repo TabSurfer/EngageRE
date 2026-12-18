@@ -34,7 +34,7 @@ type T = 'text' | 'date' | 'money' | 'num' | 'pct' | 'sel' | 'acct' | 'cont' | '
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** "previously listed" date kept as "year|month|day" so any part can be left blank */
 const mdyText = (v: string) => { const [y, m, d] = (v || '||').split('|'); return [m ? MONTHS[Number(m) - 1].slice(0, 3) : '', d, y].filter(Boolean).join(' ').replace(/^(\w{3}) (\d{1,2}) (\d{4})$/, '$1 $2, $3'); };
-type Fd = { k: string; l: string; t: T; o?: string[]; span?: number; big?: boolean; ph?: string; unit?: string; dflt?: string } | { bold: string; v: string } | { url: string; l: string } | { head: string } | { calc: string; v: string; note?: string } | { wide: string; v: string } | { lnk: string; href: string } | { gap: number };
+type Fd = { k: string; l: string; t: T; cty?: boolean; o?: string[]; span?: number; big?: boolean; ph?: string; unit?: string; dflt?: string } | { bold: string; v: string } | { url: string; l: string } | { head: string } | { calc: string; v: string; note?: string } | { wide: string; v: string } | { lnk: string; href: string } | { gap: number };
 
 export default function ListingPage() {
   const { id } = useParams(); const nav = useNavigate();
@@ -126,10 +126,9 @@ export default function ListingPage() {
       { calc: 'Property Status', v: offSt || LST[l.status] }, { calc: 'Client', v: client || DASH },
       { calc: 'Street Address', v: [prop?.street, prop?.unit].filter(Boolean).join(' ') || DASH }, { calc: 'List Company', v: listCo || DASH },
       { calc: 'City', v: prop?.city || DASH }, { k: 'agent', l: 'Agent', t: 'cont', o: ['Agent'] },
-      { calc: 'State', v: prop?.state || DASH }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text' },
-      { calc: 'Zip', v: prop?.zip || DASH }, { k: 'signagent', l: 'Agent for sign', t: 'cont', o: ['Agent'] },
-      { calc: 'County', v: prop?.county || DASH }, { k: 'saletype', l: 'Sale Type', t: 'sel', o: ['Investor', 'Owner-occupant', 'Other'] },
-      { calc: 'Acquisition Type', v: ({ nts: 'Trustee sale', mls_offer: 'MLS offer', direct_offer: 'Direct offer' } as Record<string, string>)[opp?.type ?? ''] ?? DASH },
+      { calc: 'State', v: prop?.state || DASH }, { k: 'signagent', l: 'Name on Sign', t: 'cont', cty: true, o: ['Agent'] },
+      { calc: 'Zip', v: prop?.zip || DASH }, { k: 'saletype', l: 'Sale Type', t: 'sel', o: ['Investor', 'Owner-occupant', 'Other'] },
+      { calc: 'County', v: prop?.county || DASH }, { calc: 'Acquisition Type', v: ({ nts: 'Trustee sale', mls_offer: 'MLS offer', direct_offer: 'Direct offer' } as Record<string, string>)[opp?.type ?? ''] ?? DASH },
       { head: 'Links' }, { url: 'urlStd', l: 'Standard Photos' }, { url: 'urlLst', l: 'Listing Photos' }, { url: 'urlBox', l: 'Professional Photos' }, { lnk: 'Google map to property', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr) }] },
     { id: 'ps', title: 'Property Summary', bg: '#E8F7EE', bd: '#AEDDC0', sub: [pd.beds && pd.beds + ' bd', pd.baths && pd.baths + ' ba', pd.sqft && pd.sqft + ' sf', pd.built && 'built ' + pd.built].filter(Boolean).join(' · '),
       hdr: <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '2px 18px', fontSize: 16, fontWeight: 800 }}>{([['Built', pd.built], ['Beds', pd.beds], ['Baths', pd.baths], ['Sq Ft', pd.sqft], ['Lot Sq', pd.lot], ['Parking', pd.garage]] as [string, string | undefined][]).map(([k, v]) => <span key={k}><span className="hint" style={{ fontWeight: 500, fontSize: 12 }}>{k} </span>{v || '—'}</span>)}</span>,
@@ -152,8 +151,8 @@ export default function ListingPage() {
       { k: 'ulu', l: 'Universal Land Use', t: 'text' }, { k: 'garagetype', l: 'Garage Type', t: 'text' },
       { k: 'hoa', l: 'HOA', t: 'sel', o: YN }] },
     { id: 'mk', bg: '#FFF6F6', bd: '#F2C9C9', title: 'Marketing & sign', sub: g('signneeded') === 'Yes' ? 'Sign needed' : '', fields: [
-      { k: 'signneeded', l: 'Sign needed', t: 'sel', o: YN }, { k: 'signup', l: 'Sign up', t: 'date' }, { k: 'signdown', l: 'Sign down', t: 'date' }, { calc: 'Days sign up', v: g('signup') ? String(Math.max(0, dd(g('signup'), g('signdown') || today()))) + (g('signdown') ? '' : ' (still up)') : DASH },
-      { k: 'signvendor', l: 'Sign vendor', t: 'acct', o: ['Sign vendor'] }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text' }, { k: 'signagent', l: 'Agent for sign', t: 'cont', o: ['Agent'] }] },
+      { k: 'signneeded', l: 'Sign needed', t: 'sel', o: YN }, { k: 'signup', l: 'Sign up', t: 'date' }, { k: 'signvendor', l: 'Sign vendor', t: 'acct', o: ['Sign vendor'] }, { k: 'signdown', l: 'Sign down', t: 'date' },
+      { k: 'signagent', l: 'Name on Sign', t: 'cont', cty: true, o: ['Agent'] }, { calc: 'Days sign up', v: g('signup') ? String(Math.max(0, dd(g('signup'), g('signdown') || today()))) + (g('signdown') ? '' : ' (still up)') : DASH }] },
     { id: 'hoa', bg: '#FFF6F6', bd: '#F2C9C9', title: 'HOA', sub: g('hoamonthly') ? money(n(g('hoamonthly'))) + ' / month' : '', fields: [
       { k: 'hoa', l: 'HOA', t: 'sel', o: YN }, { k: 'hoaname', l: 'HOA name', t: 'acct', o: ['HOA'] }, { k: 'hoamgmt', l: 'HOA management', t: 'acct', o: ['HOA management'] }, { k: 'hoacontact', l: 'HOA contact', t: 'cont', o: ['HOA contact'] },
       { calc: 'Contact phone', v: ct(g('hoacontact'))?.phone || DASH }, { k: 'hoamonthly', l: 'HOA monthly', t: 'money' }, { calc: 'HOA annual', v: g('hoamonthly') ? money(n(g('hoamonthly')) * 12) : DASH }, { k: 'hoanotes', l: 'HOA notes', t: 'text', span: 2 }] },
@@ -220,7 +219,7 @@ export default function ListingPage() {
         <select aria-label="Day" value={dd2} onChange={(e) => put(yy, mm, e.target.value)}><option value="">Day</option>{Array.from({ length: 31 }, (_, k) => <option key={k} value={String(k + 1)}>{k + 1}</option>)}</select>
         <select aria-label="Year" value={yy} onChange={(e) => put(e.target.value, mm, dd2)}><option value="">Year</option>{Array.from({ length: 8 }, (_, k) => <option key={k} value={String(yr - k)}>{yr - k}</option>)}</select></span>; }
     else if (f.t === 'sel') inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="" />{f.o!.map((x) => <option key={x}>{x}</option>)}</select>;
-    else if (f.t === 'cont') inp = <CrmSelect kind="contact" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
+    else if (f.t === 'cont') inp = <CrmSelect kind="contact" tags={f.o} county={f.cty ? prop?.county ?? undefined : undefined} onlyCounty={f.cty} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
     else if (f.t === 'acct') inp = <CrmSelect kind="account" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
     else if (f.k === 'expdate') inp = <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><select title="Add days to the list date (today if there is no list date)" style={{ width: 78 }} value="" onChange={(e) => { if (e.target.value) set(addDays(g('listdate') || today(), Number(e.target.value))); }}><option value="">+ days</option>{[30, 60, 90, 120].map((d) => <option key={d} value={d}>+ {d}</option>)}</select><input type="date" value={val} onChange={(e) => set(e.target.value)} /></span>;
     else inp = <input type={f.t === 'date' ? 'date' : 'text'} placeholder={f.ph} value={val} onChange={(e) => set(e.target.value)} />;
