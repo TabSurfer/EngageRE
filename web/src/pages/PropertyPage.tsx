@@ -411,7 +411,7 @@ reload={() => void load()} />
       </div>
 
       {/* SECTION 7: deal tracker */}
-      {cur && cur.outcome !== 'lost' && <DealTracker label={cur.label} outcome={cur.outcome} price={cur.purchase_price} date={cur.purchase_date} county={p.county ?? ''} investors={investors} ds={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} saved={cur.data?.trk} soldDate={cur.sold_date ?? null} soldBy={cur.sold_by ?? ''}
+      {cur && cur.outcome !== 'lost' && <DealTracker oppId={cur.id} addr={addr} label={cur.label} outcome={cur.outcome} price={cur.purchase_price} date={cur.purchase_date} county={p.county ?? ''} investors={investors} ds={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} saved={cur.data?.trk} soldDate={cur.sold_date ?? null} soldBy={cur.sold_by ?? ''}
         onSold={(v, pr, dt, sold) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), trk: v }, purchase_price: pr, purchase_date: dt, sold_date: sold, sold_by: sold ? displayName(profile) : null }).eq('id', cur.id))}
         onSave={(v, pr, dt) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), trk: v }, ...(cur.outcome === 'purchased' || cur.outcome === 'rental' ? { purchase_price: pr, purchase_date: dt } : {}) }).eq('id', cur.id))} />}
 
