@@ -6,8 +6,16 @@ export const RESPOND_DAYS = 3;
 /** Choices for how long the buyer has to answer one of our counters. */
 export const COUNTER_DAYS = [1, 2, 3, 5, 7, 10, 14];
 
-/** One round of counter-offers. sent = we sent a counter; recv = the buyer answered (and bamt = their counter price, if any). */
-export interface Counter { sent: string; amt: string; days: number; recv: string; bamt: string }
+/** One round of counter-offers. sent = we sent a counter; recv = the buyer answered (and bamt = their counter price, if any); terms = the counter terms typed in. */
+export interface Counter { sent: string; amt: string; days: number; recv: string; bamt: string; terms?: string }
+
+/** Every offer status: database value, label. New values need migration 0028. */
+export const OFFER_STATUS: [string, string][] = [['new', 'New Offer'], ['accepted', 'Accepted'], ['first_backup', 'First Back Up'], ['backup_2', 'Back up 2'], ['backup_3', 'Back up 3'], ['backup', 'Back up'], ['countered', 'Countered'],
+  ['escrow_fell_out', 'Escrow Fell Out'], ['not_accepted', 'Not Accepted'], ['no_response_to_counter', 'No Response to Counter'], ['rejected', 'Rejected'], ['withdrawn', 'Withdrawn'],
+  ['not_countered_low_fha', 'Not Countered – Low FHA Appraisal on file'], ['not_countered_community', 'Not Countered – Community not FHA Approved'], ['contingent', 'Contingent'], ['asked_to_resubmit', 'Asked to re-submit'], ['notified_property_bom', 'Notified Property BOM'], ['expired', 'Expired']];
+export const offerLabel = (s: string) => OFFER_STATUS.find((x) => x[0] === s)?.[1] ?? s;
+/** Offers that are over: shown grey and counted under the "Rejected / closed" filter. */
+export const CLOSED_ST = ['rejected', 'expired', 'withdrawn', 'not_accepted', 'no_response_to_counter', 'not_countered_low_fha', 'not_countered_community', 'escrow_fell_out', 'notified_property_bom'];
 
 /** The counter log of an offer. Older offers kept a single counter in three loose fields; those read as round one. */
 export function counters(d: Record<string, unknown> | null | undefined): Counter[] {

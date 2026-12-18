@@ -4,13 +4,12 @@ import ListingTabs from '../components/ListingTabs';
 import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { mdy } from '../lib/bids';
-import { counters, offerClock } from '../lib/offers';
+import { CLOSED_ST, counters, offerClock, offerLabel } from '../lib/offers';
 
 // Every offer on every listing. Open = new or countered (still waiting on someone). Sortable.
 interface Raw { id: string; listing_id: string; buyer_name: string; offer_date: string; amount: number; status: string; data: Record<string, unknown> | null;
   listings: { id: string; properties: { street: string; unit: string | null; city: string } | null } | null }
 type Col = 'buyer' | 'addr' | 'date' | 'amount' | 'rounds' | 'status' | 'who' | 'due';
-const SL: Record<string, string> = { new: 'New offer', countered: 'Countered', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', withdrawn: 'Withdrawn' };
 const money = (v: number) => v.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 type Flt = 'open' | 'overdue' | 'accepted' | 'closed' | '';
 
@@ -24,7 +23,7 @@ export default function OffersView() {
   }, []);
   const addr = (r: Raw) => r.listings?.properties ? `${r.listings.properties.street}${r.listings.properties.unit ? ' ' + r.listings.properties.unit : ''}` : '';
   const isOpen = (r: Raw) => r.status === 'new' || r.status === 'countered';
-  const match = (r: Raw, k: Flt) => k === '' || (k === 'open' ? isOpen(r) : k === 'overdue' ? !!offerClock(r)?.overdue : k === 'accepted' ? r.status === 'accepted' : ['rejected', 'expired', 'withdrawn'].includes(r.status));
+  const match = (r: Raw, k: Flt) => k === '' || (k === 'open' ? isOpen(r) : k === 'overdue' ? !!offerClock(r)?.overdue : k === 'accepted' ? r.status === 'accepted' : CLOSED_ST.includes(r.status));
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
     const list = raw.filter((r) => match(r, f) && (!t || `${r.buyer_name} ${addr(r)} ${r.listings?.properties?.city ?? ''}`.toLowerCase().includes(t)));
@@ -47,7 +46,7 @@ export default function OffersView() {
             <td>{r.listings ? <Link to={`/listings/${r.listings.id}`}><b>{addr(r)}</b></Link> : '—'}<div className="hint">{r.listings?.properties?.city}</div></td>
             <td><Link to={`/listings/${r.listing_id}/offers/${r.id}`}><b>{r.buyer_name}</b></Link></td>
             <td>{fmtDate(r.offer_date)}</td><td className="num"><b>{money(Number(r.amount))}</b></td><td className="num">{n || '—'}</td>
-            <td><span className={'tag' + (r.status === 'accepted' ? ' st-purchased' : '')}>{SL[r.status] ?? r.status}</span></td>
+            <td><span className={'tag' + (r.status === 'accepted' ? ' st-purchased' : '')}>{offerLabel(r.status)}</span></td>
             <td>{c ? (c.who === 'us' ? 'Us' : 'Buyer') : '—'}</td>
             <td>{c ? <span style={{ whiteSpace: 'nowrap' }}>{mdy(c.due)}{c.overdue && <> <b style={{ color: '#B42318' }} title={c.who === 'us' ? 'Needs our response' : 'Buyer response overdue'}>{c.late}d</b></>}</span> : '—'}</td></tr>; })}
           {!rows.length && <tr><td colSpan={8} className="hint">{loading ? 'Loading…' : 'No offers match.'}</td></tr>}</tbody></table></div>

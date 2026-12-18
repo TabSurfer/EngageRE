@@ -4,14 +4,14 @@ import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
 import { LST } from './Listings';
-import QuickContact from '../components/QuickContact';
 import { QuickLinksBar } from '../components/QuickLinks';
 import CrmSelect from '../components/CrmSelect';
 import ListingDocs from '../components/ListingDocs';
 import PreListStage from '../components/PreListStage';
+import { offerLabel } from '../lib/offers';
 import ListingEscrow, { type EscData } from '../components/ListingEscrow';
 
-const OSL: Record<string, string> = { new: 'New Offer', countered: 'Countered', accepted: 'Accepted', rejected: 'Rejected', expired: 'Expired', withdrawn: 'Withdrawn' };
+const OSL = new Proxy({} as Record<string, string>, { get: (_t, k) => offerLabel(String(k)) });
 const STAGES = ['coming_soon', 'active', 'pending', 'closed'] as const;
 const OFFS = ['Hold', 'Expired', 'Withdrawn', 'Sale Fail'];
 const EC4 = ['cp', 'ct', 'cd', 'ac']; // the four Escrow & Closing sections that use the plain heading-and-rows layout
@@ -30,7 +30,10 @@ const dd = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) 
 const addDays = (s: string, k: number) => iso(new Date(Date.parse(s) + k * 86400000));
 const pct = (x: number) => x.toFixed(1) + '%';
 
-type T = 'text' | 'date' | 'money' | 'num' | 'pct' | 'sel' | 'acct' | 'cont' | 'area';
+type T = 'text' | 'date' | 'money' | 'num' | 'pct' | 'sel' | 'acct' | 'cont' | 'area' | 'mdy';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** "previously listed" date kept as "year|month|day" so any part can be left blank */
+const mdyText = (v: string) => { const [y, m, d] = (v || '||').split('|'); return [m ? MONTHS[Number(m) - 1].slice(0, 3) : '', d, y].filter(Boolean).join(' ').replace(/^(\w{3}) (\d{1,2}) (\d{4})$/, '$1 $2, $3'); };
 type Fd = { k: string; l: string; t: T; o?: string[]; span?: number; big?: boolean; ph?: string; unit?: string; dflt?: string } | { bold: string; v: string } | { url: string; l: string } | { head: string } | { calc: string; v: string; note?: string } | { wide: string; v: string } | { lnk: string; href: string } | { gap: number };
 
 export default function ListingPage() {
@@ -41,7 +44,7 @@ export default function ListingPage() {
   const [cts, setCts] = useState<Ct[]>([]); const [acs, setAcs] = useState<Ac[]>([]);
   const [crit, setCrit] = useState<string[]>([]); const [rehab, setRehab] = useState<{ id: string; t: string; done: string | null; start: string | null; orig: string | null; ext: string | null } | null>(null);
   const [open, setOpen] = useState<Record<string, boolean>>({}); const [edit, setEdit] = useState<string | null>(null); const [draft, setDraft] = useState<Record<string, string>>({});
-  const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null); const [qc, setQc] = useState(false);
+  const [np, setNp] = useState<{ d: string; p: string } | null>(null); const [no, setNo] = useState<Record<string, string> | null>(null);
   const [err, setErr] = useState(''); const [ln, setLn] = useState<string | null>(null); const [psMore, setPsMore] = useState(true); const [ue, setUe] = useState<{ k: string; v: string } | null>(null); const [noteTick] = useState(0);
 
   const load = useCallback(async () => {
@@ -97,7 +100,7 @@ export default function ListingPage() {
   const pd = (prop?.data ?? {}) as Record<string, string>;
   const cards: { id: string; title: string; sub: string; fields: Fd[]; bg?: string; bd?: string; pre?: React.ReactNode; hdr?: React.ReactNode }[] = [
     { id: 'ld', title: 'Listing Details & Price History', bg: '#FFFBEA', bd: '#EBD48A', sub: `MLS# ${g('mls') || DASH} · listed ${g('listdate') ? fmtDate(g('listdate')) : DASH}`, fields: [
-      { k: 'prevl', l: 'Previously listed', t: 'sel', o: YN }, { k: 'mls', l: 'MLS number', t: 'text' }, { k: 'listdate', l: 'List date', t: 'date' }, { k: 'expdate', l: 'Expiration date', t: 'date' },
+      { k: 'prevl', l: 'Previously listed', t: 'sel', o: YN }, { k: 'prevldt', l: 'Previously listed (month / day / year)', t: 'mdy' }, { k: 'mls', l: 'MLS number', t: 'text' }, { k: 'listdate', l: 'List date', t: 'date' }, { k: 'expdate', l: 'Expiration date', t: 'date' },
       { calc: 'Original list price', v: orig ? money(orig) : DASH }, { calc: 'Current list price', v: cur ? money(cur) : DASH }, { k: 'tdr', l: 'TDR date', t: 'date' }, { calc: 'TDR + 90', v: g('tdr') ? fmtDate(addDays(g('tdr'), 90)) : DASH }, { k: 'supra', l: 'Supra serial', t: 'text' }] },
     { id: 'cp', title: 'Contract & proceeds', sub: hasC ? money(cn) + (g('buyers') ? ' · ' + g('buyers') : '') : 'No contract yet', fields: [
       { calc: 'Property status', v: offSt || LST[l.status], note: 'from Property Profile' }, { k: 'buyers', l: 'Buyer(s)', t: 'text' }, { k: 'offerdate', l: 'Offer date', t: 'date' }, { k: 'loan', l: 'Loan type', t: 'sel', o: ['Conventional', 'FHA', 'VA', 'Cash', 'Other'] },
@@ -108,8 +111,8 @@ export default function ListingPage() {
     { id: 'ct', title: 'Escrow / closing contacts', sub: [ac(g('closeco'))?.name, eo?.name].filter(Boolean).join(' · ') || 'No closing company yet', fields: [
       { k: 'closeco', l: 'Closing company', t: 'acct', o: ['Escrow', 'Title'] }, { k: 'escno', l: 'Escrow #', t: 'text' }, { k: 'escofficer', l: 'Escrow officer', t: 'cont', o: ['Escrow officer'] }, { k: 'tc', l: 'Transaction coordinator', t: 'cont', o: ['Transaction coordinator'] },
       { head: 'Buyer side (from accepted offer)' },
-      { k: 'bagents', l: 'Buyer agent(s)', t: 'area', ph: 'Name · phone · email — one agent per line', dflt: bag ? [bag.name, bag.phone, bag.email].filter(Boolean).join(' · ') : '' },
-      { k: 'lenderinfo', l: 'Lender', t: 'area', ph: 'Company · lending agent · phone · email', dflt: [ac(g('lender'))?.name, ct(g('lagent'))?.name, ct(g('lagent'))?.phone, ct(g('lagent'))?.email].filter(Boolean).join(' · ') }] },
+      { k: 'bagents', l: 'Buyer agent(s)', t: 'area', ph: 'Name · phone · email — one agent per line', dflt: acc?.data?.agName ? [acc.data.agName, acc.data.agPhone, acc.data.agEmail].filter(Boolean).join(' · ') : bag ? [bag.name, bag.phone, bag.email].filter(Boolean).join(' · ') : '' },
+      { k: 'lenderinfo', l: 'Lender', t: 'area', ph: 'Company · lending agent · phone · email', dflt: acc?.data?.lenCo || acc?.data?.lenAgent ? [acc.data.lenCo, acc.data.lenAgent, acc.data.lphone, acc.data.lemail].filter(Boolean).join(' · ') : [ac(g('lender'))?.name, ct(g('lagent'))?.name, ct(g('lagent'))?.phone, ct(g('lagent'))?.email].filter(Boolean).join(' · ') }] },
     { id: 'cd', title: 'Contract & estimated closing dates', sub: coe ? 'Close ' + fmtDate(coe) : 'No close date set', fields: [
       { k: 'open', l: 'Escrow opened', t: 'date' }, { k: 'ec', l: 'Est. close', t: 'date' }, { calc: 'Contract close', v: cc ? fmtDate(cc) : DASH, note: 'pending date + escrow days' },
       { k: 'ext', l: 'COE extension date', t: 'date' }, { k: 'act', l: 'COE date (actual)', t: 'date' }] },
@@ -124,12 +127,14 @@ export default function ListingPage() {
       { calc: 'Street Address', v: [prop?.street, prop?.unit].filter(Boolean).join(' ') || DASH }, { calc: 'List Company', v: listCo || DASH },
       { calc: 'City', v: prop?.city || DASH }, { k: 'agent', l: 'Agent', t: 'cont', o: ['Agent'] },
       { calc: 'State', v: prop?.state || DASH }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text' },
-      { calc: 'Zip', v: prop?.zip || DASH }, { k: 'saletype', l: 'Sale Type', t: 'sel', o: ['Investor', 'Owner-occupant', 'Other'] },
-      { calc: 'County', v: prop?.county || DASH }, { calc: 'Acquisition Type', v: ({ nts: 'Trustee sale', mls_offer: 'MLS offer', direct_offer: 'Direct offer' } as Record<string, string>)[opp?.type ?? ''] ?? DASH },
+      { calc: 'Zip', v: prop?.zip || DASH }, { k: 'signagent', l: 'Agent for sign', t: 'cont', o: ['Agent'] },
+      { calc: 'County', v: prop?.county || DASH }, { k: 'saletype', l: 'Sale Type', t: 'sel', o: ['Investor', 'Owner-occupant', 'Other'] },
+      { calc: 'Acquisition Type', v: ({ nts: 'Trustee sale', mls_offer: 'MLS offer', direct_offer: 'Direct offer' } as Record<string, string>)[opp?.type ?? ''] ?? DASH },
       { head: 'Links' }, { url: 'urlStd', l: 'Standard Photos' }, { url: 'urlLst', l: 'Listing Photos' }, { url: 'urlBox', l: 'Professional Photos' }, { lnk: 'Google map to property', href: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(addr) }] },
     { id: 'ps', title: 'Property Summary', bg: '#E8F7EE', bd: '#AEDDC0', sub: [pd.beds && pd.beds + ' bd', pd.baths && pd.baths + ' ba', pd.sqft && pd.sqft + ' sf', pd.built && 'built ' + pd.built].filter(Boolean).join(' · '),
       hdr: <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '2px 18px', fontSize: 16, fontWeight: 800 }}>{([['Built', pd.built], ['Beds', pd.beds], ['Baths', pd.baths], ['Sq Ft', pd.sqft], ['Lot Sq', pd.lot], ['Parking', pd.garage]] as [string, string | undefined][]).map(([k, v]) => <span key={k}><span className="hint" style={{ fontWeight: 500, fontSize: 12 }}>{k} </span>{v || '—'}</span>)}</span>,
       pre: <div className="stack" style={{ gap: 8 }}>
+        <div className="row wrap" style={{ gap: 10 }}>{pd.charOk === '1' ? <span className="tag" style={{ background: '#D1F0DC', color: '#13683A', fontWeight: 700 }} title={pd.charBy ? `Checked by ${pd.charBy}${pd.charAt ? ' on ' + fmtDate(pd.charAt.slice(0, 10)) : ''}` : ''}>✓ Confirmed</span> : <span className="hint">Characteristics not confirmed yet</span>}{pd.charOk === '1' && pd.charBy && <span className="hint">by {pd.charBy}{pd.charAt ? ' · ' + fmtDate(pd.charAt.slice(0, 10)) : ''}</span>}<span className="grow" />{prop && <Link to={`/properties/${prop.id}`} state={{ section: 'sec2', edit: true }}>Edit characteristics</Link>}</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: '8px 16px' }}>{([['APN', prop?.apn], ['County', prop?.county], ['HOA', g('hoa')], ['Built', pd.built], ['Beds', pd.beds], ['Baths', pd.baths], ['SqFt', pd.sqft], ['Lot', pd.lot ? pd.lot + (/sf|sq/i.test(pd.lot) ? '' : ' sf') : ''], ['Garage', pd.garage]] as [string, string | null | undefined][]).map(([k, v]) => <div key={k}><div className="hint" style={{ fontSize: 11, letterSpacing: '.04em', textTransform: 'uppercase' }}>{k}</div><b style={{ overflowWrap: 'anywhere' }}>{v || '—'}</b></div>)}</div>
         <div style={{ fontSize: 12 }}><span className="hint" style={{ textTransform: 'uppercase', letterSpacing: '.04em', fontSize: 11 }}>Legal description </span>{pd.legal || '—'}</div>
         <div style={{ borderTop: '1px solid #CFE6D6', paddingTop: 8 }}><button className="link" style={{ fontWeight: 700 }} onClick={() => setPsMore(!psMore)}>{psMore ? '▾' : '▸'} More Property Details</button></div></div>,
@@ -148,7 +153,7 @@ export default function ListingPage() {
       { k: 'hoa', l: 'HOA', t: 'sel', o: YN }] },
     { id: 'mk', bg: '#FFF6F6', bd: '#F2C9C9', title: 'Marketing & sign', sub: g('signneeded') === 'Yes' ? 'Sign needed' : '', fields: [
       { k: 'signneeded', l: 'Sign needed', t: 'sel', o: YN }, { k: 'signup', l: 'Sign up', t: 'date' }, { k: 'signdown', l: 'Sign down', t: 'date' }, { calc: 'Days sign up', v: g('signup') ? String(Math.max(0, dd(g('signup'), g('signdown') || today()))) + (g('signdown') ? '' : ' (still up)') : DASH },
-      { k: 'signvendor', l: 'Sign vendor', t: 'acct', o: ['Sign vendor'] }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text', span: 2 }] },
+      { k: 'signvendor', l: 'Sign vendor', t: 'acct', o: ['Sign vendor'] }, { k: 'signname', l: 'Name on “For Sale” sign', t: 'text' }, { k: 'signagent', l: 'Agent for sign', t: 'cont', o: ['Agent'] }] },
     { id: 'hoa', bg: '#FFF6F6', bd: '#F2C9C9', title: 'HOA', sub: g('hoamonthly') ? money(n(g('hoamonthly'))) + ' / month' : '', fields: [
       { k: 'hoa', l: 'HOA', t: 'sel', o: YN }, { k: 'hoaname', l: 'HOA name', t: 'acct', o: ['HOA'] }, { k: 'hoamgmt', l: 'HOA management', t: 'acct', o: ['HOA management'] }, { k: 'hoacontact', l: 'HOA contact', t: 'cont', o: ['HOA contact'] },
       { calc: 'Contact phone', v: ct(g('hoacontact'))?.phone || DASH }, { k: 'hoamonthly', l: 'HOA monthly', t: 'money' }, { calc: 'HOA annual', v: g('hoamonthly') ? money(n(g('hoamonthly')) * 12) : DASH }, { k: 'hoanotes', l: 'HOA notes', t: 'text', span: 2 }] },
@@ -180,12 +185,11 @@ export default function ListingPage() {
   const savePrice = async () => { if (!np?.d || !n(np.p)) { setErr('Enter a date and a price.'); return; } await run(supabase.from('listing_prices').insert({ listing_id: l.id, price: n(np.p), effective_date: np.d })); setNp(null); };
   const saveOffer = async () => {
     if (!no?.name.trim() || !n(no.amount)) { setErr('Enter an offer name and an amount.'); return; }
-    const { data, error } = await supabase.from('listing_offers').insert({ listing_id: l.id, buyer_name: no.name.trim(), buyer_agent_contact_id: no.agent || null, offer_date: no.date || today(), amount: n(no.amount), seller_credit: n(no.credit), emd: n(no.emd), loan_type: no.loan || null, escrow_days: no.days ? Math.round(n(no.days)) : null, data: { name: no.name.trim() } }).select('id').single();
+    const { data, error } = await supabase.from('listing_offers').insert({ listing_id: l.id, buyer_name: no.name.trim(), buyer_agent_contact_id: null, offer_date: no.date || today(), amount: n(no.amount), seller_credit: n(no.credit), emd: n(no.emd), loan_type: no.loan || null, escrow_days: no.days ? Math.round(n(no.days)) : null, data: { name: no.name.trim(), ...(no.agent.trim() ? { agName: no.agent.trim() } : {}) } }).select('id').single();
     if (error) { setErr(error.message); return; }
     setNo(null); setErr(''); nav(`/listings/${l.id}/offers/${(data as { id: string }).id}`);
   };
   const newOffer = () => setNo({ name: '', date: today(), amount: '', credit: '', emd: '', loan: '', days: '30', agent: '' });
-  const agentList = cts.filter((c) => c.kinds.includes('Agent') || c.kinds.includes('Outside agent')); const agents = agentList.length ? agentList : cts;
 
   const renderField = (f: Fd, i: number) => {
     if ('gap' in f) return <div key={i} style={{ gridColumn: '1 / -1', height: f.gap }} />;
@@ -205,13 +209,17 @@ export default function ListingPage() {
     if (edit !== openId) { // read-only view
       let show: string = val;
       if (f.t === 'date') show = val ? fmtDate(val) : ''; else if (f.t === 'money') show = val ? money(n(val)) : ''; else if (f.t === 'pct') show = val ? val + '%' : ''; else if (f.unit && val) show = val + ' ' + f.unit;
-      else if (f.t === 'cont') show = ct(val)?.name ?? ''; else if (f.t === 'acct') show = ac(val)?.name ?? '';
+      else if (f.t === 'mdy') show = mdyText(val); else if (f.t === 'cont') show = ct(val)?.name ?? ''; else if (f.t === 'acct') show = ac(val)?.name ?? '';
       if (inl) return <div key={i} style={rowSt}><span className="hint">{f.l}</span><span style={rt}>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}</span></div>;
       return <div key={i} style={span}><div className="hint">{f.l}</div>{show ? <b style={{ overflowWrap: 'anywhere' }}>{show}</b> : <span className="hint">—</span>}{fromOffer(f.k) && show && <span className="hint"> · {f.k === 'agent' ? 'default from Section 7' : 'from accepted offer'}</span>}</div>;
     }
     const set = (x: string) => setDraft({ ...draft, [f.k]: x });
     let inp: React.ReactNode;
-    if (f.t === 'sel') inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="" />{f.o!.map((x) => <option key={x}>{x}</option>)}</select>;
+    if (f.t === 'mdy') { const [yy, mm, dd2] = (val || '||').split('|'); const put = (a: string, b: string, c: string) => set(a || b || c ? `${a}|${b}|${c}` : ''); const yr = new Date().getFullYear();
+      inp = <span className="row" style={{ gap: 4, flexWrap: 'nowrap' }}><select aria-label="Month" value={mm} onChange={(e) => put(yy, e.target.value, dd2)}><option value="">Month</option>{MONTHS.map((x, k) => <option key={x} value={String(k + 1)}>{x}</option>)}</select>
+        <select aria-label="Day" value={dd2} onChange={(e) => put(yy, mm, e.target.value)}><option value="">Day</option>{Array.from({ length: 31 }, (_, k) => <option key={k} value={String(k + 1)}>{k + 1}</option>)}</select>
+        <select aria-label="Year" value={yy} onChange={(e) => put(e.target.value, mm, dd2)}><option value="">Year</option>{Array.from({ length: 8 }, (_, k) => <option key={k} value={String(yr - k)}>{yr - k}</option>)}</select></span>; }
+    else if (f.t === 'sel') inp = <select value={val} onChange={(e) => set(e.target.value)}><option value="" />{f.o!.map((x) => <option key={x}>{x}</option>)}</select>;
     else if (f.t === 'cont') inp = <CrmSelect kind="contact" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
     else if (f.t === 'acct') inp = <CrmSelect kind="account" tags={f.o} value={val} onChange={(x) => set(x)} onCreated={() => void load()} />;
     else if (f.k === 'expdate') inp = <span className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><select title="Add days to the list date (today if there is no list date)" style={{ width: 78 }} value="" onChange={(e) => { if (e.target.value) set(addDays(g('listdate') || today(), Number(e.target.value))); }}><option value="">+ days</option>{[30, 60, 90, 120].map((d) => <option key={d} value={d}>+ {d}</option>)}</select><input type="date" value={val} onChange={(e) => set(e.target.value)} /></span>;
@@ -226,7 +234,7 @@ export default function ListingPage() {
     <div className="stack" style={{ gap: 6 }}>
       <div className="row"><b>Offers on this listing</b><span className="hint">{offers.length ? `High ${money(high)}` : ''}{acc ? ` · Accepted: ${acc.buyer_name}` : ' · None accepted'}</span></div>
       <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>% list</th><th>Concessions</th><th>Net offer</th><th>Loan</th><th>Buyer agent</th><th>Status</th></tr></thead><tbody>
-        {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link></td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{cur ? pct(o.amount / cur * 100) : DASH}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td>{ct(o.buyer_agent_contact_id ?? '')?.name ?? DASH}</td><td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td></tr>)}
+        {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link></td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{cur ? pct(o.amount / cur * 100) : DASH}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td>{o.data?.agName || ct(o.buyer_agent_contact_id ?? '')?.name || DASH}</td><td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td></tr>)}
         {!offers.length && <tr><td colSpan={9} className="hint">No offers yet.</td></tr>}</tbody></table></div>) };
   const OffersCard = (
     <div className="card pad stack">
@@ -243,13 +251,12 @@ export default function ListingPage() {
               <label>Deposit (EMD)<input value={no.emd} onChange={(e) => setNo({ ...no, emd: e.target.value })} /></label>
               <label>Loan type<select value={no.loan} onChange={(e) => setNo({ ...no, loan: e.target.value })}><option value="" />{['Conventional', 'FHA', 'VA', 'Cash', 'Other'].map((x) => <option key={x}>{x}</option>)}</select></label>
               <label>Escrow days<input value={no.days} onChange={(e) => setNo({ ...no, days: e.target.value })} /></label></div>
-            <label>Buyer agent (from CRM)<div className="row"><select style={{ flex: 1 }} value={no.agent} onChange={(e) => setNo({ ...no, agent: e.target.value })}><option value="">— none —</option>{agents.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select><button className="btn" title="Add a new agent to the CRM" onClick={() => setQc(true)}>+</button></div></label>
+            <label>Buyer agent<input placeholder="Agent name (phone and email can be added on the offer)" value={no.agent} onChange={(e) => setNo({ ...no, agent: e.target.value })} /></label>
             {err && <p className="err">{err}</p>}
             <div className="row"><button className="btn pri" onClick={() => void saveOffer()}>Save and open offer</button><button className="btn" onClick={() => setNo(null)}>Cancel</button></div></div>
-          {qc && <QuickContact kinds={['Agent']} title="Add buyer agent to CRM" onClose={() => setQc(false)} onCreated={(c) => { setCts([...cts, { id: c.id, name: c.name, phone: c.phone, email: c.email, kinds: ['Agent'], account_id: null }]); setNo({ ...no, agent: c.id }); setQc(false); }} />}
         </div>}
         <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>% list</th><th>Concessions</th><th>Net offer</th><th>Loan</th><th>Buyer agent</th><th>Status</th><th /></tr></thead><tbody>
-          {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link>{o.escrow_days ? <div className="hint">{o.escrow_days}-day escrow</div> : null}</td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{cur ? pct(o.amount / cur * 100) : DASH}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td>{ct(o.buyer_agent_contact_id ?? '')?.name ?? DASH}</td>
+          {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link>{o.escrow_days ? <div className="hint">{o.escrow_days}-day escrow</div> : null}</td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{cur ? pct(o.amount / cur * 100) : DASH}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td>{o.data?.agName || ct(o.buyer_agent_contact_id ?? '')?.name || DASH}</td>
             <td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td>
             <td style={{ whiteSpace: 'nowrap' }}>{o.status === 'accepted' ? <button className="btn" onClick={() => void run(supabase.rpc('undo_accepted_offer', { p_offer: o.id }))}>Undo accept</button> : <select value="" onChange={(e) => { const v = e.target.value; if (v === 'accept') void run(supabase.rpc('accept_offer', { p_offer: o.id })); else if (v) void run(supabase.from('listing_offers').update({ status: v === 'counter' ? 'countered' : 'rejected' }).eq('id', o.id)); }}><option value="">Respond…</option><option value="counter">Counter</option><option value="accept">Accept</option><option value="reject">Reject</option></select>} <button className="btn" onClick={() => nav(`/listings/${l.id}/offers/${o.id}`)}>Open</button></td></tr>)}
           {!offers.length && <tr><td colSpan={10} className="hint">No offers yet. Use New offer when one comes in.</td></tr>}</tbody></table></>}

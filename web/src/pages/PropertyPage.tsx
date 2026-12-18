@@ -62,7 +62,7 @@ export default function PropertyPage() {
   const [err, setErr] = useState('');
   const [edit, setEdit] = useState(false);
   const [f, setF] = useState<Record<string, string>>({});
-  const nav = (useLocation().state ?? {}) as { from?: string; fromLabel?: string; opp?: string; section?: string };
+  const nav = (useLocation().state ?? {}) as { from?: string; fromLabel?: string; opp?: string; section?: string; edit?: boolean };
   const [sel, setSel] = useState(nav.opp ?? '');
   const [newOpp, setNewOpp] = useState(false);
   const [pop, setPop] = useState(false);
@@ -91,6 +91,8 @@ export default function PropertyPage() {
   useEffect(() => { void load(); }, [load]);
   // a mention that points at a section opens the property scrolled there; every property you open is remembered for the Recently viewed list on Today
   const scrolled = useRef(false);
+  const editedOnce = useRef(false);
+  useEffect(() => { if (p && nav.edit && !editedOnce.current) { editedOnce.current = true; startEdit(); } }, [p]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!p || !nav.section || scrolled.current) return; scrolled.current = true; setTimeout(() => document.getElementById(nav.section!)?.scrollIntoView({ behavior: 'smooth' }), 300); }, [p]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!p) return; try { const k = 'engage.recent', a = JSON.parse(localStorage.getItem(k) ?? '[]') as { id: string; a: string; t: number }[]; localStorage.setItem(k, JSON.stringify([{ id: p.id, a: `${p.street}, ${p.city}`, t: Date.now() }, ...a.filter((x) => x.id !== p.id)].slice(0, 15))); } catch { /* ignore */ } }, [p?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -131,6 +133,12 @@ export default function PropertyPage() {
   const shortLabel = (o: Opp) => o.label.length > 22 ? o.label.slice(0, 21) + '…' : o.label;
 
   const startEdit = () => { setF({ street: p.street, unit: p.unit ?? '', city: p.city, zip: p.zip ?? '', apn: p.apn ?? '', radar_id: p.radar_id ?? '', county: p.county ?? '', owner_name: p.owner_name ?? '', ...Object.fromEntries(INFO.map(([k]) => [k, d[k] ?? ''])) }); setEdit(true); };
+  // "Confirmed": someone walked the property and checked these characteristics against what title shows. Saved straight away with name and time.
+  async function confirmChars(on: boolean) {
+    const data = { ...(p!.data ?? {}), charOk: on ? '1' : '', charBy: on ? displayName(profile) : '', charAt: on ? new Date().toISOString() : '' };
+    const { error } = await supabase.from('properties').update({ data }).eq('id', p!.id);
+    setErr(error ? error.message : ''); void load();
+  }
   async function save() {
     const { street, unit, city, zip, apn, radar_id, county, owner_name, ...rest } = f;
     if (!street.trim() || !city.trim() || !county) { setErr('Street, city and county are required.'); return; }
@@ -251,7 +259,7 @@ export default function PropertyPage() {
 
 
       {/* SECTIONS 2 and 5: property profile (left) and valuation and bid (right) */}
-      <div className="sec" style={{ overflow: 'visible' }}><div className="split">
+      <div className="sec" id="sec2" style={{ overflow: 'visible' }}><div className="split">
         <div className="l">
           <div className="sech" style={{ borderRadius: '12px 0 0 0' }}><span className="no">2</span><b>Property profile</b><span style={{ flex: 1 }} />
             {!edit ? <button className="bt" onClick={startEdit}>Edit</button> : <><button className="bt" onClick={() => setEdit(false)}>Cancel</button><button className="bt pri" onClick={() => void save()}>Save</button></>}</div>
@@ -259,6 +267,7 @@ export default function PropertyPage() {
             {edit && <div style={{ fontSize: 13, fontWeight: 600 }}>{addr}</div>}
             {!edit ? <>
               <Photos propertyId={p.id} addr={addr} links={photoLinks.map((x) => ({ id: x.id, name: x.name, url: x.url }))} />
+              <label className="row" style={{ gap: 6, fontSize: 13 }} title="Check this once the characteristics were checked against the property. It shows as Confirmed on the listing."><input type="checkbox" checked={d.charOk === '1'} onChange={(e) => void confirmChars(e.target.checked)} /><b>Confirmed</b><span className="hint">{d.charOk === '1' && d.charBy ? `characteristics checked by ${d.charBy}${d.charAt ? ' · ' + new Date(d.charAt).toLocaleString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' }) : ''}` : 'check when the characteristics were verified at the property'}</span></label>
               <div style={{ display: 'flex', gap: 10 }}>{[['Built', d.built], ['Beds', d.beds], ['Baths', d.baths], ['Sq Ft', d.sqft], ['Lot Sq', d.lot], ['Parking', d.garage]].map(([l, v]) => <div key={l} className="tile"><span className="lbl">{l}</span><b>{dash(v)}</b></div>)}</div>
               <button className="link" style={{ textAlign: 'left', fontWeight: 600 }} onClick={() => setMoreInfo(!moreInfo)}>{moreInfo ? '▾' : '▸'} More property details <span className="hint" style={{ fontWeight: 400 }}>owner, APN, tax, transfer, legal</span></button>
               {moreInfo && <>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
+import { CLOSED_ST } from '../lib/offers';
 
 /** Section 6 "Rehab" and "Sales" tabs: a summary of this opportunity's rehab and listing, with a link to each page.
  *  Follows the Section 6 tabs in the Property Page V2 model. */
@@ -134,7 +135,7 @@ export function SalesTab({ opp }: { opp: OppLite }) {
       {!offers.length ? <div style={{ padding: 14, border: '1px dashed #CBD3E1', borderRadius: 10, color: '#667085', fontSize: 13 }}>No offers yet. Add the first offer when it comes in.</div> :
         <div style={{ overflowX: 'auto' }}><div style={{ minWidth: 1010 }}>
           <div className="lbl" style={{ display: 'grid', gridTemplateColumns: OG, gap: 8, padding: '0 14px 6px 18px' }}><span>Offer · buyer</span><span>Status</span><span style={{ textAlign: 'right' }}>Offer amount</span><span style={{ textAlign: 'right' }}>Concessions</span><span style={{ textAlign: 'right' }}>Net offer</span><span style={{ textAlign: 'right' }}>Earnest</span><span>Loan · escrow</span><span /></div>
-          {offers.map((o) => { const good = o.status === 'accepted', bad = o.status === 'rejected' || o.status === 'expired' || o.status === 'withdrawn';
+          {offers.map((o) => { const good = o.status === 'accepted', bad = CLOSED_ST.includes(o.status);
             return <div key={o.id} className="sub" style={{ borderLeft: '4px solid ' + (good ? '#12A150' : bad ? '#98A2B3' : '#F59E0B'), overflow: 'hidden', marginBottom: 6 }}>
               <div style={{ display: 'grid', gridTemplateColumns: OG, gap: 8, alignItems: 'center', padding: '10px 14px', fontWeight: 500 }}>
                 <span style={{ minWidth: 0 }}><b style={{ display: 'block', fontSize: 13 }}>{o.buyer_name}</b><span style={{ fontSize: 12, color: '#556070' }}>Offer {fd(o.offer_date)}</span></span>

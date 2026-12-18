@@ -3,13 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { fmtDate } from '../lib/dates';
 import { money } from '../lib/underwriting';
-import CrmSelect from '../components/CrmSelect';
-import { COUNTER_DAYS, RESPOND_DAYS, counters, offerClock, type Counter } from '../lib/offers';
+import { COUNTER_DAYS, OFFER_STATUS, RESPOND_DAYS, counters, offerClock, type Counter } from '../lib/offers';
 import { addDays } from '../lib/dealstages';
 import { localToday } from '../lib/dates';
 import { mdy } from '../lib/bids';
 
-const OS: [string, string][] = [['new', 'New Offer'], ['countered', 'Countered'], ['accepted', 'Accepted'], ['rejected', 'Rejected'], ['expired', 'Expired'], ['withdrawn', 'Withdrawn']];
+const OS = OFFER_STATUS;
 const LOANS = ['Conventional', 'FHA', 'VA', 'Cash', 'Other'];
 interface Offer { id: string; listing_id: string; buyer_name: string; buyer_agent_contact_id: string | null; offer_date: string; amount: number; seller_credit: number; emd: number; loan_type: string | null; escrow_days: number | null; status: string; created_at: string; updated_at: string; data: Record<string, string> }
 interface Ct { id: string; name: string; email: string | null; phone: string | null; kinds: string[]; account_id: string | null }
@@ -21,6 +20,7 @@ export default function OfferPage() {
   const { lid, id } = useParams(); const nav = useNavigate();
   const [o, setO] = useState<Offer | null>(null); const [addr, setAddr] = useState<{ pid: string; t: string } | null>(null);
   const [cts, setCts] = useState<Ct[]>([]); const [acs, setAcs] = useState<Ac[]>([]);
+  const [qs, setQs] = useState(''); const [qr, setQr] = useState<Ct[]>([]);
   const [edit, setEdit] = useState(false); const [v, setV] = useState<Record<string, string>>({}); const [err, setErr] = useState('');
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('listing_offers').select('*').eq('id', id!).maybeSingle();
@@ -34,19 +34,22 @@ export default function OfferPage() {
   useEffect(() => { void load(); }, [load]);
   if (!o) return <div className="card pad">{err || 'Loading…'}</div>;
 
-  const D = o.data ?? {};
+  const D = o.data ?? {}; const oldAg = cts.find((c) => c.id === o.buyer_agent_contact_id);
   const base: Record<string, string> = { name: D.name ?? o.buyer_name, date: o.offer_date, status: o.status, amount: String(o.amount), deposit: String(o.emd), down: D.down ?? '', concessions: String(o.seller_credit), escrow: o.escrow_days ? String(o.escrow_days) : '',
     buyer: D.buyer ?? '', buyerType: D.buyerType ?? '', preq: D.preq ?? '', loanType: o.loan_type ?? '', preqAmt: D.preqAmt ?? '', funds: D.funds ?? '', shown: D.shown ?? '', counterSent: D.counterSent ?? '', bcDate: D.bcDate ?? '', bcAmount: D.bcAmount ?? '',
-    agent: o.buyer_agent_contact_id ?? '', aphone2: D.aphone2 ?? '', aemail2: D.aemail2 ?? '', lender: D.lender ?? '', lagent: D.lagent ?? '', lphone: D.lphone ?? '', lemail: D.lemail ?? '', lnotes: D.lnotes ?? '', comments: D.comments ?? '' };
+    agent: o.buyer_agent_contact_id ?? '', agName: D.agName ?? oldAg?.name ?? '', agBrok: D.agBrok ?? acs.find((a) => a.id === oldAg?.account_id)?.name ?? '', agPhone: D.agPhone ?? oldAg?.phone ?? '', agEmail: D.agEmail ?? oldAg?.email ?? '',
+    lender: D.lender ?? '', lagent: D.lagent ?? '', lenCo: D.lenCo ?? acs.find((a) => a.id === D.lender)?.name ?? '', lenAgent: D.lenAgent ?? cts.find((c) => c.id === D.lagent)?.name ?? '', lphone: D.lphone ?? cts.find((c) => c.id === D.lagent)?.phone ?? acs.find((a) => a.id === D.lender)?.phone ?? '', lemail: D.lemail ?? cts.find((c) => c.id === D.lagent)?.email ?? acs.find((a) => a.id === D.lender)?.email ?? '', lnotes: D.lnotes ?? '', comments: D.comments ?? '' };
   const S = edit ? v : base;
   const net = n(S.amount) - n(S.concessions), financed = n(S.amount) - n(S.deposit) - n(S.down);
-  const ct = (cid: string) => cts.find((c) => c.id === cid), ac = (aid: string) => acs.find((a) => a.id === aid);
-  const agent = ct(S.agent), lagent = ct(S.lagent);
+  const ct = (cid: string) => cts.find((c) => c.id === cid);
+  const findContacts = async (t: string) => { setQs(t); if (t.trim().length < 2) { setQr([]); return; }
+    const { data } = await supabase.from('contacts').select('id,name,email,phone,kinds,account_id').ilike('name', `%${t.trim().replace(/[%,]/g, '')}%`).order('name').limit(8); setQr((data ?? []) as Ct[]); };
+  const pickAgent = (c: Ct) => { setV({ ...v, agent: c.id, agName: c.name, agPhone: c.phone ?? '', agEmail: c.email ?? '', agBrok: acs.find((a) => a.id === c.account_id)?.name ?? v.agBrok }); setQs(''); setQr([]); };
   const startEdit = () => { setV(base); setEdit(true); setErr(''); };
   const save = async () => {
     if (!v.name.trim() || !n(v.amount)) { setErr('Enter an offer name and an amount.'); return; }
     const { name, date, status, amount, deposit, concessions, escrow, loanType, agent: ag, ...rest } = v;
-    const row = { buyer_name: name.trim(), offer_date: date || o.offer_date, amount: n(amount), emd: n(deposit), seller_credit: n(concessions), escrow_days: escrow ? Math.round(n(escrow)) : null, loan_type: loanType || null, buyer_agent_contact_id: ag || null, data: { ...D, ...rest, name: name.trim() } };
+    const row = { buyer_name: name.trim(), offer_date: date || o.offer_date, amount: n(amount), emd: n(deposit), seller_credit: n(concessions), escrow_days: escrow ? Math.round(n(escrow)) : null, loan_type: loanType || null, buyer_agent_contact_id: ag && v.agName.trim() === ct(ag)?.name ? ag : null, data: { ...D, ...rest, name: name.trim() } };
     const r1 = await supabase.from('listing_offers').update(row).eq('id', o.id);
     if (r1.error) { setErr(r1.error.message); return; }
     if (status !== o.status && status !== 'accepted' && o.status !== 'accepted') await supabase.from('listing_offers').update({ status }).eq('id', o.id);
@@ -73,13 +76,14 @@ export default function OfferPage() {
             {c.sent && !c.recv && <button className="btn sm" onClick={() => chg(i, { recv: localToday() })}>Buyer responded</button>}
             <button className="btn sm" style={{ color: '#B42318' }} onClick={() => { if (window.confirm('Remove this counter?')) void setCs(cs.filter((_, j) => j !== i), true); }}>Remove</button></div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 8 }}>
-            <label>Our counter sent<input type="date" value={c.sent} onChange={(e) => chg(i, { sent: e.target.value })} /></label>
+            <label>Counter date<input type="date" value={c.sent} onChange={(e) => chg(i, { sent: e.target.value })} /></label>
             <label>Our counter amount<input inputMode="decimal" value={c.amt} placeholder="$" onChange={(e) => chg(i, { amt: e.target.value }, false)} onBlur={() => chg(i, {})} /></label>
             <label>Days for buyer to respond<select value={c.days ?? RESPOND_DAYS} onChange={(e) => chg(i, { days: Number(e.target.value) })}>{COUNTER_DAYS.map((d) => <option key={d} value={d}>{d} {d === 1 ? 'day' : 'days'}</option>)}</select></label>
             <label>Buyer response received<input type="date" value={c.recv} onChange={(e) => chg(i, { recv: e.target.value })} /></label>
-            <label>Buyer counter amount<input inputMode="decimal" value={c.bamt} placeholder="$" onChange={(e) => chg(i, { bamt: e.target.value }, false)} onBlur={() => chg(i, {})} /></label></div></div>; })}
-      {!cs.length && <span className="hint">No counters yet. Send one and choose how many days the buyer has to respond.</span>}
-      {!accepted && <div><button className="btn" onClick={sendCounter}>+ Send counter</button></div>}
+            <label>Buyer counter amount<input inputMode="decimal" value={c.bamt} placeholder="$" onChange={(e) => chg(i, { bamt: e.target.value }, false)} onBlur={() => chg(i, {})} /></label></div>
+          <label style={{ display: 'block', marginTop: 8 }}>Counter terms<textarea rows={3} style={{ width: '100%' }} placeholder="Type the terms of this counter: price, credits, dates, contingencies…" value={c.terms ?? ''} onChange={(e) => chg(i, { terms: e.target.value }, false)} onBlur={() => chg(i, {})} /></label></div>; })}
+      {!cs.length && <span className="hint">No counters yet. Use Add counter, type the terms and choose how many days the buyer has to respond.</span>}
+      {!accepted && <div><button className="btn" onClick={sendCounter}>+ Add counter</button></div>}
     </div>);
   const act = async (p: PromiseLike<{ error: { message: string } | null }>) => { const { error } = await p; setErr(error?.message ?? ''); await load(); };
   const clone = async () => {
@@ -99,9 +103,6 @@ export default function OfferPage() {
     else body = <input type={t === 'date' ? 'date' : t === 'email' ? 'email' : t === 'tel' ? 'tel' : 'text'} value={S[k] ?? ''} onChange={(e) => setV({ ...v, [k]: e.target.value })} />;
     return <div key={k} style={{ display: 'grid', gridTemplateColumns: '170px 1fr', gap: 10, padding: '7px 0', borderBottom: '1px solid #E7EBF3', alignItems: 'start' }}><span className="hint" style={{ paddingTop: 4 }}>{label}</span><div style={{ minHeight: 26, paddingTop: 3 }}>{body || <span className="hint">—</span>}{extra && <span className="hint"> {extra}</span>}</div></div>;
   };
-  const pick = (k: string, label: string, kind: 'contact' | 'account', tags: string[]) => { const nm = (kind === 'contact' ? cts : acs).find((x) => x.id === S[k])?.name; return <div key={k} style={{ display: 'grid', gridTemplateColumns: '170px 1fr', gap: 10, padding: '7px 0', borderBottom: '1px solid #E7EBF3', alignItems: 'start' }}><span className="hint" style={{ paddingTop: 4 }}>{label}</span>
-    <div style={{ paddingTop: 3 }}>{edit ? <CrmSelect kind={kind} tags={tags} value={S[k] ?? ''} onChange={(x) => setV({ ...v, [k]: x })} onCreated={() => void load()} /> : (nm ?? <span className="hint">—</span>)}</div></div>; };
-  const calcRow = (label: string, val: string | null | undefined) => <div key={label} style={{ display: 'grid', gridTemplateColumns: '170px 1fr', gap: 10, padding: '7px 0', borderBottom: '1px solid #E7EBF3' }}><span className="hint">{label}</span><span>{val || <span className="hint">—</span>} {val && <span className="hint">from CRM</span>}</span></div>;
   const sec = (t: string, rows: React.ReactNode) => <div className="card pad" style={{ marginBottom: 0 }}><div className="hint" style={{ letterSpacing: '.06em', textTransform: 'uppercase', fontWeight: 700, borderBottom: '2px solid #E7EBF3', paddingBottom: 6, marginBottom: 6 }}>{t}</div>{rows}</div>;
   const kpi = (l: string, val: string, cls = '') => <div className="card pad" style={{ background: cls === 'g' ? '#E3F6EC' : cls === 'r' ? '#FDE8E6' : undefined }}><div className="hint" style={{ textTransform: 'uppercase', fontSize: 11 }}>{l}</div><b style={{ fontSize: 21 }}>{val}</b>{l === 'Net offer' && <div className="hint">after seller concessions</div>}</div>;
 
@@ -117,15 +118,16 @@ export default function OfferPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 12 }}>
         {kpi('Offer amount', money(n(S.amount)))}{kpi('Seller concessions', money(n(S.concessions)), 'r')}{kpi('Net offer', money(net), 'g')}{kpi('Earnest money', money(n(S.deposit)))}{kpi('Loan type', S.loanType || '—')}{kpi('Escrow period', S.escrow ? S.escrow + ' days' : '—')}</div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
-        {sec('Offer terms', <>{field(['name', 'Offer name', 'text'])}{field(['date', 'Offer date', 'date'])}{field(['status', 'Offer status', 'sel'])}{field(['amount', 'Offer amount', 'money'])}{field(['deposit', 'Deposit / earnest money', 'money'])}{field(['down', 'Down payment', 'money'])}{field(['financed', 'Amount financed', 'calc'])}{field(['concessions', 'Seller concessions', 'money'])}{field(['net', 'Net offer', 'calc'])}{field(['escrow', 'Escrow period (days)', 'text'])}</>)}
+        {sec('Offer terms', <>{field(['name', 'Offer name', 'text'])}{field(['date', 'Offer date', 'date'])}{field(['status', 'Offer status', 'sel'])}{field(['amount', 'Offer amount', 'money'])}{field(['deposit', 'Deposit / earnest money', 'money'])}{field(['down', 'Down payment', 'money'])}{field(['financed', 'Amount financed', 'calc'])}{field(['concessions', 'Seller concessions', 'money'])}{field(['net', 'Net offer', 'calc'])}{field(['escrow', 'Escrow period (days)', 'text'])}{field(['shown', 'Date shown', 'date'])}</>)}
         <div className="stack">
           {sec('Buyer & financing', <>{field(['buyer', 'Buyer name', 'text'])}{field(['buyerType', 'Buyer type', 'sel', ['Owner Occupied', 'Investor', 'Second Home']])}{field(['preq', 'Prequalified', 'sel', ['PreQualled', 'Pre-Approved', 'Cash', 'None']])}{field(['loanType', 'Loan type', 'sel', LOANS])}{field(['preqAmt', 'Prequalified amount', 'money'])}{field(['funds', 'Funds verified', 'sel', ['Yes', 'No']])}</>)}
-          {sec('Property & deal dates', <><div style={{ display: 'grid', gridTemplateColumns: '170px 1fr', gap: 10, padding: '7px 0', borderBottom: '1px solid #E7EBF3' }}><span className="hint">Property</span>{addr ? <Link to={`/properties/${addr.pid}`}>{addr.t}</Link> : '—'}</div>{field(['shown', 'Date shown', 'date'])}</>)}
           {sec('Counter offers', counterLog)}
         </div></div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
-        {sec('Buyer agent', <>{pick('agent', 'Buyer agent', 'contact', ['Agent', 'Outside agent'])}{calcRow('Agent phone', agent?.phone)}{calcRow('Agent email', agent?.email)}{field(['aphone2', 'Agent phone 2', 'tel'])}{field(['aemail2', 'Agent email 2', 'email'])}</>)}
-        {sec('Lender', <>{pick('lender', 'Lender', 'account', ['Lender'])}{pick('lagent', 'Lending agent', 'contact', ['Lending agent'])}{calcRow('Lender phone', lagent?.phone ?? ac(S.lender)?.phone)}{calcRow('Lender email', lagent?.email ?? ac(S.lender)?.email)}<div style={{ paddingTop: 8 }}><div className="hint">Lender notes <span>(who to contact at the office, when they are not in the CRM)</span></div>{edit ? <textarea rows={3} style={{ width: '100%' }} value={S.lnotes} onChange={(e) => setV({ ...v, lnotes: e.target.value })} /> : <div style={{ whiteSpace: 'pre-wrap', minHeight: 24 }}>{S.lnotes || <span className="hint">—</span>}</div>}</div></>)}
+        {sec('Buyer agent', <>{edit && <div style={{ padding: '4px 0 8px' }}><input placeholder="Search the CRM to fill in an agent (optional), or just type below" value={qs} onChange={(e) => void findContacts(e.target.value)} style={{ width: '100%' }} />
+          {qr.map((c) => <div key={c.id} style={{ padding: '5px 8px', cursor: 'pointer', borderBottom: '1px solid #E7EBF3' }} onClick={() => pickAgent(c)}><b>{c.name}</b> <span className="hint">{[acs.find((a) => a.id === c.account_id)?.name, c.phone, c.email].filter(Boolean).join(' · ')}</span></div>)}</div>}
+          {field(['agName', 'Agent name', 'text'])}{field(['agBrok', 'Brokerage', 'text'])}{field(['agPhone', 'Agent phone', 'tel'])}{field(['agEmail', 'Agent email', 'email'])}</>)}
+        {sec('Lender', <>{field(['lenCo', 'Lender', 'text'])}{field(['lenAgent', 'Lending agent', 'text'])}{field(['lphone', 'Lender phone', 'tel'])}{field(['lemail', 'Lender email', 'email'])}<div style={{ paddingTop: 8 }}><div className="hint">Lender notes <span>(who to contact at the office, when they are not in the CRM)</span></div>{edit ? <textarea rows={3} style={{ width: '100%' }} value={S.lnotes} onChange={(e) => setV({ ...v, lnotes: e.target.value })} /> : <div style={{ whiteSpace: 'pre-wrap', minHeight: 24 }}>{S.lnotes || <span className="hint">—</span>}</div>}</div></>)}
       </div>
       <div className="card pad" style={{ background: '#FFF7E6', borderColor: '#F3C77D' }}><b>Offer comments &amp; notes</b> <span className="hint">running notes, add as many as needed</span>
         {edit ? <textarea rows={8} value={S.comments} onChange={(e) => setV({ ...v, comments: e.target.value })} style={{ width: '100%', marginTop: 8 }} /> : <div style={{ whiteSpace: 'pre-wrap', marginTop: 6, minHeight: 60 }}>{S.comments || <span className="hint">None</span>}</div>}</div>
