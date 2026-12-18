@@ -19,7 +19,8 @@ export default function NtsCard({ oppId, data, canEdit, onSaved }: { oppId: stri
   const set = (k: keyof Fc, v: string) => setF({ ...f, [k]: v });
   const m = (v?: string) => { const n = Number(String(v ?? '').replace(/[^0-9.]/g, '')); return n ? '$' + Math.round(n).toLocaleString('en-US') : '—'; };
   return (
-    <div className="sec"><div className="sech"><b>Foreclosure details (trustee sale)</b><span className="grow" />
+    <div className="sec"><div className="sech" style={{ padding: '7px 14px', flexWrap: 'wrap' }}><span className="no">3</span><b>Foreclosure details</b>
+      {([['Sale date', mdy(orig.saleDate)], ['Time', orig.saleTime ? tm(orig.saleTime) : ''], ['Place', orig.place], ['Loan position', orig.loanPos], ['Opening bid', orig.openBid ? m(orig.openBid) : '']] as [string, string | undefined][]).map(([k, v]) => <span key={k} style={{ fontSize: 12 }}><span className="k">{k}:</span> <b>{v || '—'}</b></span>)}<span className="grow" style={{ flex: 1 }} />
       {canEdit && !edit && <button className="btn sm" onClick={() => setEdit(true)}>Edit</button>}
       {edit && <><button className="btn sm pri" onClick={() => void save()}>Save</button><button className="btn sm" onClick={() => { setF(orig); setEdit(false); }}>Cancel</button></>}
       <button className="btn sm" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button></div>
@@ -33,7 +34,6 @@ export default function NtsCard({ oppId, data, canEdit, onSaved }: { oppId: stri
           {MONEY.map(([k, l]) => <label key={k}>{l}{edit ? <input inputMode="decimal" value={(f[k] as string) ?? ''} onChange={(e) => set(k, e.target.value.replace(/[^0-9.]/g, ''))} /> : <b>{m(f[k] as string)}</b>}</label>)}
           {f.openBidDate && <label>Open bid received<b>{mdy(f.openBidDate)}</b></label>}
         </div>
-        <span className="hint">Min bid is the foreclosing loan amount. The open bid is the published bid, often posted the day of the sale. Senior liens, back taxes and other liens are added to the cost in the Bid To number on the Auctions list.</span>
         <div className="stack" style={{ gap: 6 }}><b>Trust deeds ({(f.tds ?? []).length} of 5)</b>
           <div style={{ display: 'grid', gridTemplateColumns: '70px 40px 140px 150px auto', gap: 8, alignItems: 'center' }}>
             {(f.tds ?? []).length > 0 && <>{['Pos', 'P', 'Amount', 'Recorded', ''].map((h) => <span key={h} className="hint"><b>{h}</b></span>)}</>}

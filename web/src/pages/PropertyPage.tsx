@@ -367,11 +367,11 @@ export default function PropertyPage() {
       {finOpen && cur && <CostsFinancing oppId={cur.id} label={cur.label} isNts={isNts} prop={d as Record<string, unknown>} opp={oppD} onClose={() => setFinOpen(false)} onSaved={() => void load()} />}
       {/* SECTION 3: opportunity and contacts */}
       <div id="sec3" />
-      {cur ? <OppSection o={cur} contacts={ocs.filter((c) => c.opportunity_id === cur.id)} lost={lost} owner={people[(cur as unknown as { owner_id: string }).owner_id] ?? ''}
+      {cur && cur.type === 'nts' ? <NtsCard oppId={cur.id} data={cur.data as Record<string, unknown> | null} canEdit onSaved={() => void load()} />
+        : cur ? <OppSection o={cur} contacts={ocs.filter((c) => c.opportunity_id === cur.id)} lost={lost} owner={people[(cur as unknown as { owner_id: string }).owner_id] ?? ''}
           onLost={(r) => op(() => supabase.rpc('mark_lost', { p_opportunity: cur.id, p_reason: r }))}
 reload={() => void load()} />
         : <div className="sec"><div className="sech"><span className="no">3</span><b>Opportunity &amp; contacts</b></div><div className="sbody"><span className="hint">No opportunities on this property yet. Use + New opportunity.</span></div></div>}
-      {cur && cur.type === 'nts' && <NtsCard oppId={cur.id} data={cur.data as Record<string, unknown> | null} canEdit onSaved={() => void load()} />}
 
       {/* SECTION 4: title data (property) and deeds, insurance, utilities, HOA (this opportunity) */}
       <TitleData title={(p.data as unknown as { title?: TitleInfo }).title} dd={cur?.data?.dd} ddLabel={cur?.label ?? 'No opportunity'}

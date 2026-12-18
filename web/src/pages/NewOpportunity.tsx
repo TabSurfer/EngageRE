@@ -108,13 +108,13 @@ export default function NewOpportunity() {
     if (a && !acct) setAcct(a.id);
   };
   const needConfirm = open.length > 0 && !confirmed;
-  const refNeeded = lead === 'Referral';
+  const refNeeded = lead === 'Referral' && !T?.nts;
 
   async function create() {
     const errs: string[] = [];
     if (!pick) errs.push('Select a property first.');
     if (!type) errs.push('Choose an offer type.');
-    if (type && !lead) errs.push('Choose a lead source.');
+    if (type && !lead && !T?.nts) errs.push('Choose a lead source.');
     if (type && !T.nts && !ct.name.trim()) errs.push('Enter the contact name.');
     if (T?.nts && !x.saleDate) errs.push('Enter the sale date.');
     if (extra.some((r) => !r.name.trim())) errs.push('Each additional contact needs a name, or remove the row.');
@@ -126,7 +126,7 @@ export default function NewOpportunity() {
     const details: Record<string, string> = {};
     Object.entries(x).forEach(([k, v]) => { if (v.trim()) details[k] = v.trim(); });
     const { data: opp, error } = await supabase.from('opportunities').insert({
-      property_id: pick!.id, type: T.db, label, lead_source: lead, source_detail: leadD.trim() || null, property_situation: sit || null,
+      property_id: pick!.id, type: T.db, label, lead_source: T.nts ? T.lead : lead, source_detail: T.nts ? null : leadD.trim() || null, property_situation: T.nts ? null : sit || null,
       deal_details: T.nts ? {} : details, ...(T.nts ? { data: { fc: ntsFc(x) } } : dealStart(askP, dep) ? { data: dealStart(askP, dep) } : {}), referrer_name: refNeeded && ref.name.trim() ? ref.name.trim() : null, referral_fee: refNeeded && ref.fee.trim() ? Number(ref.fee.replace(/[^0-9.]/g, '')) || null : null
     }).select('id').single();
     if (error || !opp) { setBusy(false); setErr(error?.message ?? 'Could not create the opportunity.'); return; }
@@ -184,19 +184,19 @@ export default function NewOpportunity() {
           <b>2 · Offer type</b>
           <div className="form5">
             <label>Offer type<select value={type} onChange={(e) => onType(e.target.value)}><option value="">Select an offer type</option>{Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}</select></label>
-            <label>Lead source<select value={lead} onChange={(e) => setLead(e.target.value)}><option value="">Select a lead source</option>{leads.map((l) => <option key={l}>{l}</option>)}</select></label>
-            <label>Source detail<input placeholder="Campaign, MLS #, who referred it" value={leadD} onChange={(e) => setLeadD(e.target.value)} /></label>
-            <label>Property situation<select value={sit} onChange={(e) => setSit(e.target.value)}><option value="">Standard sale</option>{SITUATIONS.map((s) => <option key={s}>{s}</option>)}</select></label>
+            {!T?.nts && <label>Lead source<select value={lead} onChange={(e) => setLead(e.target.value)}><option value="">Select a lead source</option>{leads.map((l) => <option key={l}>{l}</option>)}</select></label>}
+            {!T?.nts && <label>Source detail<input placeholder="Campaign, MLS #, who referred it" value={leadD} onChange={(e) => setLeadD(e.target.value)} /></label>}
+            {!T?.nts && <label>Property situation<select value={sit} onChange={(e) => setSit(e.target.value)}><option value="">Standard sale</option>{SITUATIONS.map((s) => <option key={s}>{s}</option>)}</select></label>}
             <label>Opportunity owner<input readOnly value={displayName(profile)} /></label>
             <label>Starting stage<input readOnly value="Comp-ARV" /></label>
           </div>
         </div>
 
         <div className="card pad stack">
-          <b>3 · {T ? T.contactTitle : 'Opportunity contacts'}</b>
+          <b>3 · {T ? (T.nts ? 'Foreclosure details' : T.contactTitle) : 'Opportunity contacts'}</b>
           {!T && <span className="hint">Choose an offer type above to see its contact fields.</span>}
           {T && (<>
-            <div className="form5">
+            {!T.nts && <><div className="form5">
               <label>Account<CrmSelect kind="account" value={acct} onChange={(id, n) => { setAcct(id); setCcId(''); if (id) setCt({ ...ct, company: n ?? '' }); }} onCreated={() => void loadCrm()} /></label>
               <label>Contact from CRM<CrmSelect kind="contact" value={ccId} onChange={(id) => { if (!id) { setCcId(''); return; } void loadCrm().then((lists) => pickCrm(id, lists)); }} onCreated={() => void loadCrm()} /></label>
             </div>
@@ -206,7 +206,8 @@ export default function NewOpportunity() {
               <label>Phone<input value={ct.phone} onChange={(e) => setCt({ ...ct, phone: e.target.value })} /></label>
               <label>Email<input value={ct.email} onChange={(e) => setCt({ ...ct, email: e.target.value })} /></label>
             </div>
-            <b className="hint">{T.label} details</b>
+            </>}
+            {!T.nts && <b className="hint">{T.label} details</b>}
             <div className="form5">
               {!T.nts && <><label>Asking price<input placeholder="$" value={askP} onChange={(e) => setAskP(e.target.value)} /></label><label>Deposit amount required<input placeholder="$" value={dep} onChange={(e) => setDep(e.target.value)} /></label></>}
               {T.fields.map(([k, l, kind, opts]) => <label key={k}>{l}{kind === 'sp' ? <SalePlaceSelect county={pick?.county} value={x[k] ?? ''} onChange={(v) => setX({ ...x, [k]: v })} /> : kind === 'd' ? <input type="date" value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} /> : kind === 'tm' ? <input type="time" value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} /> : kind === 's'
@@ -214,6 +215,7 @@ export default function NewOpportunity() {
                 : <input value={x[k] ?? ''} onChange={(e) => setX({ ...x, [k]: e.target.value })} />}</label>)}
               {refNeeded && <><label>Referrer name<input value={ref.name} onChange={(e) => setRef({ ...ref, name: e.target.value })} /></label><label>Referral fee<input value={ref.fee} onChange={(e) => setRef({ ...ref, fee: e.target.value })} /></label></>}
             </div>
+            {!T.nts && <>
             {(sit === 'REO / bank-owned' || sit === 'Probate / estate') && <div className="warn">{sit === 'REO / bank-owned' ? 'REO sales usually have a listing agent and an asset manager. Add the asset manager or REO agent below as an additional contact.' : 'Probate sales usually involve an executor or administrator and an attorney. Add them below as additional contacts.'}</div>}
             <div className="row"><b>Additional contacts</b><span className="hint">Each has a role.</span><span className="grow" /><button className="btn" onClick={() => setExtra(extra.concat({ role: 'Agent', name: '', company: '', phone: '', email: '' }))}>+ Add contact</button></div>
             {extra.map((r, i) => {
@@ -224,6 +226,7 @@ export default function NewOpportunity() {
                 <label>Phone<input value={r.phone} onChange={set('phone')} /></label><label>Email<input value={r.email} onChange={set('email')} /></label>
                 <label>&nbsp;<button className="btn" onClick={() => setExtra(extra.filter((_, j) => j !== i))}>Remove</button></label></div>);
             })}
+            </>}
           </>)}
         </div>
       </>)}
