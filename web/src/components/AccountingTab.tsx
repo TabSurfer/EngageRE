@@ -32,7 +32,7 @@ export default function AccountingTab({ oppId, propertyId, label }: { oppId: str
   const closed = !!file?.confirmed_at; const total = useMemo(() => lines.reduce((q, r) => q + r.amount, 0), [lines]);
   const dueN = parseFloat(due.replace(/[^0-9.\-]/g, '')) || 0;
   const catList = useMemo(() => { const s = new Set([...cats, ...lines.map((x) => x.category)]); if (!s.size) s.add('Other'); return [...s]; }, [cats, lines]);
-  const byCat = useMemo(() => catList.map((c) => ({ c, v: lines.filter((r) => r.category === c).reduce((q, r) => q + r.amount, 0), n: lines.filter((r) => r.category === c).length })).filter((x) => x.n > 0), [catList, lines]);
+  const byCat = useMemo(() => { const ORDER = ['Rehab', 'Eviction', 'Insurance', 'Utilities', 'Title / Deed', 'Taxes', 'Other']; const all = [...ORDER, ...catList.filter((c) => !ORDER.includes(c))]; return all.map((c) => ({ c, v: lines.filter((r) => r.category === c).reduce((q, r) => q + r.amount, 0), n: lines.filter((r) => r.category === c).length })).filter((x) => ORDER.includes(x.c) || x.n > 0); }, [catList, lines]);
   const qb = lines.filter((x) => x.source === 'quickbooks').length;
   let run = 0;
 
@@ -82,7 +82,7 @@ export default function AccountingTab({ oppId, propertyId, label }: { oppId: str
         <div className="kv g" style={{ flex: '1 1 0', minWidth: 0 }}><span className="lbl">{closed ? 'Confirmed final' : 'Estimated final'}</span><b style={{ fontSize: 16 }}>{m2(total + dueN)}</b></div>
         <label style={{ flex: 'none', display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }} title={closed ? 'Reopen this file' : 'Confirm and close this file'}><input type="checkbox" checked={closed} onChange={(e) => void confirm(e.target.checked)} style={{ width: 16, height: 16, margin: 0, accentColor: '#12A150' }} />
           <span style={{ whiteSpace: 'nowrap' }}><b style={{ display: 'block', fontSize: 12 }}>Confirmed</b>{closed && file?.confirmed_at && <span style={{ display: 'block', fontSize: 10.5, color: '#556070' }}>{names[file.confirmed_by ?? ''] ?? displayName(profile)} · {stamp(file.confirmed_at)}</span>}</span></label></div>
-      <div className="row wrap" style={{ gap: 6 }}>{byCat.map((x) => <div key={x.c} className="kv" style={{ minWidth: 100 }}><span className="lbl">{x.c}</span><b>{m2(x.v)}</b></div>)}{!byCat.length && <span className="hint">No lines yet.</span>}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${byCat.length}, minmax(0, 1fr))`, gap: 8 }}>{byCat.map((x) => <div key={x.c} className="kv" style={{ minWidth: 0, textAlign: 'center', alignItems: 'center' }}><span className="lbl">{x.c}</span><b style={{ fontWeight: 800, fontSize: 15 }}>{m2(x.v)}</b></div>)}</div>
       {err && <p className="err" style={{ margin: 0 }}>{err}</p>}{msg && <p className="hint" style={{ margin: 0, color: '#0B5A31' }}>{msg}</p>}
       <div style={{ border: '1px solid #E1E6F0', borderRadius: 10, background: '#fff', overflow: 'hidden' }}>
         <div className="row wrap" style={{ gap: '8px 12px', padding: '10px 14px', background: '#F8FAFD', borderBottom: '1px solid #E1E6F0' }}>
