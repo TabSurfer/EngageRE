@@ -17,7 +17,8 @@ const m = (n: number) => (Number.isFinite(n) ? money(n) : '—');
 
 // Section 7: the purchase (after Acquisition Escrow), investors, result and stage history. Saved in opportunities.data.trk;
 // price and date also go to the opportunity's purchase_price / purchase_date.
-export default function DealTracker({ label, outcome, price, date, county, ds, uw, shared, saved, investors, onSave }: {
+export default function DealTracker({ label, outcome, price, date, county, ds, uw, shared, saved, investors, onSave, soldDate, soldBy, onSold }: {
+  soldDate: string | null; soldBy: string; onSold: (t: Tracker, price: number | null, date: string | null, sold: string | null) => void;
   label: string; outcome: string; price: number | null; date: string | null; county: string; ds: DsData | undefined; uw: Partial<UwInputs> | undefined; shared: { val: string; rehab: string };
   saved: Partial<Tracker> | undefined; investors: string[]; onSave: (t: Tracker, price: number | null, date: string | null) => void;
 }) {
@@ -50,7 +51,7 @@ export default function DealTracker({ label, outcome, price, date, county, ds, u
   const held = days(date ?? '', t.saleDate);
   const inv = t.inv ?? ds?.inv ?? [];
   const invSum = inv.reduce((a, r) => a + num(r.p), 0);
-  const tag = t.resc ? ['RESCINDED', '#FEECEB', '#B42318'] : bought ? ['PURCHASED', '#E6F6EC', '#0B6B3A'] : outcome === 'lost' ? ['CLOSED', '#EEF1F6', '#344054'] : ['NOT PURCHASED', '#EEF1F6', '#344054'];
+  const tag = t.resc ? ['RESCINDED', '#FEECEB', '#B42318'] : soldDate ? ['SOLD', '#344054', '#fff'] : bought ? ['PURCHASED', '#E6F6EC', '#0B6B3A'] : outcome === 'lost' ? ['CLOSED', '#EEF1F6', '#344054'] : ['NOT PURCHASED', '#EEF1F6', '#344054'];
   const sp = (k: string) => (e: React.ChangeEvent<HTMLInputElement>) => setT({ ...t, pur: { ...t.pur, [k]: e.target.value } });
   const set = (k: 'sale' | 'saleDate' | 'sellOff') => (e: React.ChangeEvent<HTMLInputElement>) => setT({ ...t, [k]: e.target.value });
   const setH = (k: string, f: keyof HistRow, v: string) => setT({ ...t, hist: { ...t.hist, [k]: { ...({ co: '', start: '', end: '', status: 'Auto' } as HistRow), ...(t.hist[k] ?? {}), [f]: v } as HistRow } });
@@ -63,7 +64,7 @@ export default function DealTracker({ label, outcome, price, date, county, ds, u
   const cancel = () => { setT(mk()); setPp({ price: price ? String(price) : '', date: date ?? '' }); setEdit(false); };
   return (
     <div className="sec">
-      <div className="sech"><span className="no">7</span><b>Deal tracker</b><span className="tagx" style={{ background: tag[1], color: tag[2], fontSize: 12, padding: '4px 10px' }}>{tag[0]}</span><span className="tagx sh">{label}</span><span style={{ flex: 1 }} />
+      <div className="sech"><span className="no">7</span><b>Deal tracker</b><span className="tagx" style={{ background: tag[1], color: tag[2], fontSize: 12, padding: '4px 10px' }}>{tag[0]}</span>{soldDate && <><span style={{ fontSize: 12.5, color: '#344054' }}>since {fmtDate(soldDate)}</span><span title="Every stage completed: purchased and sold" style={{ display: 'inline-flex', alignItems: 'center', gap: 0 }}>{['#3B5BDB', '#C2410C', '#1D4ED8', '#15803D', '#7C3AED', '#475467'].map((c, k) => <span key={k} style={{ display: 'inline-flex', alignItems: 'center' }}>{k > 0 && <span style={{ width: 8, height: 2, background: '#B8C0CC' }} />}<span style={{ width: 9, height: 9, borderRadius: '50%', background: c, display: 'inline-block', outline: k === 5 ? '2px solid #CBD3E1' : 'none' }} /></span>)}</span></>}<span className="tagx sh">{label}</span><span style={{ flex: 1 }} />
         {bought && (!edit ? <>{!t.resc && <button className="bt" onClick={() => { const d = window.prompt('Purchase rescinded on (YYYY-MM-DD)', today()); if (d && /^\d{4}-\d{2}-\d{2}$/.test(d)) onSave({ ...t, resc: d }, price, date); }}>Rescinded</button>}</>
           : <><button className="bt" onClick={cancel}>Cancel</button><button className="bt pri" onClick={save}>Save</button></>)}</div>
       {!bought ? <div className="sbody"><span className="hint">The purchase section fills in after Acquisition Escrow, once this opportunity is marked purchased (click Purchased in the Stage bar in Section 1).</span></div> : <div className="sbody">
@@ -104,7 +105,9 @@ export default function DealTracker({ label, outcome, price, date, county, ds, u
           {inv.length > 0 && <tr><td><b>Total</b></td><td><b>{invSum}</b>{invSum !== 100 && <span className="err"> (should be 100)</span>}</td><td><b>{Number.isFinite(purchNet) ? money(Math.max(purchNet, 0) * invSum / 100) : '—'}</b></td><td /><td />{edit && <td />}</tr>}</tbody></table>
         {edit && <div><button className="bt" onClick={() => setT({ ...t, inv: [...inv, { n: '', p: '' }] })}>Add investor</button></div>}
 
-        <b style={{ fontSize: 13 }}>Result</b>
+        <div className="row" style={{ gap: 8 }}><b style={{ fontSize: 13 }}>Result</b><span className="grow" />
+          {bought && !soldDate && <button className="bt" disabled={!(num(t.sale) > 0 && t.saleDate)} title={num(t.sale) > 0 && t.saleDate ? 'Closes this opportunity as purchased and sold' : 'Enter the sale price and the sale date (COE) first'} onClick={() => { if (window.confirm(`Close ${label} as purchased and sold on ${fmtDate(t.saleDate)} for ${money(num(t.sale))}?`)) onSold(t, num(pp.price) || price, pp.date || date, t.saleDate); }}>Mark sold &amp; close</button>}
+          {soldDate && <><span className="hint">Sold {fmtDate(soldDate)}{soldBy ? ` · closed by ${soldBy}` : ''}</span><button className="link" onClick={() => { if (window.confirm('Reopen this opportunity as purchased, not sold?')) onSold(t, price, date, null); }}>Reopen</button></>}</div>
         {edit ? <div className="form5" style={{ gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }}>
           <label>Sale price<input className="in" value={t.sale} onChange={set('sale')} /></label>
           <label>Sale date (COE)<input className="in" type="date" value={t.saleDate} onChange={set('saleDate')} /></label>

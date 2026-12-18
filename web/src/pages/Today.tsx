@@ -12,7 +12,7 @@ import type { Msg } from '../components/Messages';
 type One<T> = T | T[] | null;
 const one = <T,>(x: One<T>): T | null => (Array.isArray(x) ? x[0] ?? null : x);
 interface Prop { id: string; street: string; city: string; flag: string }
-interface Opp { id: string; label: string; type: string; outcome: string; stage: string | null; owner_id: string | null; created_at: string; purchase_date: string | null; data: { stageAt?: string } | null; properties: Prop | null;
+interface Opp { id: string; label: string; type: string; outcome: string; stage: string | null; owner_id: string | null; created_at: string; purchase_date: string | null; sold_date?: string | null; data: { stageAt?: string } | null; properties: Prop | null;
   rehabs: One<{ id: string; start_date: string | null; orig_end_date: string | null; ext_end_date: string | null; actual_end_date: string | null }>; listings: One<{ id: string; status: string; est_coe: string | null; list_date: string | null }> }
 interface NoteR { id: string; body: string; pin: string; property_id: string; properties: { street: string; city: string } | null }
 interface Offer { id: string; buyer_name: string; amount: number; seller_credit: number; offer_date: string; listing_id: string; listings: { id: string; opportunities: { label: string; owner_id: string | null; properties: { street: string; city: string } | null } | null } | null }
@@ -34,7 +34,7 @@ export default function Today() {
   const [mine, setMine] = useState(true);
   const load = useCallback(async () => {
     const [o, n, f, t, m, s, p] = await Promise.all([
-      supabase.from('opportunities').select('id,label,type,outcome,stage,owner_id,created_at,purchase_date,data,properties(id,street,city,flag),rehabs(id,start_date,orig_end_date,ext_end_date,actual_end_date),listings(id,status,est_coe,list_date)').in('outcome', ['open', 'purchased', 'rental']),
+      supabase.from('opportunities').select('id,label,type,outcome,stage,owner_id,created_at,purchase_date,sold_date,data,properties(id,street,city,flag),rehabs(id,start_date,orig_end_date,ext_end_date,actual_end_date),listings(id,status,est_coe,list_date)').in('outcome', ['open', 'purchased', 'rental']),
       supabase.from('notes').select('id,body,pin,property_id,properties(street,city)').neq('pin', 'None').order('created_at', { ascending: false }).limit(50),
       supabase.from('listing_offers').select('id,buyer_name,amount,seller_credit,offer_date,listing_id,listings(id,opportunities(label,owner_id,properties(street,city)))').eq('status', 'new').order('offer_date', { ascending: false }),
       supabase.from('rehab_totals').select('rehab_id,approved,paid'),
@@ -52,7 +52,7 @@ export default function Today() {
   const mineO = (o: { owner_id: string | null }) => !mine || o.owner_id === me;
   const addr = (p: Prop | null) => (p ? `${p.street}, ${p.city}` : '');
 
-  const deals = useMemo(() => opps.filter((o) => o.properties && (o.outcome === 'purchased' || o.outcome === 'rental')).map((o) => {
+  const deals = useMemo(() => opps.filter((o) => o.properties && !o.sold_date && (o.outcome === 'purchased' || o.outcome === 'rental')).map((o) => {
     const r = one(o.rehabs), l = one(o.listings);
     const stage = l ? (l.status === 'closed' ? 'Sold' : l.status === 'pending' ? 'Escrow' : 'Listing') : 'Rehab';
     if (stage === 'Sold') return null;

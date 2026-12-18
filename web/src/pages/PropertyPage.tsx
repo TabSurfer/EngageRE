@@ -26,7 +26,7 @@ import { stageIndex, type DsData } from '../lib/dealstages';
 import '../property.css';
 
 interface Prop { flag: 'none' | 'green' | 'yellow' | 'red'; id: string; street: string; unit: string | null; city: string; state: string; zip: string | null; apn: string | null; radar_id: string | null; county: string | null; owner_name: string | null; critical_note: string | null; access_notes: string | null; updated_at?: string; data: Record<string, string> }
-interface Opp { data: { uw?: Partial<UwInputs>; askHist?: { d: string; p: string }[]; stageAt?: string; resp?: Record<string, string>; ds?: DsData; dd?: DdInfo; trk?: Partial<Tracker> } | null; id: string; label: string; type: string; outcome: string; stage: string; lost_reason: string | null; purchase_price: number | null; purchase_date: string | null; lead_source: string | null; source_detail: string | null; property_situation: string | null; deal_details: Record<string, string>; referrer_name: string | null; referral_fee: number | null; created_at: string }
+interface Opp { data: { uw?: Partial<UwInputs>; askHist?: { d: string; p: string }[]; stageAt?: string; resp?: Record<string, string>; ds?: DsData; dd?: DdInfo; trk?: Partial<Tracker> } | null; id: string; label: string; type: string; outcome: string; stage: string; lost_reason: string | null; purchase_price: number | null; purchase_date: string | null; sold_date?: string | null; sold_by?: string | null; lead_source: string | null; source_detail: string | null; property_situation: string | null; deal_details: Record<string, string>; referrer_name: string | null; referral_fee: number | null; created_at: string }
 interface OC { id: string; opportunity_id: string; role: string; name: string; company: string | null; phone: string | null; email: string | null; is_primary: boolean }
 
 const STAGES = ['Comp-ARV', 'Verbal Negotiation', 'Inspection', 'Offer Submitted', 'Acquisition Escrow'];
@@ -112,7 +112,7 @@ export default function PropertyPage() {
   // open NTS sales go soonest first (a sale already past comes first, it needs attention); everything else keeps its order
   const ntsKey = (o: Opp) => (o.type === 'nts' && o.outcome === 'open' ? fcOf(o.data as Record<string, unknown>).saleDate ?? '9999' : '');
   const vis = opps.filter((o) => !isArch(o)).map((o, i) => [o, i] as const).sort(([a, i], [b, j]) => { const x = ntsKey(a), y = ntsKey(b); return x && y && x !== y ? (x < y ? -1 : 1) : i - j; }).map(([o]) => o), arch = opps.filter(isArch);
-  const cur = opps.find((o) => o.id === sel) ?? vis.find((o) => o.outcome === 'purchased' || o.outcome === 'rental') ?? vis.find((o) => o.outcome === 'open') ?? vis[vis.length - 1] ?? opps[opps.length - 1] ?? null;
+  const cur = opps.find((o) => o.id === sel) ?? vis.find((o) => (o.outcome === 'purchased' || o.outcome === 'rental') && !o.sold_date) ?? vis.find((o) => o.outcome === 'open') ?? vis.find((o) => o.outcome === 'purchased' || o.outcome === 'rental') ?? vis[vis.length - 1] ?? opps[opps.length - 1] ?? null;
   const mine = (x: { opportunity_id?: string | null }) => !x.opportunity_id || x.opportunity_id === cur?.id;
   const notesO = notes.filter(mine), docsO = docs.filter(mine), drivesO = drives; // drive logs belong to the whole property
   const uwIn = { ...UW_DEFAULT, ...(cur?.data?.uw ?? {}) };
@@ -307,7 +307,7 @@ export default function PropertyPage() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="lbl">Comp notes{d.compBy ? ` · ${d.compBy}` : ''}{d.compDate ? ` · ${d.compDate}` : ''}{stampTxt(d) ? ` · entered by ${stampTxt(d)}` : ''}</span>
               <div style={{ height: 150, overflow: 'auto', padding: '10px 12px', fontSize: 13, lineHeight: 1.55, whiteSpace: 'pre-wrap', color: '#1F2937', border: '1px solid #CBD3E1', borderRadius: 10, background: '#fff' }}>{d.compNotes || <span className="hint">No comp notes yet. Use Edit to add them.</span>}</div></div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}><span className="lbl">Opportunities</span>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{opps.map((o) => <button key={o.id} className={'ochip' + (cur?.id === o.id ? ' on' : '')} onClick={() => setSel(o.id)}><b>{o.label}</b><span>{o.outcome === 'open' ? o.stage : o.outcome}</span></button>)}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{opps.map((o) => <button key={o.id} className={'ochip' + (cur?.id === o.id ? ' on' : '')} onClick={() => setSel(o.id)}><b>{o.label}</b><span>{o.outcome === 'open' ? o.stage : o.sold_date ? 'purchased & sold' : o.outcome}</span></button>)}
                 {!opps.length && <span className="hint">None yet. Use + Create Opportunity.</span>}</div></div>
             {cur && isNts && <BidToBar prop={d as Record<string, unknown>} opp={oppD} label={cur.label} canPick={cur.outcome === 'open'} onPick={(t) => void saveTier(t)} onCosts={() => setFinOpen(true)} />}
             {cur && !isNts && cur.outcome === 'open' && <div className="box">
@@ -346,7 +346,7 @@ export default function PropertyPage() {
       {/* OPPORTUNITIES: one container for the deal being worked, sections 3 to 7 */}
       <div className="sec" style={{ background: '#EEF2FA', borderColor: '#C9D5EE' }}>
         <div className="sech" style={{ background: '#E3EAF8' }}><b style={{ fontSize: 15 }}>Opportunities</b>
-          <div className="row wrap" style={{ gap: 6 }}>{vis.map((o) => { const k = o.outcome === 'open' ? 'act' : ['purchased', 'rental', 'third_party'].includes(o.outcome) ? 'won' : 'old'; return <button key={o.id} className={'ochip ' + k + (cur?.id === o.id ? ' on' : '')} title={`${o.label} · ${o.outcome === 'open' ? o.stage : STATUS_LABEL[o.outcome] ?? o.outcome}`} onClick={() => setSel(o.id)}>{tabName(o)}{vis.filter((x) => tabName(x) === tabName(o)).length > 1 && <small style={{ display: 'block', fontSize: 10.5, fontWeight: 500, opacity: .75, lineHeight: 1.1 }}>{new Date(o.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</small>}</button>; })}
+          <div className="row wrap" style={{ gap: 6 }}>{vis.map((o) => { const k = o.outcome === 'open' ? 'act' : ['purchased', 'rental', 'third_party'].includes(o.outcome) ? 'won' : 'old'; return <button key={o.id} className={'ochip ' + k + (cur?.id === o.id ? ' on' : '')} title={`${o.label} · ${o.outcome === 'open' ? o.stage : o.sold_date ? 'Purchased & sold' : STATUS_LABEL[o.outcome] ?? o.outcome}`} onClick={() => setSel(o.id)}>{tabName(o)}{o.sold_date && <small style={{ display: 'block', fontSize: 10.5, fontWeight: 700, color: '#13683A', lineHeight: 1.1 }}>Purchased &amp; sold</small>}{vis.filter((x) => tabName(x) === tabName(o)).length > 1 && <small style={{ display: 'block', fontSize: 10.5, fontWeight: 500, opacity: .75, lineHeight: 1.1 }}>{new Date(o.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: '2-digit' })}</small>}</button>; })}
             {arch.length > 0 && <select aria-label="Archived opportunities" value={cur && isArch(cur) ? cur.id : ''} onChange={(e) => e.target.value && setSel(e.target.value)} style={{ height: 38 }}><option value="">Archived ({arch.length}) ▾</option>{arch.map((o) => <option key={o.id} value={o.id}>{o.label} · {STATUS_LABEL[o.outcome] ?? o.outcome}</option>)}</select>}
             {cur && (cur.outcome === 'lost' || isArch(cur)) && <button className="bt" onClick={() => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), archived: !isArch(cur) } }).eq('id', cur.id))}>{isArch(cur) ? 'Unarchive' : 'Archive'}</button>}</div>
           <span style={{ flex: 1 }} /><button className="bt pri" onClick={() => setNewOpp(true)}>+ Create Opportunity</button></div>
@@ -410,7 +410,8 @@ reload={() => void load()} />
       </div>
 
       {/* SECTION 7: deal tracker */}
-      {cur && cur.outcome !== 'lost' && <DealTracker label={cur.label} outcome={cur.outcome} price={cur.purchase_price} date={cur.purchase_date} county={p.county ?? ''} investors={investors} ds={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} saved={cur.data?.trk}
+      {cur && cur.outcome !== 'lost' && <DealTracker label={cur.label} outcome={cur.outcome} price={cur.purchase_price} date={cur.purchase_date} county={p.county ?? ''} investors={investors} ds={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} saved={cur.data?.trk} soldDate={cur.sold_date ?? null} soldBy={cur.sold_by ?? ''}
+        onSold={(v, pr, dt, sold) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), trk: v }, purchase_price: pr, purchase_date: dt, sold_date: sold, sold_by: sold ? displayName(profile) : null }).eq('id', cur.id))}
         onSave={(v, pr, dt) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), trk: v }, ...(cur.outcome === 'purchased' || cur.outcome === 'rental' ? { purchase_price: pr, purchase_date: dt } : {}) }).eq('id', cur.id))} />}
 
           </> : <span className="hint">No opportunities yet. Use Create Opportunity to start one.</span>}
