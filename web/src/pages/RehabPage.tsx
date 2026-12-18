@@ -21,7 +21,7 @@ const SCOL: Record<Status, string> = { requested: '#F59E0B', complete: '#1D4ED8'
 interface Rehab { id: string; property_id: string; opportunity_id: string; manager_contact_id: string | null; crew_contact_id: string | null; start_date: string | null; orig_end_date: string | null; ext_end_date: string | null; actual_end_date: string | null; notes_for_listing_agent: string | null }
 interface Repair { id: string; code: string; description: string; vendor_contact_id: string | null; status: string; approved_amount: number; from_plan: boolean; ongoing: boolean; initial_request_date: string | null; notes: string | null; invoice_sent_at: string | null; pending: boolean; vendor_other: string | null; email_from: string | null; email_date: string | null; email_subject: string | null; email_file_url: string | null; email_folder_url: string | null }
 interface Adj { id: string; repair_id: string; amount: number; note: string | null; description: string | null; adj_date: string | null; adj_no: number }
-interface Pay { id: string; repair_id: string; amount: number; paid_date: string; note: string | null; description: string | null; pay_no: number }
+interface Pay { id: string; repair_id: string; amount: number; paid_date: string; note: string | null; description: string | null; pay_no: number; paid_at?: string | null; check_no?: string | null }
 interface Contact { id: string; name: string; kinds: string[] }
 const n = (v: unknown) => Number(v) || 0;
 const m2 = (v: number) => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -98,6 +98,8 @@ export default function RehabPage() {
   const vname = (x: Repair) => nm(x.vendor_contact_id) || x.vendor_other || '';
   const adjOf = (rid: string) => adjs.filter((a) => a.repair_id === rid), payOf = (rid: string) => pays.filter((a) => a.repair_id === rid);
   const adjSum = (x: Repair) => adjOf(x.id).reduce((a, b) => a + n(b.amount), 0);
+  // what accounting has done with a repair's payments: Paid with the date entered on the Accounting tab, Partly paid, or Awaiting payment once the invoice was sent
+  const payState = (x: Repair): [string, string] => { const ps = payOf(x.id); if (!ps.length) return x.status === 'complete_paid' ? ['Awaiting payment', '#B7791F'] : ['—', '#98A2B3']; const done = ps.filter((p) => p.paid_at); if (done.length === ps.length) return ['Paid ' + fd(done.map((p) => p.paid_at as string).sort().slice(-1)[0]), '#13683A']; return done.length ? ['Partly paid', '#B7791F'] : x.status === 'complete_paid' ? ['Awaiting payment', '#B7791F'] : ['—', '#98A2B3']; };
   const apr = (x: Repair) => n(x.approved_amount) + adjSum(x), paid = (x: Repair) => payOf(x.id).reduce((a, b) => a + n(b.amount), 0);
   const tA = reps.filter((x) => !x.pending).reduce((a, x) => a + apr(x), 0);
   const end = rh.ext_end_date ?? rh.orig_end_date;
@@ -281,7 +283,7 @@ export default function RehabPage() {
       {bidsOpen && !bids.length && <div className="hint">No bids yet. Use + Add bid for a quote you want to compare before it becomes a repair.</div>}
 
       <div className="head2" style={{ marginTop: 12 }}><h3 style={{ margin: 0, fontSize: 15 }}>Repairs in progress / Tasks</h3><span className="rtag bid">{reps.length}</span><button className="rbtn sm" onClick={() => setOpen(new Set(reps.map((x) => x.id)))}>View all</button><button className="rbtn sm" onClick={() => setOpen(new Set())}>Collapse all</button><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={openEmail}>+ Log vendor email</button><button className="rbtn pri sm" onClick={() => openRepair(null)}>+ New repair</button></div>
-      {reps.length > 0 && <div className="subh hd lbl"><span /><span>Repair</span><span>Description · vendor</span><span>Status</span><span className="num">Approved</span><span className="num">Paid</span><span className="num">Balance</span><span /></div>}
+      {reps.length > 0 && <div className="subh hd lbl"><span /><span>Repair</span><span>Description · vendor</span><span>Status</span><span>Paid</span><span className="num">Approved</span><span className="num">Paid</span><span className="num">Balance</span><span /></div>}
       {reps.map((x) => {
         const st = norm(x.status), ap = apr(x), pd = paid(x), b = Math.round((ap - pd) * 100) / 100, isOpen = open.has(x.id);
         return (<div key={x.id} id={'rr-' + x.id} className={'sub' + (isOpen ? ' op' : '')} style={{ ['--ac' as string]: SCOL[st] }}>
@@ -289,6 +291,7 @@ export default function RehabPage() {
             <span style={{ color: 'var(--mut)' }}>{isOpen ? '▾' : '▸'}</span><b>{x.code}</b>
             <span className="rd"><b>{x.description}</b><span className="k">{vname(x)}</span><Copy text={folder(x.code, x.description)} /></span>
             <span style={{ display: 'flex', alignItems: 'center', gap: 6 }} onClick={(e) => e.stopPropagation()}>{x.pending ? <><span className="rtag wait">Pending</span><button className="rbtn sm pri" title="Approve and open the payment form with the invoice amount filled in" onClick={() => void approvePending(x)}>Approve</button></> : <span className={'rtag ' + STAG[st]}>{RSL[st]}</span>}</span>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: payState(x)[1] }}>{payState(x)[0]}</span>
             <span className="num">{m2(ap)}</span><span className="num clr">{m2(pd)}</span>
             <span className={'num bl ' + (b < 0 ? 'over' : b > 0 ? 'due' : 'clr')}>{b < 0 ? '⚠ ' : ''}{m2(b)}</span>
             <span className="ra" onClick={(e) => e.stopPropagation()}><button className="rbtn sm" onClick={() => openRepair(x)}>✎ Edit</button><button className="rbtn sm dng" onClick={() => delRepair(x)}>Delete</button></span></div>
@@ -302,6 +305,7 @@ export default function RehabPage() {
               <div><span className="lbl">Initial request date</span><b>{fd(x.initial_request_date)}</b></div>
               <div><span className="lbl">Approved Amount</span><b>{m2(n(x.approved_amount))}</b></div>
               <div><span className="lbl">Complete - Inv. Sent to Acc</span><b>{fts(x.invoice_sent_at)}</b></div>
+              <div><span className="lbl">Paid (from Accounting)</span><b style={{ color: payState(x)[1] }}>{payState(x)[0]}</b></div>
               <div><span className="lbl">Ongoing Repair</span><b>{x.ongoing ? '✓ Yes' : 'No'}</b></div>
               <div><span className="lbl">Adjustments</span><b>{m2(adjSum(x))}</b></div>
               <div className="hi"><span className="lbl">Adj. approved</span><b>{m2(ap)}</b></div>
@@ -312,10 +316,11 @@ export default function RehabPage() {
                   <td className="num"><a onClick={() => openAdj(x, a)}>Edit</a> · <a style={{ color: 'var(--redt)' }} onClick={() => void run(supabase.from('repair_adjustments').delete().eq('id', a.id))}>Del</a></td></tr>)}
                 {!adjOf(x.id).length && <tr><td colSpan={6} className="e">No adjustments</td></tr>}</tbody></table></div>
             <div className="blk pay"><div className="head2"><span className="lbl">Payments / draws</span><span className="rtag">{payOf(x.id).length}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={() => openPay(x, null)}>+ New payment / draw</button></div>
-              <table><thead><tr><th>Payment</th><th>Description</th><th className="num">Amount</th><th>Notes</th><th>Est. payment date</th><th /></tr></thead><tbody>
+              <table><thead><tr><th>Payment</th><th>Description</th><th className="num">Amount</th><th>Notes</th><th>Est. payment date</th><th>Paid</th><th /></tr></thead><tbody>
                 {payOf(x.id).map((a) => <tr key={a.id}><td><b>{pId(a)}</b></td><td>{a.description} <Copy text={folder(pId(a), a.description ?? '')} /></td><td className="num"><b>{m2(n(a.amount))}</b></td><td className="e">{a.note}</td><td>{fd(a.paid_date)}</td>
-                  <td className="num"><a onClick={() => openPay(x, a)}>Edit</a> · <a style={{ color: 'var(--redt)' }} onClick={() => void run(supabase.from('rehab_payments').delete().eq('id', a.id))}>Del</a></td></tr>)}
-                {!payOf(x.id).length && <tr><td colSpan={6} className="e">No payments</td></tr>}
+                  <td>{a.paid_at ? <b style={{ color: '#13683A' }}>Paid {fd(a.paid_at)}{a.check_no ? ' · #' + a.check_no : ''}</b> : <span className="hint">Not paid</span>}</td>
+                  <td className="num">{a.paid_at ? <span className="hint" title="Entered by accounting. Undo it on the Payments page to change it.">Locked</span> : <><a onClick={() => openPay(x, a)}>Edit</a> · <a style={{ color: 'var(--redt)' }} onClick={() => void run(supabase.from('rehab_payments').delete().eq('id', a.id))}>Del</a></>}</td></tr>)}
+                {!payOf(x.id).length && <tr><td colSpan={7} className="e">No payments</td></tr>}
                 {payOf(x.id).length > 0 && <tr><td colSpan={2} className="num lbl">Total paid</td><td className="num"><b>{m2(pd)}</b></td><td colSpan={3} /></tr>}</tbody></table></div>
           </div>}
         </div>);

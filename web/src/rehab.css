@@ -20,7 +20,7 @@
 .rp .head2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .rp .sub{border:1px solid var(--line);border-left:4px solid var(--ac,var(--line));border-radius:10px;background:var(--card);margin-top:5px;overflow:hidden}
 .rp .sub.op{border-color:var(--pri);border-left-color:var(--ac);box-shadow:0 3px 12px rgba(29,78,216,.14)}.rp .sub.op>.subh{background:var(--blue)}
-.rp .subh{display:grid;grid-template-columns:14px 70px minmax(150px,1fr) 190px 104px 104px 96px 124px;gap:8px;align-items:center;padding:6px 12px;cursor:pointer;background:var(--soft)}
+.rp .subh{display:grid;grid-template-columns:14px 70px minmax(150px,1fr) 190px 118px 104px 104px 96px 124px;gap:8px;align-items:center;padding:6px 12px;cursor:pointer;background:var(--soft)}
 .rp .subh.hd{background:none;cursor:default;padding:4px 12px 0 16px;border:0}
 .rp .rd{display:flex;align-items:baseline;gap:8px;min-width:0;overflow:hidden}.rp .rd b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rp .rd .k{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -50,7 +50,7 @@
 .rp-modal .db textarea{height:70px;padding:8px 10px}.rp-modal .db label.upd{color:#8A4300}.rp-modal .db label.upd textarea{height:96px;background:#FFF3E0;border-color:#F4C98A}
 .rp-modal .db input[type=checkbox]{width:20px;height:20px;margin:9px 0}
 .rp-modal .df{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid #DDE3EE;background:#F8FAFD;border-radius:0 0 14px 14px}
-@media(max-width:900px){.rp .subh{grid-template-columns:14px 60px 1fr 150px 124px}.rp .subh>:nth-child(5),.rp .subh>:nth-child(6),.rp .subh.hd{display:none}.rp .dgrid{grid-template-columns:repeat(2,1fr)}.rp .dgrid>div.dspan{grid-column:1/-1}}
+@media(max-width:900px){.rp .subh{grid-template-columns:14px 60px 1fr 150px 124px}.rp .subh>:nth-child(5),.rp .subh>:nth-child(6),.rp .subh>:nth-child(7),.rp .subh.hd{display:none}.rp .dgrid{grid-template-columns:repeat(2,1fr)}.rp .dgrid>div.dspan{grid-column:1/-1}}
 
 /* Repair request detail colours match the listing view cards: description = Property Profile blue, adjustments = Listing details yellow, payments = Property Summary green */
 .rp .dgrid{background:#EAF1FF;border-color:#BCD0F5}.rp .dgrid>div{border-color:#D3E0F8}.rp .dgrid .hi{background:#D6E4FD}

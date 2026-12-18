@@ -16,6 +16,7 @@ import RehabPage from './pages/RehabPage';
 import Listings from './pages/Listings';
 import OffersView from './pages/OffersView';
 import Auctions from './pages/Auctions';
+import Payments from './pages/Payments';
 import Mentions from './pages/Mentions';
 import UpdateList from './pages/UpdateList';
 import ListingPage from './pages/ListingPage';
@@ -52,6 +53,7 @@ export default function App() {
         <Route path="/rehabs/:id" element={<RehabPage />} />
         <Route path="/mentions" element={<Mentions />} />
         <Route path="/auctions" element={<Auctions />} />
+        <Route path="/payments" element={<Payments />} />
         <Route path="/auctions/update" element={<UpdateList />} />
         <Route path="/listings" element={<Listings />} />
         <Route path="/listings/offers" element={<OffersView />} />

@@ -5,7 +5,7 @@ import { displayName } from '../lib/types';
 import Bell from './Bell';
 
 const ITEMS: [string, string][] = [
-  ['/today', 'Today'], ['/auctions', 'Auctions'], ['/open-offers', 'ACQ Dash'], ['/properties', 'Properties'], ['/new-opportunity', 'New opportunity'], ['/listings', 'Listings'], ['/rehabs', 'Rehabs'], ['/invoice-inbox', 'Invoice Inbox'],
+  ['/today', 'Today'], ['/auctions', 'Auctions'], ['/open-offers', 'ACQ Dash'], ['/properties', 'Properties'], ['/new-opportunity', 'New opportunity'], ['/listings', 'Listings'], ['/rehabs', 'Rehabs'], ['/invoice-inbox', 'Invoice Inbox'], ['/payments', 'Payments'],
   ['/drive-log', 'Drive Log'], ['/crm', 'CRM'], ['/admin', 'Admin Dash'], ['/import', 'Import'], ['/settings', 'Settings']
 ];
 
