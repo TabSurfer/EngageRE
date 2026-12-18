@@ -301,12 +301,12 @@ export default function RehabPage() {
               <div><span className="lbl">Adjustments</span><b>{m2(adjSum(x))}</b></div>
               <div className="hi"><span className="lbl">Adj. approved</span><b>{m2(ap)}</b></div>
               <div className="upd"><span className="lbl">Repairs Requested / Updates</span><b>{x.notes || ''}</b></div></div>
-            <div className="blk"><div className="head2"><span className="lbl">Adjustments</span><span className="rtag">{adjOf(x.id).length}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={() => openAdj(x, null)}>+ New adjustment</button></div>
+            <div className="blk adj"><div className="head2"><span className="lbl">Adjustments</span><span className="rtag">{adjOf(x.id).length}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={() => openAdj(x, null)}>+ New adjustment</button></div>
               <table><thead><tr><th>Adjustment</th><th>Date</th><th>Description</th><th className="num">Amount</th><th>Notes</th><th /></tr></thead><tbody>
                 {adjOf(x.id).map((a) => <tr key={a.id}><td><b>{aId(a)}</b></td><td>{fd(a.adj_date)}</td><td>{a.description} <Copy text={folder(aId(a), a.description ?? '')} /></td><td className="num"><b>{m2(n(a.amount))}</b></td><td className="e">{a.note}</td>
                   <td className="num"><a onClick={() => openAdj(x, a)}>Edit</a> · <a style={{ color: 'var(--redt)' }} onClick={() => void run(supabase.from('repair_adjustments').delete().eq('id', a.id))}>Del</a></td></tr>)}
                 {!adjOf(x.id).length && <tr><td colSpan={6} className="e">No adjustments</td></tr>}</tbody></table></div>
-            <div className="blk"><div className="head2"><span className="lbl">Payments / draws</span><span className="rtag">{payOf(x.id).length}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={() => openPay(x, null)}>+ New payment / draw</button></div>
+            <div className="blk pay"><div className="head2"><span className="lbl">Payments / draws</span><span className="rtag">{payOf(x.id).length}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={() => openPay(x, null)}>+ New payment / draw</button></div>
               <table><thead><tr><th>Payment</th><th>Description</th><th className="num">Amount</th><th>Notes</th><th>Est. payment date</th><th /></tr></thead><tbody>
                 {payOf(x.id).map((a) => <tr key={a.id}><td><b>{pId(a)}</b></td><td>{a.description} <Copy text={folder(pId(a), a.description ?? '')} /></td><td className="num"><b>{m2(n(a.amount))}</b></td><td className="e">{a.note}</td><td>{fd(a.paid_date)}</td>
                   <td className="num"><a onClick={() => openPay(x, a)}>Edit</a> · <a style={{ color: 'var(--redt)' }} onClick={() => void run(supabase.from('rehab_payments').delete().eq('id', a.id))}>Del</a></td></tr>)}

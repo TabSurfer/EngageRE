@@ -51,3 +51,8 @@
 .rp-modal .db input[type=checkbox]{width:20px;height:20px;margin:9px 0}
 .rp-modal .df{display:flex;justify-content:flex-end;gap:8px;padding:12px 18px;border-top:1px solid #DDE3EE;background:#F8FAFD;border-radius:0 0 14px 14px}
 @media(max-width:900px){.rp .subh{grid-template-columns:14px 60px 1fr 150px 124px}.rp .subh>:nth-child(5),.rp .subh>:nth-child(6),.rp .subh.hd{display:none}.rp .dgrid{grid-template-columns:repeat(2,1fr)}.rp .dgrid>div.dspan{grid-column:1/-1}}
+
+/* Repair request detail colours match the listing view cards: description = Property Profile blue, adjustments = Listing details yellow, payments = Property Summary green */
+.rp .dgrid{background:#EAF1FF;border-color:#BCD0F5}.rp .dgrid>div{border-color:#D3E0F8}.rp .dgrid .hi{background:#D6E4FD}
+.rp .blk.adj{background:#FFFBEA;border-color:#EBD48A}.rp .blk.adj>.head2{background:#FDF3C8;border-color:#EBD48A}.rp .blk.adj td{border-top-color:#F3E4AE}.rp .blk.adj th{border-bottom-color:#EBD48A}
+.rp .blk.pay{background:#E8F7EE;border-color:#AEDDC0}.rp .blk.pay>.head2{background:#D2F0DE;border-color:#AEDDC0}.rp .blk.pay td{border-top-color:#CBE9D6}.rp .blk.pay th{border-bottom-color:#AEDDC0}
