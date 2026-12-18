@@ -234,9 +234,9 @@ export default function ListingPage() {
   const offersQuick = { label: 'Offers', count: offers.length, content: (
     <div className="stack" style={{ gap: 6 }}>
       <div className="row"><b>Offers on this listing</b><span className="hint">{offers.length ? `High ${money(high)}` : ''}{acc ? ` · Accepted: ${acc.buyer_name}` : ' · None accepted'}</span></div>
-      <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>Concessions</th><th>Net offer</th><th>Loan</th><th>Status</th><th>Buyer agent</th><th>Agent phone</th><th>Agent email</th></tr></thead><tbody>
-        {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link></td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td>{agCells(o)}</tr>)}
-        {!offers.length && <tr><td colSpan={10} className="hint">No offers yet.</td></tr>}</tbody></table></div>) };
+      <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>Net offer</th><th>Loan</th><th>Status</th><th>Buyer agent</th><th>Agent phone</th><th>Agent email</th></tr></thead><tbody>
+        {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link></td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td><td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td>{agCells(o)}</tr>)}
+        {!offers.length && <tr><td colSpan={9} className="hint">No offers yet.</td></tr>}</tbody></table></div>) };
   const OffersCard = (
     <div className="card pad stack">
       <div className="row" style={{ cursor: 'pointer' }} onClick={() => setOpen({ ...open, of: !(open.of ?? true) })}><b>{(open.of ?? true) ? '▾' : '▸'} Offers</b><span className="hint">{offers.length ? `${offers.length} ${offers.length === 1 ? 'offer' : 'offers'} · high ${money(high)}` : 'No offers yet'} · {acc ? 'Accepted: ' + acc.buyer_name : 'None accepted'}</span><span className="grow" />
@@ -256,11 +256,11 @@ export default function ListingPage() {
             {err && <p className="err">{err}</p>}
             <div className="row"><button className="btn pri" onClick={() => void saveOffer()}>Save and open offer</button><button className="btn" onClick={() => setNo(null)}>Cancel</button></div></div>
         </div>}
-        <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>Concessions</th><th>Net offer</th><th>Loan</th><th>Status</th><th>Buyer agent</th><th>Agent phone</th><th>Agent email</th><th /></tr></thead><tbody>
-          {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link>{o.escrow_days ? <div className="hint">{o.escrow_days}-day escrow</div> : null}</td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td>{money(o.seller_credit)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td>
+        <table className="grid"><thead><tr><th>Offer</th><th>Date</th><th>Amount</th><th>Net offer</th><th>Loan</th><th>Status</th><th>Buyer agent</th><th>Agent phone</th><th>Agent email</th><th /></tr></thead><tbody>
+          {offers.map((o) => <tr key={o.id}><td><Link to={`/listings/${l.id}/offers/${o.id}`}><b>{o.buyer_name}</b></Link>{o.escrow_days ? <div className="hint">{o.escrow_days}-day escrow</div> : null}</td><td>{fmtDate(o.offer_date)}</td><td>{money(o.amount)}</td><td><b>{money(o.amount - o.seller_credit)}</b></td><td>{o.loan_type ?? DASH}</td>
             <td><span className={'tag' + (o.status === 'accepted' ? ' st-purchased' : '')}>{OSL[o.status]}</span></td>{agCells(o)}
             <td style={{ whiteSpace: 'nowrap' }}><button className="btn" onClick={() => nav(`/listings/${l.id}/offers/${o.id}`)}>Open</button></td></tr>)}
-          {!offers.length && <tr><td colSpan={11} className="hint">No offers yet. Use New offer when one comes in.</td></tr>}</tbody></table></>}
+          {!offers.length && <tr><td colSpan={10} className="hint">No offers yet. Use New offer when one comes in.</td></tr>}</tbody></table></>}
     </div>);
   const ESC_IDS = ['cp', 'ct', 'cd', 'ac', 'fc']; const TOP_IDS = ['pr', 'ps']; const RED_IDS = ['mk', 'hoa', 'ut'];
   const prCard = (c: (typeof cards)[number], cols = 4) => {
