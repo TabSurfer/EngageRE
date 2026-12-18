@@ -26,7 +26,8 @@ export const OTHER_VENDOR = OTHER;
 export default function CrmSelect({ kind, tags, county, onlyCounty, allowOther, value, onChange, onCreated, style }: { kind: 'contact' | 'account'; tags?: string[]; county?: string; onlyCounty?: boolean; allowOther?: boolean; value: string; onChange: (id: string, name?: string) => void; onCreated?: () => void; style?: React.CSSProperties }) {
   const [items, setItems] = useState<Item[]>([]); const [add, setAdd] = useState(false);
   useEffect(() => { void fetchList(kind).then(setItems); }, [kind]);
-  const typed = (i: Item) => !tags?.length || i.tags.some((t) => tags.includes(t));
+  const lc = (tags ?? []).map((t) => t.toLowerCase());
+  const typed = (i: Item) => !tags?.length || i.tags.some((t) => lc.includes(t.toLowerCase()));
   const here = (i: Item) => !county || !i.counties.length || i.counties.some((c) => cn(c) === cn(county));
   const g1 = items.filter((i) => typed(i) && here(i)), g2 = items.filter((i) => typed(i) && !here(i)), g3 = items.filter((i) => !typed(i));
   const opt = (i: Item) => <option key={i.id} value={i.id}>{i.name}</option>;

@@ -7,7 +7,8 @@ import { supabase } from '../lib/supabase';
 
 export interface HistRow { agent?: string; co: string; start: string; end: string; status: 'Auto' | 'Not started' | 'In progress' | 'Done' }
 export interface Tracker { sale: string; saleDate: string; sellOff: string; resc: string; hist: Record<string, HistRow>; pur: Record<string, string>; inv?: { n: string; p: string }[] }
-const LISTCO: Record<string, string[]> = { Eviction: ['Eviction attorney'], Rehab: ['Contractor'], Listing: ['Brokerage'], Escrow: ['Escrow', 'Title'], Hold: ['Property manager'] };
+// Account types that fit each stage (matched ignoring capitals), so each stage suggests the right companies first
+const LISTCO: Record<string, string[]> = { Eviction: ['Eviction attorney', 'Attorney'], Rehab: ['Contractor', 'General contractor', 'Rehab contractor', 'Rehab'], Listing: ['Brokerage', 'Listing company', 'Listing brokerage', 'Listing agent', 'Agent'], Escrow: ['Escrow', 'Title', 'Escrow officer'], Hold: ['Property manager', 'Property management'] };
 export const HIST_KEYS = ['Eviction', 'Rehab', 'Listing', 'Escrow', 'Hold'];
 const emptyT = (): Tracker => ({ sale: '', saleDate: '', sellOff: '', resc: '', hist: {}, pur: {} });
 const days = (a: string, b: string) => (a && b ? Math.max(Math.round((Date.parse(b) - Date.parse(a)) / 86400000), 0) : null);
@@ -114,7 +115,7 @@ export default function DealTracker({ label, outcome, price, date, county, ds, u
         <b style={{ fontSize: 13 }}>Stage history</b>
         <table className="grid"><thead><tr><th>Stage</th><th>Company</th><th>Start</th><th>End</th><th>Days</th><th>Status</th></tr></thead><tbody>
           {HIST_KEYS.map((k) => { const r = t.hist[k]; const dd = days(r?.start ?? '', r?.end || (r?.start ? today() : '')); return <tr key={k}><td>{k}</td>
-            <td>{edit ? <div className="stack" style={{ gap: 4 }}><CrmSelect kind="account" tags={LISTCO[k]} value={names[r?.co ?? ''] ? r!.co : ''} onChange={(id) => setH(k, 'co', id)} onCreated={loadCrm} />
+            <td>{edit ? <div className="stack" style={{ gap: 4 }}><CrmSelect kind="account" tags={LISTCO[k]} county={county} value={names[r?.co ?? ''] ? r!.co : ''} onChange={(id) => setH(k, 'co', id)} onCreated={loadCrm} />
                 {k === 'Listing' && r?.co && names[r.co] && <select className="in" style={{ height: 30 }} value={r.agent ?? ''} onChange={(e) => setH(k, 'agent', e.target.value)}><option value="">Agent: {cons.find((c) => c.id === names[r.co].def)?.name ?? 'default (none set)'}</option>{cons.filter((c) => c.account_id === r.co).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</div>
               : <>{cname(r?.co) || '—'}{k === 'Listing' && r?.co && names[r.co] && <div className="hint">Agent: {cons.find((c) => c.id === (r.agent || names[r.co].def))?.name ?? '—'}</div>}</>}</td>
             <td>{edit ? <input className="in" style={{ height: 30 }} type="date" value={r?.start ?? ''} onChange={(e) => setH(k, 'start', e.target.value)} /> : fmtDate(r?.start)}</td>
