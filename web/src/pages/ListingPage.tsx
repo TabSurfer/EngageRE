@@ -1,3 +1,4 @@
+import WatchStar from '../components/WatchStar';
 import { sureClose } from '../lib/ui';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -293,7 +294,7 @@ export default function ListingPage() {
   return (
     <div className="stack">
       <div className="hint"><Link to="/listings">← Listings</Link> / {prop && <Link to={`/properties/${prop.id}`}>{addr}</Link>} / Listing</div>
-      <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><span className="tag">{offSt || LST[l.status]}</span><span className="grow" /><button className="btn" onClick={() => setOpen(Object.fromEntries([...cards.map((c) => c.id), 'of', 'esc'].map((k) => [k, false])))}>Collapse all</button><button className="btn" onClick={() => setOpen(Object.fromEntries([...cards.map((c) => c.id), 'of', 'esc'].map((k) => [k, true])))}>Show all</button><button className="btn" onClick={newOffer}>+ New offer</button></div>
+      <div className="row"><h1 style={{ margin: 0 }}>{addr}</h1><WatchStar kind="listing" itemId={l.id} propertyId={l.property_id} /><span className="tag">{offSt || LST[l.status]}</span><span className="grow" /><button className="btn" onClick={() => setOpen(Object.fromEntries([...cards.map((c) => c.id), 'of', 'esc'].map((k) => [k, false])))}>Collapse all</button><button className="btn" onClick={() => setOpen(Object.fromEntries([...cards.map((c) => c.id), 'of', 'esc'].map((k) => [k, true])))}>Show all</button><button className="btn" onClick={newOffer}>+ New offer</button></div>
       {err && <p className="err">{err}</p>}
       {prCard(cards.find((c) => c.id === 'pr')!, 2)}
       {prCard(cards.find((c) => c.id === 'ps')!, 2)}

@@ -16,6 +16,7 @@ import OppBids from '../components/OppBids';
 import BidToBar from '../components/BidToBar';
 import AccountingTab from '../components/AccountingTab';
 import CostsFinancing from '../components/CostsFinancing';
+import WatchStar from '../components/WatchStar';
 import { fcOf, bidShow, tierOf, mdy } from '../lib/nts';
 import Photos from '../components/Photos';
 import NewOppModal from '../components/NewOppModal';
@@ -203,7 +204,7 @@ export default function PropertyPage() {
       {/* SECTION 1: status flag, special notes, opportunity selector, summary bar */}
       <div className="sec" id="sec1" style={{ position: 'relative', zIndex: 8 }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 20px', padding: '10px 16px', borderBottom: '1px solid #E1E6F0' }}>
-          <span className="no">1</span>
+          <span className="no">1</span><WatchStar kind="property" itemId={p.id} propertyId={p.id} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><span className="lbl">Status flag</span><span className="tagx" style={{ background: flag[1], color: '#0F172A', fontSize: 12, padding: '4px 11px' }}><span style={{ width: 8, height: 8, borderRadius: '50%', background: flag[2] }} />{flag[0]}</span></div>
           {p.updated_at && <div style={{ fontSize: 13, color: '#556070' }}>Last updated <b style={{ color: '#0F172A' }}>{when(p.updated_at)}</b></div>}
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, flex: '1 1 240px', minWidth: 0 }}><span className="lbl">Special notes</span>
