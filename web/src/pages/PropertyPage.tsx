@@ -391,10 +391,10 @@ reload={() => void load()} />
             onSaveOpp={(v, hist) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), uw: v, askHist: hist } }).eq('id', cur.id))}
             onSaveShared={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, val: v.val, rehab: v.rehab } }).eq('id', p.id))} />}
           <OppBids oppId={cur.id} county={p.county ?? ''} estimate={d.rehab ?? ''} canEdit purchased={cur.outcome !== 'open'} />
-          <DealStages saved={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} cur={stageIndex(cur.stage, cur.outcome)}
+          {!isNts && <DealStages saved={cur.data?.ds} uw={cur.data?.uw} shared={{ val: d.val ?? '', rehab: d.rehab ?? '' }} cur={stageIndex(cur.stage, cur.outcome)}
             bought={cur.outcome === 'open' ? null : { price: cur.purchase_price, date: cur.purchase_date }} vendors={vendors} investors={investors}
             onSave={(v) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), ds: v } }).eq('id', cur.id))}
-            onUseBid={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, rehab: v.replace(/[^0-9.,]/g, '') } }).eq('id', p.id))} />
+            onUseBid={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, rehab: v.replace(/[^0-9.,]/g, '') } }).eq('id', p.id))} />}
         </div></div>}
 
       {/* SECTION 6: activity and records */}
