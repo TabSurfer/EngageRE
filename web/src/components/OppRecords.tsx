@@ -23,7 +23,7 @@ const Tag = ({ t, bg, fg }: { t: string; bg: string; fg: string }) => <span styl
 const Head = ({ title, tag, to, link }: { title: string; tag: React.ReactNode; to: string; link: string }) => (
   <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}><h3 style={{ margin: 0, fontSize: 14 }}>{title}</h3>{tag}<span style={{ flex: 1 }} /><Link to={to} style={{ fontSize: 13, fontWeight: 600 }}>{link}</Link></div>);
 
-interface Rh { id: string; start_date: string | null; orig_end_date: string | null; ext_end_date: string | null; actual_end_date: string | null; manager: { name: string } | null; crew: { name: string } | null }
+interface Rh { from?: string | null; id: string; start_date: string | null; orig_end_date: string | null; ext_end_date: string | null; actual_end_date: string | null; manager: { name: string } | null; crew: { name: string } | null }
 interface Rep { id: string; code: string; description: string; vendor_contact_id: string | null; status: string; approved_amount: number; pending?: boolean; vendor_other?: string | null }
 
 export function RehabTab({ opp, propertyId }: { opp: OppLite; propertyId: string }) {
@@ -31,7 +31,11 @@ export function RehabTab({ opp, propertyId }: { opp: OppLite; propertyId: string
   const [vend, setVend] = useState<Record<string, string>>({}); const [est, setEst] = useState<number | null>(null); const [err, setErr] = useState('');
   const load = useCallback(async () => {
     setRh(undefined);
-    const { data: r } = await supabase.from('rehabs').select('id,start_date,orig_end_date,ext_end_date,actual_end_date,manager:manager_contact_id(name),crew:crew_contact_id(name)').eq('opportunity_id', opp.id).maybeSingle();
+    const RH = 'id,start_date,orig_end_date,ext_end_date,actual_end_date,manager:manager_contact_id(name),crew:crew_contact_id(name)';
+    let { data: r } = await supabase.from('rehabs').select(RH).eq('opportunity_id', opp.id).maybeSingle();
+    // a rehab added later can belong to a different opportunity on the same property (say, the NTS was closed and the purchase was a new opportunity): show that one here, labelled
+    let from: string | null = null;
+    if (!r) { const o2 = await supabase.from('rehabs').select(RH + ',opportunities(label)').eq('property_id', propertyId).order('created_at', { ascending: false }).limit(1); const x = ((o2.data ?? []) as unknown as (Rh & { opportunities: { label: string } | null })[])[0]; if (x) { r = x as never; from = x.opportunities?.label ?? 'another opportunity'; } }
     // Est. rehab is the figure entered in Section 5 (Valuation and bid), stored on the property; the opportunity's own field is the fallback
     const [pr, o] = await Promise.all([supabase.from('properties').select('data').eq('id', propertyId).maybeSingle(), supabase.from('opportunities').select('est_rehab').eq('id', opp.id).maybeSingle()]);
     const s5 = Number(String((pr.data as { data: Record<string, string> | null } | null)?.data?.rehab ?? '').replace(/[^0-9.]/g, '')) || 0;
@@ -50,7 +54,7 @@ export function RehabTab({ opp, propertyId }: { opp: OppLite; propertyId: string
     setAdj(a); setPaid(p);
     const vids = [...new Set(list.map((x) => x.vendor_contact_id).filter(Boolean) as string[])];
     if (vids.length) { const { data: v } = await supabase.from('contacts').select('id,name').in('id', vids); setVend(Object.fromEntries(((v ?? []) as { id: string; name: string }[]).map((c) => [c.id, c.name]))); } else setVend({});
-    setRh(r as unknown as Rh);
+    setRh({ ...(r as unknown as Rh), from });
   }, [opp.id, propertyId]);
   useEffect(() => { void load(); }, [load]);
 
@@ -65,6 +69,7 @@ export function RehabTab({ opp, propertyId }: { opp: OppLite; propertyId: string
   const total = rh.start_date && rh.actual_end_date ? days(rh.start_date, rh.actual_end_date) : null;
   const SL: Record<string, [string, string, string]> = { requested: ['Open', '#FFF3E0', '#8A4300'], approved: ['Open', '#FFF3E0', '#8A4300'], in_progress: ['Open', '#FFF3E0', '#8A4300'], complete: ['Complete', '#E6ECFA', '#1D4ED8'], complete_paid: ['Complete - Inv Sent', '#E6F6EC', '#0B6B3A'] };
   return (<div className="stack" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    {rh.from && <div style={{ padding: '8px 12px', borderRadius: 8, background: '#FFF7E6', border: '1px solid #F2D08A', fontSize: 13 }}>This rehab belongs to <b>{rh.from}</b> on the same property, so it is shown here with this opportunity.</div>}
     <Head title="Rehab summary" tag={<Tag t={st[0]} bg={st[1]} fg={st[2]} />} to={`/rehabs/${rh.id}`} link="Open Rehab page →" />
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}><Tile l="Est. rehab (Section 5)" v={m0(est)} /><Tile l="Planned scope" v={m0(scope)} /><Tile l="Start" v={fd(rh.start_date)} /><Tile l="Actual cost (paid)" v={m0(actual)} /><Tile l="Completion" v={fd(rh.actual_end_date ?? end)} /></div>
     <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}><Tile l="Rehab manager" v={rh.manager?.name ?? '—'} /><Tile l="Rehab crew" v={rh.crew?.name ?? '—'} /><Tile l="Days since start date" v={since == null ? '—' : String(since)} /><Tile l="Total days to complete" v={total == null ? '—' : String(total)} /></div>
