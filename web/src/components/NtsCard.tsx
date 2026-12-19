@@ -6,7 +6,7 @@ import { fcOf, mdy, tm, t24, ORD, type Fc, type Td } from '../lib/nts';
 const TXT: [keyof Fc, string][] = [['place', 'Sale place'], ['trustor', 'Trustor'], ['owner', 'Owner'], ['trustee', 'Trustee'], ['trusteePh', 'Trustee phone'], ['saleNo', 'TS number'], ['bene', 'Beneficiary'], ['benePh', 'Beneficiary phone'], ['bk', 'BK #'], ['priorSale', 'Prior sale date(s)'], ['nod', 'NOD #'], ['nts', 'NTS #']];
 const MONEY: [keyof Fc, string][] = [['loanBal', 'Loan balance'], ['minBid', 'Min bid (MB)'], ['openBid', 'Open bid (OB)'], ['defAmt', 'Default amount'], ['sr', 'Senior liens'], ['taxes', 'Back taxes'], ['liens', 'Other liens'], ['winBid', 'Winning bid (Radar)']];
 export default function NtsCard({ oppId, data, canEdit, onSaved }: { oppId: string; data: Record<string, unknown> | null; canEdit: boolean; onSaved: () => void }) {
-  const [f, setF] = useState<Fc>(fcOf(data)); const [edit, setEdit] = useState(false); const [err, setErr] = useState(''); const [open, setOpen] = useState(true);
+  const [f, setF] = useState<Fc>(fcOf(data)); const [edit, setEdit] = useState(false); const [err, setErr] = useState(''); const [open, setOpen] = useState(false);
   useEffect(() => { setF(fcOf(data)); setEdit(false); }, [oppId, data]);
   const orig = fcOf(data);
   const save = async () => {
@@ -21,9 +21,9 @@ export default function NtsCard({ oppId, data, canEdit, onSaved }: { oppId: stri
   return (
     <div className="sec"><div className="sech" style={{ padding: '7px 14px', flexWrap: 'wrap' }}><span className="no">3</span><b>Foreclosure details</b>
       {([['Sale date', mdy(orig.saleDate)], ['Time', orig.saleTime ? tm(orig.saleTime) : ''], ['Place', orig.place], ['Loan position', orig.loanPos], ['Opening bid', orig.openBid ? m(orig.openBid) : '']] as [string, string | undefined][]).map(([k, v]) => <span key={k} style={{ fontSize: 12 }}><span className="k">{k}:</span> <b>{v || '—'}</b></span>)}<span className="grow" style={{ flex: 1 }} />
-      {canEdit && !edit && <button className="btn sm" onClick={() => setEdit(true)}>Edit</button>}
+      {canEdit && !edit && <button className="btn sm" onClick={() => { setOpen(true); setEdit(true); }}>Edit</button>}
       {edit && <><button className="btn sm pri" onClick={() => void save()}>Save</button><button className="btn sm" onClick={() => { setF(orig); setEdit(false); }}>Cancel</button></>}
-      <button className="btn sm" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button></div>
+      <button className="bt" aria-expanded={open} aria-label="Expand or collapse Foreclosure details" style={{ width: 28, padding: 0 }} onClick={() => setOpen(!open)}>{open ? '▾' : '▸'}</button></div>
       {open && <div className="pad stack">
         {err && <p className="err" style={{ margin: 0 }}>{err}</p>}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 12 }}>

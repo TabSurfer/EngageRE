@@ -69,6 +69,7 @@ export default function PropertyPage() {
   const [pop, setPop] = useState(false);
   const [pf, setPf] = useState({ flag: 'none', note: '', ch2: '', status: 'open', price: '', date: '', by: '', reason: '' });
   const [pmsg, setPmsg] = useState('');
+  const [s5Open, setS5Open] = useState(true);
   const [valEdit, setValEdit] = useState(false); const [finOpen, setFinOpen] = useState(false);
   const [vf, setVf] = useState<Record<string, string>>({});
   const [qs] = useSearchParams(); const t0 = qs.get('tab');
@@ -295,7 +296,7 @@ export default function PropertyPage() {
           </div>
         </div>
         <div className="r">
-          <div className="sech" style={{ borderRadius: '0 12px 0 0' }}><span className="no">5</span><b>Valuation and bid</b><span style={{ flex: 1 }} /><button className="bt" onClick={openVal}>Edit</button></div>
+          <div className="sech" style={{ borderRadius: '0 12px 0 0' }}><span className="no">5</span><b>Valuation and bid</b><span style={{ flex: 1 }} /><button className="bt" onClick={openVal}>Comps/ARV</button></div>
           <div className="sbody">
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -383,8 +384,8 @@ reload={() => void load()} />
 
       {/* SECTION 5: ARV and underwriting, then the deal stages */}
       {cur && cur.outcome !== 'lost' && <div className="sec" id="sec5">
-        <div className="sech"><span className="no">5</span><b>ARV &amp; Underwriting</b><span className="tagx op">This opportunity</span><span className="tagx sh">{cur.label}</span><span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px 14px', fontSize: 12.5, marginLeft: 6 }}><span><span className="k">Est. value</span> <b style={{ fontWeight: 600 }}>{mon(d.val)}</b></span><span><span className="k">Est. rehab</span> <b style={{ fontWeight: 600 }}>{mon(d.rehab)}</b></span></span></div>
-        <div className="sbody">
+        <div className="sech"><span className="no">5</span><b>ARV &amp; Underwriting</b><span className="tagx op">This opportunity</span><span className="tagx sh">{cur.label}</span><span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: '6px 14px', fontSize: 12.5, marginLeft: 6 }}><span><span className="k">Est. value</span> <b style={{ fontWeight: 600 }}>{mon(d.val)}</b></span><span><span className="k">Est. rehab</span> <b style={{ fontWeight: 600 }}>{mon(d.rehab)}</b></span></span><span style={{ flex: 1 }} /><button className="bt" onClick={openVal}>Comps/ARV</button><button className="bt" aria-expanded={s5Open} aria-label="Expand or collapse ARV and Underwriting" style={{ width: 28, padding: 0 }} onClick={() => setS5Open(!s5Open)}>{s5Open ? '▾' : '▸'}</button></div>
+        {s5Open && <div className="sbody">
           {isNts && <BidToBar prop={d as Record<string, unknown>} opp={oppD} label={cur.label} canPick={cur.outcome === 'open'} onPick={(t) => void saveTier(t)} onCosts={() => setFinOpen(true)} />}
           {<Underwriting nts={isNts} saved={cur.data?.uw} val={d.val ?? ''} rehab={d.rehab ?? ''}
             askHist={cur.data?.askHist ?? []} nextDefault={NEXT[cur.stage] ?? ''} photos={docsO.filter((x) => x.doc_type === 'Photo link' && x.opportunity_id === cur.id).map((x) => ({ id: x.id, name: x.name, url: x.url }))}
@@ -395,7 +396,7 @@ reload={() => void load()} />
             bought={cur.outcome === 'open' ? null : { price: cur.purchase_price, date: cur.purchase_date }} vendors={vendors} investors={investors}
             onSave={(v) => op(() => supabase.from('opportunities').update({ data: { ...(cur.data ?? {}), ds: v } }).eq('id', cur.id))}
             onUseBid={(v) => op(() => supabase.from('properties').update({ data: { ...p.data, rehab: v.replace(/[^0-9.,]/g, '') } }).eq('id', p.id))} />}
-        </div></div>}
+        </div>}</div>}
 
       {/* SECTION 6: activity and records */}
       <div className="sec" id="sec6">
