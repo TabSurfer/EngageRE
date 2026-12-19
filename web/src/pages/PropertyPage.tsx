@@ -17,7 +17,7 @@ import BidToBar from '../components/BidToBar';
 import AccountingTab from '../components/AccountingTab';
 import CostsFinancing from '../components/CostsFinancing';
 import WatchStar from '../components/WatchStar';
-import { fcOf, bidShow, tierOf, mdy } from '../lib/nts';
+import { fcOf, bidShow, tierOf, mdy, NTS_OUT } from '../lib/nts';
 import Photos from '../components/Photos';
 import NewOppModal from '../components/NewOppModal';
 import QuickContact from '../components/QuickContact';
@@ -161,6 +161,7 @@ export default function PropertyPage() {
   };
   const stampTxt = (x: Record<string, string | undefined>) => x.compByUser && x.compByAt ? `${x.compByUser} · ${new Date(x.compByAt).toLocaleString('en-US', { month: 'numeric', day: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' })}` : '';
   const openPop = () => { setPmsg(''); setPf({ flag: p.flag, note: d.s1note ?? '', ch2: d.ch2 ?? '', status: cur?.outcome ?? 'open', price: '', date: new Date().toISOString().slice(0, 10), by: '', reason: '' }); setPop(true); };
+  const openPopAs = (status: string) => { openPop(); setPf((f) => ({ ...f, status })); };
   async function savePop() {
     const patch = { flag: pf.flag, data: { ...p!.data, s1note: pf.note, ch2: pf.ch2 } };
     const e1 = (await supabase.from('properties').update(patch).eq('id', p!.id)).error;
@@ -248,7 +249,7 @@ export default function PropertyPage() {
               {cur.outcome === 'open' || cur.outcome === pf.status ? null : null}
               <select className="in" style={{ maxWidth: 260 }} value={pf.status} onChange={(e) => setPf({ ...pf, status: e.target.value })} disabled={cur.outcome !== 'open'}>
                 {cur.outcome !== 'open' && <option value={cur.outcome}>{STATUS_LABEL[cur.outcome] ?? cur.outcome}</option>}
-                {cur.outcome === 'open' && STATUS_OPTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+                {cur.outcome === 'open' && (isNts ? NTS_OUT : STATUS_OPTS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
             {cur.outcome !== 'open' && <button className="bt" disabled={profile?.role !== 'manager'} title={profile?.role !== 'manager' ? 'Managers only' : ''} onClick={async () => { if (!window.confirm('Reopen this opportunity? A purchase will be undone and its rehab removed. This is blocked once a listing or rehab payments exist.')) return; const { error } = await supabase.rpc('reopen_opportunity', { p_opportunity: cur.id }); if (error) { setPmsg(error.message); return; } setPop(false); setSel(cur.id); void load(); }}>Reopen opportunity</button>}
             <span className="hint">{cur.outcome !== 'open' ? 'This opportunity is closed. A manager can reopen it, which undoes a purchase and removes its rehab (blocked once a listing or rehab payments exist).' : 'Purchased is normally set once the offer reaches Acquisition Escrow. Lost, 3rd Party, Reverted and Canceled end this opportunity.'}</span>
             {cur.outcome === 'open' && pf.status === 'lost' && <label>Lost reason<select className="in" style={{ maxWidth: 260 }} value={pf.reason} onChange={(e) => setPf({ ...pf, reason: e.target.value })}><option value="">Choose</option>{lost.map((r) => <option key={r}>{r}</option>)}</select></label>}
@@ -357,7 +358,7 @@ export default function PropertyPage() {
         <div className="sbody" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {cur ? <>
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 16px' }}>
-            <div style={{ flex: 1, minWidth: 0 }}><StageBar onBuy={() => setBuy({ price: '', date: new Date().toISOString().slice(0, 10) })} stage={cur.stage} outcome={cur.outcome} onStage={(st) => op(() => supabase.from('opportunities').update({ stage: st, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))} /></div>
+            <div style={{ flex: 1, minWidth: 0 }}>{isNts ? <NtsStatusBar outcome={cur.outcome} onBuy={() => setBuy({ price: '', date: new Date().toISOString().slice(0, 10) })} onOther={openPopAs} /> : <StageBar onBuy={() => setBuy({ price: '', date: new Date().toISOString().slice(0, 10) })} stage={cur.stage} outcome={cur.outcome} onStage={(st) => op(() => supabase.from('opportunities').update({ stage: st, data: { ...(cur.data ?? {}), stageAt: new Date().toISOString() } }).eq('id', cur.id))} />}</div>
             {buy && cur.outcome === 'open' && <div className="row wrap" style={{ flexBasis: '100%', gap: 8 }}><b style={{ fontSize: 13 }}>Mark purchased</b><input className="in" style={{ maxWidth: 160 }} placeholder="Purchase price" autoFocus value={buy.price} onChange={(e) => setBuy({ ...buy, price: e.target.value })} /><input className="in" style={{ maxWidth: 160 }} type="date" value={buy.date} onChange={(e) => setBuy({ ...buy, date: e.target.value })} />
               <button className="bt pri" disabled={!Number(buy.price.replace(/[^0-9.]/g, ''))} onClick={() => { const pr = Number(buy.price.replace(/[^0-9.]/g, '')); setSel(cur.id); void op(() => supabase.rpc('mark_purchased', { p_opportunity: cur.id, p_price: pr, p_date: buy.date })); setBuy(null); }}>Save</button><button className="bt" onClick={() => setBuy(null)}>Cancel</button><span className="hint">Marking it purchased creates the rehab and the purchase section.</span></div>}
             <label className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><span className="lbl">Opportunity owner</span>
@@ -430,6 +431,13 @@ reload={() => void load()} />
   );
 }
 
+// An NTS (trustee sale) has no offer stages: it is Active until the sale, then Purchased, 3rd Party, Reverted or Canceled.
+function NtsStatusBar({ outcome, onBuy, onOther }: { outcome: string; onBuy: () => void; onOther: (status: string) => void }) {
+  const open = outcome === 'open';
+  return (<div className="row wrap" style={{ gap: 6 }}><span className="lbl">Status</span>
+    {NTS_OUT.map(([v, l]) => { const on = v === outcome; return <button key={v} disabled={!open || v === 'open'} onClick={() => (v === 'purchased' ? onBuy() : onOther(v))} className="chip" title={open && v !== 'open' ? (v === 'purchased' ? 'Mark this trustee sale purchased (creates the rehab and listing)' : 'Set the status to ' + l) : undefined}
+      style={{ cursor: open && v !== 'open' ? 'pointer' : 'default', ...(on ? { background: v === 'open' ? '#15803D' : '#0F172A', color: '#fff', borderColor: 'transparent', fontWeight: 700 } : {}) }}>{on ? '● ' : ''}{l}</button>; })}</div>);
+}
 function StageBar({ stage, outcome, onStage, onBuy }: { stage: string; outcome: string; onStage: (s: string) => void; onBuy: () => void }) {
   const idx = stageIndex(stage, outcome), open = outcome === 'open';
   const steps = [...STAGES, outcome === 'rental' ? 'Purchased · Rental' : 'Purchased'];
