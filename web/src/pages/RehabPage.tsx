@@ -32,10 +32,10 @@ const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000
 const folder = (id: string, desc: string) => (id + ' ' + desc).replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
 const aId = (x: Adj) => 'A-' + String(x.adj_no).padStart(4, '0'), pId = (x: Pay) => 'P-' + String(x.pay_no).padStart(4, '0');
 
-function Copy({ text }: { text: string }) {
+function Copy({ text, title }: { text: string; title?: string }) {
   const [ok, setOk] = useState(false);
   const go = (e: React.MouseEvent) => { e.stopPropagation(); void navigator.clipboard?.writeText(text).catch(() => undefined); setOk(true); setTimeout(() => setOk(false), 1300); };
-  return <button className={'cp' + (ok ? ' ok' : '')} title="Copy folder name" onClick={go}>{ok ? 'Copied ✓' : 'Copy'}</button>;
+  return <button className={'cp' + (ok ? ' ok' : '')} title={title ?? 'Copy folder name'} onClick={go}>{ok ? 'Copied ✓' : 'Copy'}</button>;
 }
 interface Bid { id: string; code: string; scope: string | null; description: string; vendor_contact_id: string | null; vendor_other: string | null; amount: number; bid_date: string | null; status: 'requested' | 'received' | 'approved' | 'declined'; doc_url: string | null; notes: string | null; repair_id: string | null; days_to_complete: number | null; response_days: number | null; received_date: string | null }
 const BSL: Record<Bid['status'], string> = { requested: 'Bid requested', received: 'Bid received', approved: 'Approved', declined: 'Not selected' };
@@ -51,7 +51,7 @@ export default function RehabPage() {
   const [rh, setRh] = useState<Rehab | null>(null);
   const [prop, setProp] = useState<{ id: string; street: string; city: string; state: string; zip: string; access_codes: string | null; access_notes: string | null; county?: string | null; data: Record<string, string> | null } | null>(null);
   const { profile } = useAuth();
-  const [opp, setOpp] = useState<{ label: string; est_rehab: number | null } | null>(null);
+  const [opp, setOpp] = useState<{ label: string; est_rehab: number | null; data?: { trk?: { pur?: Record<string, string> }; ds?: { v?: { bVest?: string } } } | null } | null>(null);
   const [reps, setReps] = useState<Repair[]>([]); const [adjs, setAdjs] = useState<Adj[]>([]); const [pays, setPays] = useState<Pay[]>([]);
   const [people, setPeople] = useState<Contact[]>([]);
   const [open, setOpen] = useState<Set<string>>(new Set()); const [bidsOpen, setBidsOpen] = useState(false); const [showPast, setShowPast] = useState(false); const bidsInit = useRef(false);
@@ -69,7 +69,7 @@ export default function RehabPage() {
     setRh(r as Rehab);
     const [p, o, rr, c] = await Promise.all([
       supabase.from('properties').select('id,street,city,state,zip,county,access_codes,access_notes,data').eq('id', r.property_id).maybeSingle(),
-      supabase.from('opportunities').select('label,est_rehab').eq('id', r.opportunity_id).maybeSingle(),
+      supabase.from('opportunities').select('label,est_rehab,data').eq('id', r.opportunity_id).maybeSingle(),
       supabase.from('repair_requests').select('*').eq('rehab_id', r.id).order('code'),
       supabase.from('contacts').select('id,name,kinds').order('name')]);
     // bids collected before purchase belong to the opportunity: adopt them into this rehab with fresh codes
@@ -106,6 +106,7 @@ export default function RehabPage() {
   const status = rh.actual_end_date ? 'Completed' : !rh.start_date || rh.start_date > today() ? 'Not started' : end && end < today() ? 'Late' : 'In progress';
   const since = rh.start_date && rh.start_date <= today() ? dd(rh.start_date, today()) : null;
   const total = rh.start_date && rh.actual_end_date ? dd(rh.start_date, rh.actual_end_date) : null;
+  const vesting = opp?.data?.trk?.pur?.vest || opp?.data?.ds?.v?.bVest || '';
   const addr = prop ? `${prop.street}, ${prop.city}, ${prop.state} ${prop.zip}` : '';
   const stepNote = (i: number) => {
     if (i === 1) return 'Date promised at approval';
@@ -222,8 +223,11 @@ export default function RehabPage() {
   return (
     <div className="stack rp">
       <div className="hint"><Link to="/rehabs">← Rehabs</Link> / {prop && <Link to={`/properties/${prop.id}`}>{addr}</Link>} / Rehab</div>
-      <div className="head2"><h1 style={{ margin: 0 }}>Rehab</h1><span className="rtag">{opp?.label}</span><span className={'rtag ' + (status === 'Completed' ? 'ok' : status === 'Late' ? 'bad' : status === 'In progress' ? 'wait' : '')}>{status}</span><span style={{ flex: 1 }} /><button className="rbtn sm" onClick={() => { setOpen(new Set()); setBidsOpen(false); }}>Collapse all</button><button className="rbtn sm" onClick={() => { setOpen(new Set(reps.map((x) => x.id))); setBidsOpen(true); }}>Show all</button><button className="rbtn sm" onClick={startEdit}>Edit rehab</button></div>
+      <div className="head2"><h1 style={{ margin: 0 }}>Rehab</h1><span className="rtag">{opp?.label}</span><span className={'rtag ' + (status === 'Completed' ? 'ok' : status === 'Late' ? 'bad' : status === 'In progress' ? 'wait' : '')}>{status}</span><span style={{ flex: 1 }} />{addr && <a className="rbtn sm" style={{ textDecoration: 'none' }} href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(addr)}`} target="_blank" rel="noreferrer" title="Open the address in Google Maps">📍 Google Map</a>}<button className="rbtn sm" onClick={() => { setOpen(new Set()); setBidsOpen(false); }}>Collapse all</button><button className="rbtn sm" onClick={() => { setOpen(new Set(reps.map((x) => x.id))); setBidsOpen(true); }}>Show all</button><button className="rbtn sm" onClick={startEdit}>Edit rehab</button></div>
       {err && <p className="err">{err}</p>}
+      <div className="head2" style={{ gap: 18, padding: '6px 12px', background: 'var(--soft)', border: '1px solid var(--line)', borderRadius: 8, fontSize: 13 }}>
+        <span><span className="k">Address:</span> <b>{addr || '—'}</b> {addr && <Copy text={addr} title="Copy the address" />}</span>
+        <span><span className="k">Vesting Final:</span> <b>{vesting || '—'}</b> {vesting && <Copy text={vesting} title="Copy the vesting" />}</span></div>
       <QuickLinksBar propertyId={rh.property_id} opportunityId={rh.opportunity_id} area="rehab" />
 
       {edit && <div className="rp-modal" onClick={() => { if (sureClose()) setEdit(false); }}><div className="box" onClick={(e) => e.stopPropagation()}>
